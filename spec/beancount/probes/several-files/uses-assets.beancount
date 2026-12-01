@@ -1,0 +1,5 @@
+2026-01-01 open Assets:Bank
+
+2026-01-03 * "no option, writes the default name"
+  Assets:Bank      2 EUR
+  Equity:Opening

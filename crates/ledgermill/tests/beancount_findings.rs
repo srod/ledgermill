@@ -45,10 +45,10 @@ fn other_plugins_include_and_unchecked_options_are_refused() {
         include_str!("../../../spec/beancount/probes/refused/option-tolerance.beancount");
     refused("t.beancount", tolerance, 1, "option");
     refused("t.beancount", tolerance, 2, "option");
-    let names = include_str!("../../../spec/beancount/probes/refused/option-unknown.beancount");
-    refused("n.beancount", names, 1, "option");
-    let finding = &findings("n.beancount", names)[0];
-    assert_eq!(finding["details"]["name"], json!("name_assets"));
+    let unknown = include_str!("../../../spec/beancount/probes/refused/option-unknown.beancount");
+    refused("n.beancount", unknown, 1, "option");
+    let finding = &findings("n.beancount", unknown)[0];
+    assert_eq!(finding["details"]["name"], json!("insert_pythonpath"));
 }
 
 #[test]

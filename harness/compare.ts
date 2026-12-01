@@ -98,7 +98,7 @@ const severalSets: string[][] = [
   ["d.journal", "b.beancount", "c.journal", "a.beancount"],
   ["a.beancount", "c.journal", "b.beancount", "d.journal"],
   ["d.journal", "c.journal", "a.beancount"],
-  // Both files open the same accounts: a duplicate open in the second file (a root renamed by an option is refused: `rename-a` is not here).
+  // Both files open the same accounts: a duplicate open in the second file.
   ["open-a.beancount", "open-b.beancount"],
   ["open-b.beancount", "open-a.beancount"],
   ["open-a.beancount", "open-b.beancount", "c.journal"],

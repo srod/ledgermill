@@ -1,0 +1,17 @@
+; The default name of a renamed root is not an account root any more; the root that is not
+; renamed keeps its name.
+option "name_assets" "Actifs"
+option "name_income" "Revenus"
+
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Assets:Banque EUR
+2026-01-01 open Revenus:Salaire
+2026-01-01 open Income:Salaire
+2026-01-01 open Expenses:Courses
+
+2026-01-02 * "uses both names"
+  Actifs:Banque   10 EUR
+  Assets:Banque    5 EUR
+  Revenus:Salaire
+  Income:Salaire  -5 EUR
+  Expenses:Courses 0 EUR

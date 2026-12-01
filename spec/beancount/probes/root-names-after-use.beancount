@@ -1,0 +1,16 @@
+; An option changes what is valid below it only: names used above it were checked against the
+; names in force there, and stay.
+2026-01-01 open Assets:Banque EUR
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "before the option"
+  Assets:Banque  10 EUR
+  Equity:Opening
+
+option "name_assets" "Actifs"
+
+2026-01-03 open Actifs:Epargne EUR
+
+2026-01-04 * "after the option"
+  Actifs:Epargne  10 EUR
+  Equity:Opening

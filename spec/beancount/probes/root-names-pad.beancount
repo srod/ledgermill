@@ -1,0 +1,18 @@
+; A pad names a source account under the renamed roots, and the padding transaction uses both.
+option "name_assets" "Actifs"
+option "name_equity" "Capitaux-Propres"
+
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Actifs:Epargne EUR
+2026-01-01 open Capitaux-Propres:Ouverture
+2026-01-01 open Capitaux-Propres:Autre
+
+2026-01-02 pad Actifs:Banque Capitaux-Propres:Ouverture
+2026-01-02 pad Actifs:Epargne Capitaux-Propres:Autre
+
+2026-01-03 * "something else"
+  Actifs:Banque  5 EUR
+  Capitaux-Propres:Autre
+
+2026-01-04 balance Actifs:Banque 100 EUR
+2026-01-04 balance Actifs:Epargne 20 EUR

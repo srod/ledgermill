@@ -1,0 +1,19 @@
+; What a root name is made of: a capital letter, then letters, digits and hyphens.
+option "name_assets" "A"
+option "name_liabilities" "Passifs2"
+option "name_equity" "Capitaux-Propres-"
+option "name_income" "REVENUS"
+option "name_expenses" "Dépenses"
+
+2026-01-01 open A:Banque
+2026-01-01 open Passifs2:Carte
+2026-01-01 open Capitaux-Propres-:Ouverture
+2026-01-01 open REVENUS:Salaire
+2026-01-01 open Dépenses:Courses
+
+2026-01-02 * "every shape"
+  A:Banque            10 EUR
+  Passifs2:Carte       5 EUR
+  Capitaux-Propres-:Ouverture  -5 EUR
+  REVENUS:Salaire     -5 EUR
+  Dépenses:Courses    -5 EUR

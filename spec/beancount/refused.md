@@ -28,7 +28,10 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `number-expression-result-too-large` | accepts: `(12345678901234567890 * 12345678901234567890) EUR` is `1.524157875323883675019051999E+38` | `number-too-precise` |
 | `booking-result-too-large` | accepts: `10000000000000000000 AAPL {10000000000000000000 EUR}`, the same units at `@` a price, and two weights of `5E+28` that share one elided posting, give weights of `1E+38`, `1E+38` and `1E+29` | `number-too-precise` (the booking code overflows `Decimal`, 96 bits, and refuses) |
 | `option-tolerance` | rejects: "does not balance", the tolerance options do not rescue it | `option` (`details.name`) |
-| `option-unknown` | accepts, the account root is renamed | `option` (`details.name`) |
+| `option-unknown` | accepts, `insert_pythonpath` changes nothing here | `option` (`details.name`) |
+| `root-names-same-name`, `-swap`, `-takes-default` | accept: two roots end with one name (`name_assets` and `name_liabilities` both `Biens`, a root given the default name of another, the default names exchanged) | `option` (`details.name`) |
+| `root-names-non-ascii-initial` | accepts: a root named `Épargne` or `Ωmega`, a capital outside ASCII | `option` (`details.name`) |
+| `root-names-backslash` | accepts: `"Act\ifs"` is the name `Actifs` | `option` (`details.name`) |
 | `plugin-check-commodity` | accepts, the plugin runs (it has nothing to say here) | `plugin` (`details.name`) |
 | `plugin-auto-accounts-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin` | `plugin` (`details.name`) |
 | `plugin-implicit-prices-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and no price is added | `plugin` (`details.name`) |
@@ -37,8 +40,11 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `plugin-escaped-name` | accepts, the plugin runs: `\o` in the module name is `o` (auto-accounts.md) | `plugin` (`details.name`, as written) |
 | `plugin-escaped-control` | rejects: `\n` in the module name is a line feed, `<load>:0: Error importing` | `plugin` (`details.name`, as written) |
 
+The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them
+that ledgermill refuses, for the parser it is built on cannot read them.
+
 Why each is refused: `include` brings in files, and a `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts` and `beancount.plugins.implicit_prices` are built, auto-accounts.md and implicit-prices.md; any other module, with or without a configuration string, is refused, and `details.name` is its module name); an option other than the ones in options-and-directives.md may
-change tolerances, account names or booking; `cost-merge` (`{..., *}`) and AVERAGE booking merge
+change tolerances or booking; `cost-merge` (`{..., *}`) and AVERAGE booking merge
 lots. A sign in front of a sign and a tolerance that is a sum are read by the reference but not by the
 parser ledgermill is built on, which takes one sign and a plain number there; the same two inside
 parentheses are read (number-expressions.md). A result that needs more digits than the booking code holds
@@ -176,10 +182,12 @@ option-unknown:
 
 ```text
 bean-check: (no output, exit 0)
-ebffa0,transaction,6,2026-01-02,*,,renamed account types
-ebffa0,Expenses:Food,,1,EUR,,,,,,,7
-ebffa0,Actifs:Bank,,-1,EUR,,,,,,,8
+cd92b5,transaction,6,2026-01-02,*,,an option ledgermill does not read
+cd92b5,Assets:A,,1,EUR,,,,,,,7
+cd92b5,Assets:B,,-1,EUR,,,,,,,8
 ```
+
+The probes of the `root-names-*` rows are in root-names.md, with their output.
 
 plugin-check-commodity:
 

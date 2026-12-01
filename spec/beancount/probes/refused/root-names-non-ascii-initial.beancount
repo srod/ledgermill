@@ -1,0 +1,10 @@
+; A root name may start with any capital letter, not only an ASCII one.
+option "name_assets" "Épargne"
+option "name_expenses" "Ωmega"
+
+2026-01-01 open Épargne:Banque EUR
+2026-01-01 open Ωmega:Courses
+
+2026-01-02 * "capitals outside ASCII"
+  Épargne:Banque   10 EUR
+  Ωmega:Courses   -10 EUR

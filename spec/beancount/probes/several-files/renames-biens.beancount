@@ -1,0 +1,7 @@
+option "name_assets" "Biens"
+
+2026-01-01 open Biens:Bank
+
+2026-01-03 * "its own rename, not the root's"
+  Biens:Bank       2 EUR
+  Equity:Opening

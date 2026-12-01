@@ -1,0 +1,4 @@
+; The same value twice is as good as once.
+option "name_assets" "Actifs"
+option "name_assets" "Actifs"
+2026-01-01 open Actifs:Banque EUR

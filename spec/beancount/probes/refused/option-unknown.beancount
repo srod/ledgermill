@@ -1,8 +1,8 @@
-option "name_assets" "Actifs"
+option "insert_pythonpath" "TRUE"
 
-2026-01-01 open Actifs:Bank
-2026-01-01 open Expenses:Food
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
 
-2026-01-02 * "renamed account types"
-  Expenses:Food  1 EUR
-  Actifs:Bank
+2026-01-02 * "an option ledgermill does not read"
+  Assets:A   1 EUR
+  Assets:B  -1 EUR

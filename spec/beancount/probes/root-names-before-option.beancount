@@ -1,0 +1,4 @@
+; The new name above its option is not yet a root.
+2026-01-01 open Actifs:Banque EUR
+
+option "name_assets" "Actifs"
