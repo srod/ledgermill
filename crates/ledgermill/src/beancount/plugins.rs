@@ -23,6 +23,8 @@ pub(super) struct Limit {
 pub(super) struct Supported {
     pub module: &'static str,
     pub plugin: Plugin,
+    /// Naming it again changes nothing: one entry in the list of plugins asked for is enough.
+    pub once: bool,
     pub limit: Option<Limit>,
 }
 
@@ -31,11 +33,13 @@ pub(super) const SUPPORTED: &[Supported] = &[
     Supported {
         module: auto_accounts::MODULE,
         plugin: Plugin::AutoAccounts,
+        once: true,
         limit: None,
     },
     Supported {
         module: implicit_prices::MODULE,
         plugin: Plugin::ImplicitPrices,
+        once: false,
         limit: Some(Limit {
             lines: 256,
             construct: "implicit-prices-limit",
@@ -45,6 +49,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
     Supported {
         module: noduplicates::MODULE,
         plugin: Plugin::NoDuplicates,
+        once: false,
         limit: Some(Limit {
             lines: 256,
             construct: "noduplicates-limit",

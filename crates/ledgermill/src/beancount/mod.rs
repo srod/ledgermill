@@ -608,8 +608,11 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     print: print.clone(),
                 })
         }));
-        let duplicates = noduplicates::find(compared);
-        if duplicates.len().saturating_mul(duplicate_runs) > noduplicates::MAX_FINDINGS {
+        // More than MAX_FINDINGS errors over all the runs is refused, and the walk stops at that many.
+        let per_run = noduplicates::MAX_FINDINGS
+            .checked_div(duplicate_runs)
+            .unwrap_or(0);
+        let Some(duplicates) = noduplicates::find(compared, per_run) else {
             let root_name = files.first().map_or("", |f| f.name.as_str());
             findings.push(unsupported(
                 root_name,
@@ -621,7 +624,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             let ranks = ranks(files);
             findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
             return nothing_but(findings, root_names);
-        }
+        };
         // Each `plugin` line is a run of its own, and reports the same copies again.
         for _ in 0..duplicate_runs {
             findings.extend(duplicates.iter().map(|d| {

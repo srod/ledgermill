@@ -299,7 +299,7 @@ pub(super) fn prescan(text: &str) -> Prescan {
                             let past = supported.limit.as_ref().is_some_and(|limit| {
                                 plugins::lines_of(&asked, supported.plugin) > limit.lines
                             });
-                            if !past {
+                            if !past && !(supported.once && asked.contains(&supported.plugin)) {
                                 asked.push(supported.plugin);
                             }
                             if let Some(limit) = &supported.limit

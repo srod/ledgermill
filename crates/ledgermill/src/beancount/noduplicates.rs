@@ -86,8 +86,9 @@ pub(super) fn key(kind: &str, fields: &[String]) -> String {
 }
 
 /// Walk the entries in the order of the checks and report each one equal to an earlier one,
-/// naming the copy just before it. Nothing is changed: the entries are only looked at.
-pub(super) fn find(mut entries: Vec<Seen>) -> Vec<Duplicate> {
+/// naming the copy just before it. Nothing is changed: the entries are only looked at. `None` when
+/// there are more than `limit` of them, found without collecting more than that.
+pub(super) fn find(mut entries: Vec<Seen>, limit: usize) -> Option<Vec<Duplicate>> {
     // Stable: entries of one date, group and line in two files keep the order of the files.
     entries.sort_by_key(|e| (e.print.date, group(e.print.kind), e.print.line, e.file));
     let mut last: HashMap<(Day, &str), (usize, u32)> = HashMap::default();
@@ -97,6 +98,9 @@ pub(super) fn find(mut entries: Vec<Seen>) -> Vec<Duplicate> {
         if let Some((previous_file, previous_line)) =
             last.insert((entry.print.date, &entry.print.key), here)
         {
+            if found.len() == limit {
+                return None;
+            }
             found.push(Duplicate {
                 file: entry.file,
                 line: entry.print.line,
@@ -106,5 +110,5 @@ pub(super) fn find(mut entries: Vec<Seen>) -> Vec<Duplicate> {
             });
         }
     }
-    found
+    Some(found)
 }
