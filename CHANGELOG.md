@@ -4,7 +4,7 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.0 – TBD at release
 
 ### Added
 
@@ -94,6 +94,23 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount: with `implicit_prices`, a zero price from a total price (`0.1 BTC @@ 0 EUR`) and a zero unit
   price (`1 BTC @ 0 EUR`) of the same day are one price entry, as bean-query lists them. They were two. See
   `spec/beancount/implicit-prices.md`.
+
+### Release gate
+
+From the release-gate workflow on commit TBD at release (run TBD at release), CI on the same
+commit (run TBD at release), and the owner's own runs.
+
+- Random hledger journals (5,000): TBD at release
+- Random Beancount journals (5,000): TBD at release
+- Random price networks (5,000): TBD at release
+- Random Beancount journals with pairs priced both ways (5,000): TBD at release
+- Random sets of several ledgers (5,000): TBD at release
+- Corpus comparison: TBD at release
+- Desktop bench against 0.2.1: TBD at release
+- Stress test, 100,000 transactions: TBD at release
+- Similarity check score: TBD at release
+- Real journals: TBD at release
+- Device targets: TBD at release
 
 ## 0.2.1 – 2026-11-17
 
