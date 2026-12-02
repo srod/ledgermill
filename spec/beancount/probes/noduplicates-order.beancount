@@ -1,6 +1,5 @@
-; Where the duplicate's error stands among the other errors of a journal: one error for each of
-; steps 2 to 6 of check-order.md (parsing, step 1, has none here), and a transaction and a note
-; written twice, which are the two errors of the duplicate step.
+; The duplicate step among the others: one error for each of steps 2 to 6 of check-order.md (none from
+; parsing), and a transaction and a note written twice, the two errors of the duplicate step.
 plugin "beancount.plugins.noduplicates"
 
 2026-01-01 open Assets:Un1
