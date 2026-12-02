@@ -709,7 +709,7 @@ function saleBlock(used: readonly string[]): { opens: string[]; text: string; cl
     if (purchase) opens.add(account);
     if (text.includes("Expenses:Fees")) opens.add("Expenses:Fees");
     text += "\n";
-    classes.push(rest ? "rest" : classifySale(delta, written));
+    if (!purchase) classes.push(rest ? "rest" : classifySale(delta, written));
   }
   return { opens: [...opens], text, classes };
 }
