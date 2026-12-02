@@ -368,6 +368,26 @@ fn meta_value(value: &parser::MetaValue<'_>, found: &Expressions) -> String {
     }
 }
 
+/// How many strings a transaction header has, from the text that starts at it: the parser reads an
+/// empty payee or narration as none, but `"" "x"` and `"x"` are different entries
+/// (spec/beancount/noduplicates.md).
+fn written_strings(text: &str) -> usize {
+    let mut rest = text;
+    let mut count = 0;
+    while let Some(at) = rest.find(['"', '\n', ';']) {
+        let Some(found) = rest.get(at..) else { break };
+        if !found.starts_with('"') {
+            break;
+        }
+        let Some((_, after)) = found.get(1..).and_then(super::text::string_at) else {
+            break;
+        };
+        count += 1;
+        rest = after;
+    }
+    count
+}
+
 /// What a plugin that compares entries needs of a directive that is not a transaction or a
 /// `price`: `pushed` is the item the directive was read into, for the kinds that have one. The
 /// metadata is left out, tags and links are sets, a number is as written
@@ -452,7 +472,10 @@ fn fingerprint(
         ),
         _ => return None,
     };
-    fields.push(format!("{:?}", labels(directive.metadata())));
+    // Only these three kinds carry tags and links: a tag a `pushtag` gives to the others is not theirs.
+    if matches!(kind, "Note" | "Document") {
+        fields.push(format!("{:?}", labels(directive.metadata())));
+    }
     Some(Fingerprint {
         date: day!(directive.date()),
         line,
@@ -646,22 +669,25 @@ pub(super) fn read(
                     items.push(Item::Refused { line, construct });
                     continue;
                 }
+                let (header_strings, (tags, links)) = if fingerprints {
+                    (
+                        normalized
+                            .get(directive.span().start..)
+                            .map_or(0, written_strings),
+                        labels(directive.metadata()),
+                    )
+                } else {
+                    (0, (Vec::new(), Vec::new()))
+                };
                 items.push(Item::Transaction(RawTransaction {
                     date: day!(directive.date()),
                     line,
                     flag: flag_char(*t.flag().item()),
                     payee: t.payee().map(|s| (*s.item()).to_string()),
                     narration: t.narration().map(|s| (*s.item()).to_string()),
-                    tags: if fingerprints {
-                        labels(directive.metadata()).0
-                    } else {
-                        Vec::new()
-                    },
-                    links: if fingerprints {
-                        labels(directive.metadata()).1
-                    } else {
-                        Vec::new()
-                    },
+                    header_strings,
+                    tags,
+                    links,
                     postings,
                 }));
             }

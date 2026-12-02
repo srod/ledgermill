@@ -68,6 +68,9 @@ pub(super) struct RawTransaction {
     pub flag: char,
     pub payee: Option<String>,
     pub narration: Option<String>,
+    /// How many strings the header has (0, 1 or 2): an empty payee reads as none, and a plugin that
+    /// compares entries tells it from a missing one. Read only when such a plugin is on.
+    pub header_strings: usize,
     /// The tags, pushed ones included, as a sorted set; read only when a plugin compares entries.
     pub tags: Vec<String>,
     /// The links, as a sorted set; read only when a plugin compares entries.

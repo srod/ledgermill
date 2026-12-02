@@ -68,7 +68,15 @@ pub(super) fn transaction_key(tx: &RawTransaction, postings: &[BookedPosting]) -
     rows.sort_unstable();
     format!(
         "{:?}",
-        (tx.flag, &tx.payee, &tx.narration, &tx.tags, &tx.links, rows)
+        (
+            tx.flag,
+            &tx.payee,
+            &tx.narration,
+            tx.header_strings,
+            &tx.tags,
+            &tx.links,
+            rows
+        )
     )
 }
 

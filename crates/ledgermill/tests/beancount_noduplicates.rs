@@ -279,6 +279,54 @@ fn a_tag_or_link_written_twice_is_read_once_with_or_without_the_plugin() {
     );
 }
 
+#[test]
+fn a_pushed_tag_counts_only_on_a_transaction_a_note_and_a_document() {
+    // The copies inside the `pushtag` block of every other kind are the same entry as the ones outside it; the note (34),
+    // the document (35) and the transaction (36) carry the tag and differ.
+    assert_eq!(
+        duplicates(&probe("noduplicates-pushtag")),
+        json!([
+            [26, "Open", 6],
+            [28, "Balance", 12],
+            [27, "Pad", 11],
+            [29, "Commodity", 13],
+            [30, "Event", 14],
+            [31, "Custom", 15],
+            [32, "Query", 16],
+            [33, "Close", 17],
+        ])
+    );
+}
+
+#[test]
+fn an_empty_payee_is_not_no_payee() {
+    // `"" "coffee"` and `"coffee"` differ, two `"" "tea"` are one, and `"" ""` differs from `""`.
+    assert_eq!(
+        duplicates(&probe("noduplicates-payee")),
+        json!([[20, "Transaction", 16]])
+    );
+}
+
+#[test]
+fn the_plugin_line_changes_nothing_the_ledger_lists() {
+    let journal = probe("noduplicates");
+    let plugin = "plugin \"beancount.plugins.noduplicates\"";
+    // The line becomes a comment: every other line stays where it was.
+    let without = journal.replace(plugin, "; no plugin");
+    assert_ne!(journal, without);
+    let (with, bare) = (
+        load(&[file("p.beancount", &journal)]),
+        load(&[file("p.beancount", &without)]),
+    );
+    let lists = |l: &ledgermill::Ledger| json!([l.transactions(), l.postings(), l.prices()]);
+    assert_eq!(lists(&with), lists(&bare));
+    assert!(!with.postings().is_empty());
+    assert_eq!(
+        ledgermill::format(&file("p.beancount", &journal)).replace(plugin, "; no plugin"),
+        ledgermill::format(&file("p.beancount", &without))
+    );
+}
+
 // The same transaction in two files of one set (spec/beancount/several-files.md).
 
 macro_rules! in_set {

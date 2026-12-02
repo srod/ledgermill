@@ -44,6 +44,9 @@ duplicates first (implicit-prices.md), so no probe can show that absence.
 | postings | the same multiset, see below | `noduplicates-postings.beancount` |
 | metadata | **ignored**, on the transaction and on a posting | `noduplicates-metadata.beancount` |
 
+- **An empty payee is not no payee**: `* "" "coffee"` and `* "coffee"` are different transactions, two `* "" "tea"` are
+  one, and `* "" ""` differs from `* ""` (`noduplicates-payee.beancount`). What is written counts, not what the
+  parser makes of it (it reads an empty string as none).
 - **Payee and narration** are two fields. `* "shop" "coffee"` has payee `shop`, narration `coffee`; `* "shop | coffee"`
   has no payee and the narration `shop | coffee`, so the two are different transactions
   (`noduplicates-header.beancount`, lines 17 and 21).
@@ -51,7 +54,9 @@ duplicates first (implicit-prices.md), so no probe can show that absence.
   not the same transaction, and so is one link against another (`noduplicates-header.beancount`, and the same for the
   tags of a `note` at the end of `noduplicates-directives.beancount`). A tag a `pushtag` gives the entry counts like a
   written one, so the transaction under the push differs from the same one outside it (`noduplicates-header.beancount`,
-  its last two transactions).
+  its last two transactions). **Only a transaction, a note and a document carry tags and links**: inside a `pushtag`
+  block a copy of an `open`, `close`, `balance`, `pad`, `event`, `commodity`, `custom` or `query` is still the same
+  entry as the one outside it, while the note, the document and the transaction are not (`noduplicates-pushtag.beancount`).
 - **Metadata is ignored** wherever it stands: a transaction with `kind: "x"` equals the same one with no metadata and
   the one with `kind: "y"`; a posting with `note: "on the posting"` equals one without it and one with `note: "other"`
   (`noduplicates-metadata.beancount`). The reference itself puts `filename`, `lineno` and `__tolerances__` in there, and
@@ -194,6 +199,8 @@ plugin's entries are no duplicates to this one, and the duplicate transaction ma
 - `probes/noduplicates-pad.beancount`: a pad that pads, and a pair of copies.
 - `probes/noduplicates-plugins.beancount`, `probes/noduplicates-plugins-reversed.beancount`: with `auto_accounts` and
   `implicit_prices`, both orders.
+- `probes/noduplicates-pushtag.beancount`: every kind of entry written once outside and once inside a `pushtag` block.
+- `probes/noduplicates-payee.beancount`: an empty payee against none, two empty payees, `"" ""` against `""`.
 - `probes/noduplicates-directive-fields.beancount`: pairs of directives that differ in one field (the booking method
   or currencies of an `open`, the places of a `balance` amount or tolerance, a `custom` value of another kind, another
   account, text, currency, path or name): only two `open` lines that list the same currencies in another order are one entry.
@@ -383,6 +390,21 @@ exist):
 noduplicates-directive-fields.beancount:10: Duplicate entry: Open at line 10 == Open at line 9
 ```
 
+noduplicates-pushtag (the eight kinds that carry no tag; the note, the document and the transaction under the push give
+nothing) and noduplicates-payee (only the pair of `"" "tea"` at 16 and 20):
+
+```text
+noduplicates-pushtag.beancount:26: Duplicate entry: Open at line 26 == Open at line 6
+noduplicates-pushtag.beancount:28: Duplicate entry: Balance at line 28 == Balance at line 12
+noduplicates-pushtag.beancount:27: Duplicate entry: Pad at line 27 == Pad at line 11
+noduplicates-pushtag.beancount:29: Duplicate entry: Commodity at line 29 == Commodity at line 13
+noduplicates-pushtag.beancount:30: Duplicate entry: Event at line 30 == Event at line 14
+noduplicates-pushtag.beancount:31: Duplicate entry: Custom at line 31 == Custom at line 15
+noduplicates-pushtag.beancount:32: Duplicate entry: Query at line 32 == Query at line 16
+noduplicates-pushtag.beancount:33: Duplicate entry: Close at line 33 == Close at line 17
+noduplicates-payee.beancount:20: Duplicate entry: Transaction at line 20 == Transaction at line 16
+```
+
 The same transaction on line 7 of two files, each with the plugin line (`show-duplicates.sh -r`, either order; the error
 is on the file loaded later, and there is one):
 
@@ -410,9 +432,9 @@ read; a configuration string on it, and a module name written with a backslash, 
   transaction booking rejects is not there, and nothing a `pad` adds is (the plugin runs before the pad step). The
   entries a plugin adds (the `open` of `auto_accounts`, the `price` of `implicit_prices`) are not compared.
 - **The key of an entry**: its kind and its own fields as one string; metadata and comments are not read into it.
-  Tags and links are sorted sets (so `#a #a` is `#a`: the parser's complaint about a repeated tag or link on a header
+  Tags and links, of a transaction, a note and a document only, are sorted sets (so `#a #a` is `#a`: the parser's complaint about a repeated tag or link on a header
   line is lifted by blanking the repeat, which the reference accepts); the postings of a transaction are sorted after
-  booking, so a multiset; a number is its text with the places it was written or booked with (`5` and `5.00` differ,
+  booking, so a multiset; an empty payee is told from none by counting the strings of the header (the parser reads both as none); a number is its text with the places it was written or booked with (`5` and `5.00` differ,
   an elided amount is the figure booking gave, `{}` is the cost it was given, `@@` is the per-unit price). The kinds
   of number that count this way are the same on the other directives: the amount of a `balance` and its tolerance, the
   numbers of a `custom` (`noduplicates-directive-fields.beancount`, which also shows that the currencies of an `open`

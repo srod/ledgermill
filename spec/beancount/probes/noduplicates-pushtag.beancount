@@ -1,0 +1,40 @@
+; A tag a `pushtag` gives counts only on a transaction, a note and a document: a copy of any other
+; kind inside the push block is still the same entry as the one outside it.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:C
+2026-01-01 open Assets:D
+2026-01-01 open Assets:E
+
+2026-01-02 pad Assets:C Assets:D
+2026-01-02 balance Assets:A 0 EUR
+2026-01-02 commodity ZZZ
+2026-01-02 event "place" "here"
+2026-01-02 custom "budget" "x" 1 EUR
+2026-01-02 query "q" "SELECT 1"
+2026-01-02 close Assets:E
+2026-01-03 note Assets:A "a note"
+2026-01-03 document Assets:A "/nonexistent/statement.pdf"
+2026-01-03 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+pushtag #pushed
+
+2026-01-01 open Assets:B
+2026-01-02 pad Assets:C Assets:D
+2026-01-02 balance Assets:A 0 EUR
+2026-01-02 commodity ZZZ
+2026-01-02 event "place" "here"
+2026-01-02 custom "budget" "x" 1 EUR
+2026-01-02 query "q" "SELECT 1"
+2026-01-02 close Assets:E
+2026-01-03 note Assets:A "a note"
+2026-01-03 document Assets:A "/nonexistent/statement.pdf"
+2026-01-03 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+poptag #pushed
