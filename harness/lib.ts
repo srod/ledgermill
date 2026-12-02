@@ -451,15 +451,16 @@ async function run(cmd: string[]): Promise<{ stdout: string; exitCode: number }>
  * `FILE:LINE: MESSAGE`, each followed by a copy of the directive it is about (indented) and a blank
  * line, in the order the reference found them; line 0 is a file-level error.
  */
-export function firstBeancountError(output: string): { file: string; line: number } | null {
+export function firstBeancountError(output: string, skip?: RegExp): { file: string; line: number } | null {
   for (const text of output.split("\n")) {
     const m = /^(\S.*?):(\d+): /.exec(text);
-    if (m) return { file: basename(m[1] as string), line: Number(m[2]) };
+    if (m && !skip?.test(text)) return { file: basename(m[1] as string), line: Number(m[2]) };
   }
   return null;
 }
 
-type Rejection = { message: string; first: { file: string; line: number } | null };
+/** `firstOther` is the first error that is not a missing `document` file, which we never report (we do not look at files). */
+type Rejection = { message: string; first: { file: string; line: number } | null; firstOther?: { file: string; line: number } | null };
 
 /** What bean-check says: `null` when it accepts the journal, else its first line and its first error. */
 async function runBeanCheck(path: string): Promise<Rejection | null> {
@@ -472,7 +473,11 @@ async function runBeanCheck(path: string): Promise<Rejection | null> {
   ]);
   if (code === 0) return null;
   const printed = out + err;
-  return { message: printed.split("\n").find((l) => l.trim()) ?? "", first: firstBeancountError(printed) };
+  return {
+    message: printed.split("\n").find((l) => l.trim()) ?? "",
+    first: firstBeancountError(printed),
+    firstOther: firstBeancountError(printed, /: File does not exist/),
+  };
 }
 
 /** What bean-query lists for a journal (bean-query prints errors in front of the CSV, and still lists the rest). */
@@ -521,20 +526,23 @@ function normalizeOurs(txs: Transaction[]): Transaction[] {
  * read the directive and warn: we do not look at files, so that one is a SKIP.
  */
 export function compareFirstError(
-  ref: { message: string; first: { file: string; line: number } | null },
+  ref: Rejection,
   errors: Finding[],
   findings: Finding[],
 ): Verdict {
   const ours = errors[0];
+  const ignored = findings.find((f) => f.code === "ignored-syntax" && f.details.construct === "document");
+  // The missing files are errors of the reference that we cannot report: when it has others, ours is compared with the first of those.
+  const forgiven = ignored !== undefined && ref.message.includes("File does not exist");
+  const first = forgiven && ref.firstOther !== undefined ? ref.firstOther : ref.first;
   if (!ours) {
-    const ignored = findings.find((f) => f.code === "ignored-syntax" && f.details.construct === "document");
-    if (ignored && ref.message.includes("File does not exist"))
+    if (forgiven && (ref.firstOther === undefined || first === null))
       return { status: "SKIP", note: `ignored: document (we do not look at files): ${ref.message}` };
     return { status: "FAIL", note: `reference rejects (${ref.message}), ours reports no error` };
   }
-  if (!ref.first) return { status: "FAIL", note: `cannot read the first error of: ${ref.message}` };
+  if (!first) return { status: "FAIL", note: `cannot read the first error of: ${ref.message}` };
   const mine = `${basename(ours.file)}:${ours.line}`;
-  const theirs = `${ref.first.file}:${ref.first.line}`;
+  const theirs = `${first.file}:${first.line}`;
   if (mine === theirs) return { status: "PASS", note: "both fail, same first error" };
   return { status: "FAIL", note: `first error: bean-check ${theirs} (${ref.message}), ours ${ours.code} at ${mine}` };
 }

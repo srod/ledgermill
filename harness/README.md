@@ -60,8 +60,9 @@ Each case ends in one verdict:
 - **PASS**: both give the same transactions, or both fail with the same first error (see below).
 - **SKIP**: we report an `unsupported-syntax` finding (the line after `SKIP` says which construct):
   not built. No SKIP is expected on the hledger corpus any more, apart from the `--cost` refusal below: the
-  hledger journals ledgermill refuses are kept apart (see Corpus). For Beancount, one journal is skipped, the one whose only error is a
-  `document` file that does not exist: ledgermill does not look at files and warns instead.
+  hledger journals ledgermill refuses are kept apart (see Corpus). For Beancount, a journal whose only error is a
+  `document` file that does not exist is skipped: ledgermill does not look at files and warns instead. When the reference has other errors behind the
+  missing file, ours is compared with the first of those.
 - **FAIL**: anything else. The line gives the first difference as a path, for example
   `[2].postings[0].amounts[0].quantity: hledger="3.51" ours="3.50"`, or says that hledger fails and
   we report no error, or that we report `unbalanced-transaction` while hledger accepts. A FAIL is a
@@ -319,7 +320,7 @@ one-letter currency `X`, which bean-check reads only before a space or a line en
 arithmetic of the same value (`(90.00 / 3)`, `4 + 1 * 2`), or, in a `price` directive, as an inexact quotient; one journal in
 four ends with a `balance` on such an expression. One journal in four has the line `plugin "beancount.plugins.implicit_prices"` (one in
 seven of those writes it twice, which repeats the entries) and one in four `plugin "beancount.plugins.auto_accounts"`, each at a random top-level line
-(never inside a transaction), independently; with `auto_accounts` on, seven journals in ten lose some or all of their `open` lines, which is where
+(never inside a transaction), independently, and three in ten the line `plugin "beancount.plugins.noduplicates"` (one in seven of those twice, which repeats each error); half of the journals also write one to three entries again at a random top-level line (a transaction, with its postings reversed now and then, a `price`, an `open` or the `balance`; in a `--multi` set, now and then an entry of the file before), which is where the plugin matters; with `auto_accounts` on, seven journals in ten lose some or all of their `open` lines, which is where
 the plugin matters. Without the plugin no `open` is dropped, so the journals stay as valid as before. The fuzzer never writes a configuration string
 or another plugin (both are refused). The summary has a `plugins:` line with the counts, which shows that a run exercised them. `--multi` does the same for
 each of its Beancount files. `--both-ways` writes no plugin line (its journals come from their own generator) and prints no `plugins:` line. `--multi` keeps `XX` and `YY`, so that its sets do not mostly carry a refused ledger.
@@ -384,7 +385,7 @@ a self-test of hand-written values): it never calls the engine. What it compares
   nothing in it. The questions are the first, middle and last date of the value questions and none, in at most three commodities
   (`setHoldingQuestions`). A commodity hledger cannot ask for alone (`cur:`, see "Holdings") is left out of every ledger and of ours; the
   verdict is a SKIP if the rest agrees.
-- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin other than `auto_accounts` and `implicit_prices`, say): the whole set is a SKIP, as one such
+- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin other than `auto_accounts`, `implicit_prices` and `noduplicates`, say): the whole set is a SKIP, as one such
   file always was. `plugin` is in `EXPECTED_SKIPS` for the probe that does this on purpose.
 
 Not asked of a set: `format()` (every file is formatted in its single-file case) and Plainledger's reads (single files and pairs only).

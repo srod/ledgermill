@@ -236,6 +236,17 @@ test("compareFirstError skips only a missing document that we read and warned ab
   const missing = { message: 'a.beancount:2: File does not exist: "/x.pdf"', first: { file: "a.beancount", line: 2 } };
   expect(compareFirstError(missing, [], [warning]).status).toBe("SKIP");
   expect(compareFirstError(ref("a.beancount", 2), [], [warning]).status).toBe("FAIL");
+  // With other errors behind the missing file, ours is compared with the first of those.
+  const behind = { ...missing, firstOther: { file: "a.beancount", line: 9 } };
+  expect(compareFirstError(behind, [finding("a.beancount", 9)], [warning]).status).toBe("PASS");
+  expect(compareFirstError(behind, [finding("a.beancount", 2)], [warning]).status).toBe("FAIL");
+  expect(compareFirstError(behind, [], [warning]).status).toBe("FAIL");
+  expect(compareFirstError({ ...missing, firstOther: null }, [], [warning]).status).toBe("SKIP");
+});
+
+test("firstBeancountError can skip the errors a pattern names", () => {
+  const output = 'a.beancount:2: File does not exist: "/x.pdf"\na.beancount:9: Duplicate entry: x\n';
+  expect(firstBeancountError(output, /: File does not exist/)).toEqual({ file: "a.beancount", line: 9 });
 });
 
 test("listsComparable diffs bean-query's lists only for booked files whose rejected transactions it leaves out too", () => {
