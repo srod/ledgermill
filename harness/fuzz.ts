@@ -692,7 +692,6 @@ function insertTopLevel(text: string, line: string): string {
  */
 function withCopy(text: string): string {
   const fromOther = multi && previousJournal !== "" && gchance(0.4);
-  if (fromOther) pluginRuns.copiesFromAnotherFile++;
   const source = fromOther ? previousJournal : text;
   const lines = source.split("\n");
   const roll = gint(20);
@@ -714,6 +713,7 @@ function withCopy(text: string): string {
     copy = [one];
   }
   pluginRuns.copies++;
+  if (fromOther) pluginRuns.copiesFromAnotherFile++;
   return insertTopLevel(text, copy.join("\n"));
 }
 
@@ -838,6 +838,8 @@ const MULTI_COMMODITIES = ["EUR", "USD", "XX", "YY"] as const;
 
 /** 2 to 4 files made by the generators above, one Beancount at least, in a shuffled manifest order: the names and the texts. */
 function multiSet(k: number): { name: string; text: string }[] {
+  // A copy comes from a file of this set, never from the one before it.
+  previousJournal = "";
   const n = 2 + int(3);
   const bean = Array.from({ length: n }, () => chance(0.55));
   if (!bean.includes(true)) bean[int(n)] = true;
