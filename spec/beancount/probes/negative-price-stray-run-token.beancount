@@ -1,0 +1,16 @@
+; The same stray run (lines 10 to 12) in a file the parser does not read to the end, for a token it cannot read on line 15. The
+; reference reports the stray indent on line 10 and the token, and no negative price.
+2026-01-01 open Assets:A
+2026-01-01 open Equity:O
+
+2026-01-02 * "a transaction, then a stray run"
+  Assets:A    1 EUR
+  Equity:O   -1 EUR
+
+  Assets:A    4 BTC @ -12 EUR
+  Assets:A    4 BTC @ -13 EUR
+  Assets:A    4 BTC @ -14 EUR
+
+2026-01-03 * "an unreadable token"
+  Assets:A   1 EUR  ¤
+  Equity:O  -1 EUR

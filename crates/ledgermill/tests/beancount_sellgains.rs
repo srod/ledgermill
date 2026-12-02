@@ -250,6 +250,20 @@ fn a_price_that_starts_with_a_minus_sign_is_negative_only_when_its_value_is() {
 }
 
 #[test]
+fn the_lines_of_a_stray_run_say_nothing_about_their_negative_prices() {
+    // Only the first line of the run is reported, as a syntax error; the reference drops the three
+    // lines whole, with the parser reading the file or not.
+    assert_eq!(
+        codes(&probe("negative-price-stray-run")),
+        json!([[10, "parse-error"]])
+    );
+    assert_eq!(
+        codes(&probe("negative-price-stray-run-token")),
+        json!([[10, "parse-error"], [15, "parse-error"]])
+    );
+}
+
+#[test]
 fn a_negative_price_before_an_unreadable_token_is_the_first_error() {
     // The reference reports the negative prices at 16, 20 and 33 with the token at 24, in file order.
     let found = codes(&probe("negative-price-order"));

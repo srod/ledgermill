@@ -591,7 +591,12 @@ pub(super) fn read(
         Ok(success) if margin.is_empty() && scanned.is_empty() => success,
         Ok(_) => {
             margin.extend(scanned);
-            let taken: foldhash::HashSet<u32> = margin.iter().map(|i| i.line).collect();
+            // A quiet stray line is dropped whole: nothing is reported on it.
+            let taken: foldhash::HashSet<u32> = margin
+                .iter()
+                .map(|i| i.line)
+                .chain(stray_silent.iter().copied())
+                .collect();
             margin.extend(negative_prices(text, &taken));
             margin.sort_by_key(|i| i.line);
             return Err(margin);
@@ -616,7 +621,11 @@ pub(super) fn read(
             let seen: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
             issues.extend(margin);
             issues.extend(scanned.into_iter().filter(|i| !seen.contains(&i.line)));
-            let taken: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
+            let taken: foldhash::HashSet<u32> = issues
+                .iter()
+                .map(|i| i.line)
+                .chain(stray_silent.iter().copied())
+                .collect();
             issues.extend(negative_prices(text, &taken));
             // The reference reports in file order, and the pushes left open last, after the file:
             // tags before metadata.
