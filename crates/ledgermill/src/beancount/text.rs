@@ -192,11 +192,10 @@ fn plainly_fine(raw: &str) -> bool {
 
 /// What a `plugin` line says (spec/beancount/auto-accounts.md).
 enum PluginLine<'a> {
-    /// The keyword with nothing after it.
-    Bare,
     /// A module name as written between the quotes, and whether a configuration string follows.
     Named { module: &'a str, config: bool },
-    /// Any other form: the reference rejects it and so does the parser, which reports it.
+    /// Any other form, the keyword alone included: the reference rejects it and so does the
+    /// parser, which reports it.
     Malformed,
 }
 
@@ -227,9 +226,6 @@ pub(super) fn nothing_more(rest: &str) -> bool {
 /// file: a string may run over several lines, and the name is then written with them.
 fn plugin_line(from_line: &str) -> PluginLine<'_> {
     let rest = from_line.strip_prefix("plugin").unwrap_or(from_line);
-    if nothing_more(rest) {
-        return PluginLine::Bare;
-    }
     let Some((module, rest)) = rest
         .trim_start_matches([' ', '\t'])
         .strip_prefix('"')
@@ -317,7 +313,6 @@ pub(super) fn prescan(text: &str) -> Prescan {
                 PluginLine::Named { module, .. } => {
                     out.push(refuse("plugin", Some(module.to_string())));
                 }
-                PluginLine::Bare => out.push(refuse("plugin", None)),
                 // The parser gives the syntax error, on the line the reference gives it.
                 PluginLine::Malformed => {}
             }
@@ -329,6 +324,8 @@ pub(super) fn prescan(text: &str) -> Prescan {
                     roots::Outcome::NotAName => bad_root_names.push(line),
                     roots::Outcome::Unsupported => out.push(refuse("option", Some(name))),
                 },
+                // The keyword alone: the parser gives the syntax error, where the reference does.
+                None if raw.strip_prefix("option").is_some_and(nothing_more) => {}
                 name => out.push(refuse("option", name)),
             }
         } else if plainly_fine(raw) || (was_in_string && in_string && !raw.contains('"')) {

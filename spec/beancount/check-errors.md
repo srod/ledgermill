@@ -78,10 +78,26 @@ a component are fine. A transaction naming a bad account is still listed.
 **Syntax** (`check-parse-errors`). One `Invalid token: 'X'` per unreadable word (a line of six words
 gives six errors on its line), `syntax error, unexpected X, expecting ...` for a directive that stops
 early (an incomplete line is reported on the *next* line when a newline follows, `unexpected EOL`; on
-its own line at the end of a file without final newline, `unexpected end of file`),
+its own line at the end of a file without final newline, `unexpected end of file`; see "A directive cut short" below),
 `ValueError: day is out of range for month` for an impossible date. What bean-query lists afterwards
 depends on how the parser recovers: here the transaction right before the bad line is gone. ledgermill
 returns no transaction for a file with a parse error (spec/README.md).
+
+**A directive cut short** (`syntax-eol-*`, `syntax-eof-*`, `syntax-other-token-same-line`, 2026-12-02). When a
+directive stops before something it needs (the string of a `note`, `event`, `query`, `custom`, `document`, `option`
+or `plugin`; the account of an `open`, `close` or `pad`; the amount of a `balance` or a `price`; the currency of one
+with a number; the tag of `pushtag`/`poptag`; the key of `pushmeta`/`popmeta`; the currency of a `commodity`; a
+currency inside `{` in a posting), the newline is the unexpected token. `bean-check` puts that token on the line
+*after* the one it ends, so the error is on the next line, even when that line is blank, a comment, the next
+directive, or past the last line (a file whose last line is the short directive and ends in `\n` gets `N+1`; extra
+blank lines after it change nothing). It does not matter what the line has after the last word: trailing blanks, a tab, a
+`; comment`, or a CRLF end (`\r\n`) all give the line after. When the directive is at the very end of the file with no
+newline (also with trailing blanks, a `; comment`, or a lone `\r`), the token is the end of the file and the error stays on
+the directive's own line. Any other unexpected token (`note Assets:Bank 5`: `unexpected NUMBER`) is reported on
+its own line. `balance Assets:Bank 1` with no currency is `unexpected EOL` on the next line too. A transaction header
+with nothing after the flag is not an error. ledgermill's parser reports the same stop with a newline (or the end of the
+input) as the unexpected token, and `check()` moves the line to the next one when a real `\n` follows the error; a bare `option`
+or `plugin` is a `parse-error` too, not an unsupported option or plugin.
 
 **Digits other than 0-9** (`check-digits-date`, `check-digits-time`, 2026-10-27). Only ASCII digits are digits. A
 date written with other ones (`٢٠٢٦-01-02`, Arabic-Indic) is `Invalid token: '٢٠٢٦-01-02'` on its line; a
@@ -156,6 +172,7 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/check-account-names.beancount`, `probes/check-parse-errors.beancount`,
 `probes/check-digits-date.beancount`, `probes/check-digits-time.beancount`,
 `probes/check-one-letter-currency-{cost,cost-comma,crlf,eof,list,first,accepted}.beancount`,
+`probes/syntax-eol-*.beancount`, `probes/syntax-eof-*.beancount`, `probes/syntax-other-token-same-line.beancount`,
 `probes/check-accepted.beancount`, and for the booking lines `probes/booking-line-no-units-currency.beancount`,
 `probes/booking-line-price-without-units.beancount`, `probes/booking-line-units-missing-number.beancount`,
 `probes/booking-line-negative-price.beancount`, `probes/booking-line-second-posting.beancount`,
@@ -195,6 +212,7 @@ spec/beancount/show.sh spec/beancount/probes/check-one-letter-currency-first.bea
 spec/beancount/show.sh spec/beancount/probes/check-one-letter-currency-accepted.beancount
 spec/beancount/show.sh spec/beancount/probes/check-accepted.beancount
 spec/beancount/verdicts.sh spec/beancount/probes/booking-line-*.beancount   # the first error of each
+spec/beancount/run-ref.sh bean-check spec/beancount/probes/syntax-eol-note.beancount   # and the other syntax-* probes
 ```
 
 `show.sh` prints one row per posting and one per transaction; here only the `bean-check:` lines and the transaction rows `id,type,line,date,flag,payee,narration` are kept. `bean-check:` lines are the errors it printed (the copy of the directive after each is left out), in its order; `(no output, exit 0)` means it accepts.
@@ -342,6 +360,28 @@ bean-check: check-parse-errors.beancount:8: ValueError: day is out of range for 
 bean-check: check-parse-errors.beancount:9: Invalid token: 'eur'
 bean-check: check-parse-errors.beancount:14: syntax error, unexpected EOL
 00df30,transaction,10,2026-01-04,*,,after the errors
+```
+
+syntax-eol-* and syntax-eof-* (`bean-check` run on each probe; the directive is on line 4, or 7 when it follows the
+transaction; each probe has this one error):
+
+```text
+syntax-eol-note:               :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-event:              :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-balance:            :5: syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or NUMBER
+syntax-eol-open:               :5: syntax error, unexpected EOL, expecting ACCOUNT
+syntax-eol-option-alone:       :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-plugin-alone:       :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-trailing-comment:   :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-comment-next:       :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-blank-next:         :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-crlf:               :5: syntax error, unexpected EOL, expecting STRING
+syntax-eol-last-line:          :8: syntax error, unexpected EOL, expecting STRING
+syntax-eol-last-blank-lines:   :8: syntax error, unexpected EOL, expecting STRING
+syntax-eof-no-newline:         :7: syntax error, unexpected end of file, expecting STRING
+syntax-eof-no-newline-spaces:  :7: syntax error, unexpected end of file, expecting STRING
+syntax-eol-comment-at-eof:     :7: syntax error, unexpected end of file, expecting STRING
+syntax-other-token-same-line:  :4: syntax error, unexpected NUMBER, expecting STRING
 ```
 
 check-digits-date:

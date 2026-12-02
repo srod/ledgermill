@@ -289,6 +289,16 @@ fn issue(
             },
             header,
         )
+    } else if reason.starts_with(r"found '\n'")
+        && text
+            .get(span.start..)
+            .is_some_and(|rest| rest.contains('\n'))
+    {
+        // The reference's tokenizer reads the newline as a token that belongs to the next line,
+        // so a directive cut short by it is reported there (even when that line is empty). The
+        // parser also reports a newline at the end of a file with none (after a comment, or on a
+        // lone line); there the error stays on the directive's own line, as in the reference.
+        (IssueKind::Syntax, line.saturating_add(1))
     } else {
         (IssueKind::Syntax, line)
     };

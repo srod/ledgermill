@@ -1,0 +1,7 @@
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Equity:Open EUR
+
+2026-02-01 note Assets:Bank 5
+2026-02-02 * "after"
+  Assets:Bank  1 EUR
+  Equity:Open  -1 EUR
