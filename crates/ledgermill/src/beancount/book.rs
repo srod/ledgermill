@@ -20,6 +20,8 @@ pub(super) struct BookedPosting {
     /// The units are a zero worked out from a negative amount: Decimal keeps that sign and
     /// prints `-0.00` (an elided posting that rounds to zero, numbers-and-interpolation.md).
     pub negative_zero: bool,
+    /// The amount was left out in the source and worked out here.
+    pub elided: bool,
     pub currency: String,
     pub lot: Option<Lot>,
     /// The price per unit and its currency.
@@ -518,6 +520,7 @@ pub(super) fn book(
                 line: raw.line,
                 units: s.units,
                 negative_zero: s.negative_zero,
+                elided: s.elided,
                 currency: s.currency,
                 lot: s.lot,
                 price: s.price,
