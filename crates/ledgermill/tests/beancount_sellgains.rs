@@ -489,6 +489,7 @@ fn what_the_reference_cannot_run_or_ledgermill_cannot_limit_is_refused() {
         "sellgains-roots-equity-takes-income",
         "sellgains-roots-swap",
         "sellgains-tolerance-multiplier",
+        "sellgains-tolerance-multiplier-old-name",
         "sellgains-tolerance-options",
         "sellgains-tolerance-default-star",
         "sellgains-tolerance-cost",

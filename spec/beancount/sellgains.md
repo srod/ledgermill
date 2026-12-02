@@ -131,7 +131,7 @@ the fewest decimal places `p` among the postings of that currency.
   `9.999999999999999999999999999`, the limit 0), the same with `10.00 EUR` of cash passes (lines 154 and 159).
 - The options that move the tolerance of balancing move the plugin's limit with it, and keep the factor of two: the
   multiplier (`tolerance_multiplier`; its old name `inferred_tolerance_multiplier` still works and is an error on its
-  own line, `Renamed to 'tolerance_multiplier'`), `inferred_tolerance_default` for a currency
+  own line, `Renamed to 'tolerance_multiplier'`: `refused/sellgains-tolerance-multiplier-old-name.beancount`), `inferred_tolerance_default` for a currency
   (`EUR:0.05`: limit 0.10 where the amounts are whole, and it raises the limit of a currency with decimals too; `EUR:0.001` does not lower it),
   and `infer_tolerance_from_cost` (units with decimals at a cost give the transaction a tolerance). The `*:` default is for a currency with no decimal place only. ledgermill refuses every
   one of these options (refused.md), so the limit above is the only one to build
@@ -229,7 +229,7 @@ the line.
 Refused (`probes/refused/`, not run by the harness): `sellgains-config.beancount` (a configuration string),
 `sellgains-inferred-price.beancount` (a cost with a price left out: the plugin fails),
 `sellgains-roots-income-takes-expenses`, `-income-takes-assets`, `-expenses-takes-income`, `-equity-takes-income`, `-swap`
-(two roots with one name), `sellgains-tolerance-multiplier`, `-tolerance-options`, `-tolerance-default-star`, `-tolerance-cost`
+(two roots with one name), `sellgains-tolerance-multiplier`, `-tolerance-multiplier-old-name`, `-tolerance-options`, `-tolerance-default-star`, `-tolerance-cost`
 (the tolerance options).
 
 Command (a Python traceback replaced by a marker; `-d` also compares the postings with and without the plugin lines):
@@ -423,6 +423,7 @@ refused/sellgains-roots-income-takes-expenses: …:16 and …:21, both (60 EUR) 
 refused/sellgains-roots-income-takes-assets, -expenses-takes-income, -equity-takes-income: …:16 (or 15), (60 EUR) vs. (50 EUR)
 refused/sellgains-roots-swap:            (no output)
 refused/sellgains-tolerance-multiplier:  …:23 (60 EUR) vs. (60.01 EUR)   (and …:18 Transaction does not balance: (0.005 EUR))
+refused/sellgains-tolerance-multiplier-old-name: …:6 Renamed to 'tolerance_multiplier'., then as above
 refused/sellgains-tolerance-options:     …:27 (12.11 EUR) vs. (12 EUR)
 refused/sellgains-tolerance-default-star: …:23 (12.11 EUR) vs. (12 EUR) and …:28 (12.011 EUR) vs. (12.00 EUR)
 refused/sellgains-tolerance-cost:        …:23 (12.01 EUR) vs. (12 EUR)
