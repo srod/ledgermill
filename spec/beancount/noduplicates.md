@@ -72,16 +72,17 @@ four postings with the same accounts and amounts twice over is not). Each postin
 its price and its posting flag:
 
 - **units**: the number **as written, decimal places included**, and the currency. `5 EUR` and `5.00 EUR` are different
-  amounts, so the transactions are different (`noduplicates-postings.beancount`, lines 41 and 45).
+  amounts, so the transactions are different (`noduplicates-postings.beancount`, lines 37 and 41).
 - **an elided amount is compared as booked**: `Assets:B` with nothing written equals `Assets:B -5 EUR` when that is what
   booking gave it, and the places it got count — `Assets:B -5 EUR` beside `5.00 EUR` for the other posting is not the
   same as `-5.00 EUR` (`noduplicates-postings.beancount`, the pairs at lines 45/49, 53/57 and 61/65).
 - **cost**: its number as written (places included), its currency, its date and its label. `{10 EUR}` and `{10.00 EUR}`
-  differ, `{11 EUR, 2026-01-03}` and `{11 EUR, 2026-01-02}` differ, `{10 EUR, "lot"}` and `{10 EUR}` differ
-  (`noduplicates-costs.beancount`).
+  differ, `{11 EUR, 2026-01-03}` and `{11 EUR, 2026-01-02}` differ, `{10 EUR, "lot"}` and `{10 EUR}` differ,
+  and so do `{10 EUR}` and `{10 USD}` (`noduplicates-costs.beancount`, the last pair at lines 73 and 77).
 - **cost left to work out**: compared as booked, so `{}` next to `-10 EUR` equals `{10 EUR}` (`noduplicates-costs.beancount`,
   lines 41 and 45).
-- **price**: its number as written and its currency. `@ 10 EUR` and `@ 10.00 EUR` differ; `2 STOCK @@ 20 EUR` and
+- **price**: its number as written and its currency. `@ 10 EUR` and `@ 10.00 EUR` differ, and so do `@ 10 EUR` and
+  `@ 10 USD` (lines 81 and 85); `2 STOCK @@ 20 EUR` and
   `2 STOCK @ 10 EUR` are the same, because booking makes the first a per-unit price of `10`
   (`noduplicates-costs.beancount`, lines 57 and 61).
 - **a cost and a price are different fields**: `1 STOCK {10 EUR}` and `1 STOCK @ 10 EUR` are different transactions
@@ -187,12 +188,13 @@ plugin's entries are no duplicates to this one, and the duplicate transaction ma
   header and on a posting, metadata on a posting.
 - `probes/noduplicates-postings.beancount`: the postings out of order, three postings, a posting repeated, amounts with
   other places, an elided amount against a written one (and its places), a posting flag, another account.
-- `probes/noduplicates-costs.beancount`: a cost, its date, its places, its label, `{}` against `{10 EUR}`, a price's
-  places, `@@` against `@`, a cost against a price.
+- `probes/noduplicates-costs.beancount`: a cost, its date, its places, its label, its currency, `{}` against
+  `{10 EUR}`, a price's places and currency, `@@` against `@`, a cost against a price.
 - `probes/noduplicates-directives.beancount`: every kind of entry written twice (`open`, `close`, `pad`, `balance`,
   `note`, `event`, `commodity`, `custom`, `document`, `query`, a transaction), `price` twice, two notes that differ by a
   tag.
-- `probes/noduplicates-order.beancount`: one error per step of check-order.md, a transaction and a note written twice.
+- `probes/noduplicates-order.beancount`: one error for each of steps 2 to 6 of check-order.md (parsing, step 1, has none
+  here), a transaction and a note written twice (the two errors of the duplicate step).
 - `probes/noduplicates-order-parse.beancount`: a parse error with a duplicate.
 - `probes/noduplicates-rejected.beancount`: a transaction booking rejects, written twice, beside one it keeps.
 - `probes/noduplicates-twice.beancount`: three `plugin` lines (a comment, a tab, one at the end).
@@ -219,6 +221,8 @@ spec/beancount/show-duplicates.sh spec/beancount/probes/noduplicates*.beancount
 spec/beancount/show-duplicates.sh spec/beancount/probes/refused/noduplicates-config.beancount
 spec/beancount/show-duplicates.sh -r spec/beancount/probes/several-files/noduplicates-a.beancount spec/beancount/probes/several-files/noduplicates-b.beancount
 spec/beancount/show-duplicates.sh -r spec/beancount/probes/several-files/noduplicates-b.beancount spec/beancount/probes/several-files/noduplicates-a.beancount
+spec/beancount/show-duplicates.sh -r spec/beancount/probes/several-files/noduplicates-same-line-1.beancount spec/beancount/probes/several-files/noduplicates-same-line-2.beancount
+spec/beancount/show-duplicates.sh -r spec/beancount/probes/several-files/noduplicates-same-line-2.beancount spec/beancount/probes/several-files/noduplicates-same-line-1.beancount
 spec/beancount/run-ref.sh bean-check spec/beancount/probes/noduplicates.beancount 2>&1 | grep -m1 'Duplicate entry' | cut -c1-200
 ```
 
@@ -250,8 +254,8 @@ a54279,transaction,noduplicates.beancount,20,2026-01-03,*,,twice on another day
 The message in full, as the last command of the Command section prints it (`cut` to 200 characters), and its junction:
 
 ```text
-…/noduplicates.beancount:12: Duplicate entry: Transaction(meta={'filename': '/Users/rodolphe/Developer/ledgermill-worktrees/beancount-noduplicates/spec/beancount/probes/noduplicates.beancount', 'lineno': 12, '__tolerances__': {}}, date=datetime.date(2026, 1, 2), …
-plicates.beancount', 'lineno': 14, '__automatic__': True})]) == Transaction(meta={'filename': '/Users/rodolphe/Developer/led
+…/noduplicates.beancount:12: Duplicate entry: Transaction(meta={'filename': '…/noduplicates.beancount', 'lineno': 12, '__tolerances__': {}}, date=datetime.date(2026, 1, 2), …
+plicates.beancount', 'lineno': 14, '__automatic__': True})]) == Transaction(meta={'filename': '…
 ```
 
 noduplicates-header (the tags out of order at 45, a tag written twice at 53, the links out of order at 85; the flag, the
@@ -263,8 +267,8 @@ noduplicates-header.beancount:53: Duplicate entry: Transaction at line 53 == Tra
 noduplicates-header.beancount:85: Duplicate entry: Transaction at line 85 == Transaction at line 81
 ```
 
-noduplicates-metadata (metadata on the entry at 11, 21 and 30, a comment at 30, metadata on a posting at 38 and 48; the
-transaction rows are the seven copies, all listed):
+noduplicates-metadata (metadata on the entry at 11, 21 and 30, a comment at 30, metadata on a posting at 38 and 48;
+the ten transactions of the five pairs are all listed):
 
 ```text
 noduplicates-metadata.beancount:11: Duplicate entry: Transaction at line 11 == Transaction at line 7
@@ -272,6 +276,17 @@ noduplicates-metadata.beancount:21: Duplicate entry: Transaction at line 21 == T
 noduplicates-metadata.beancount:30: Duplicate entry: Transaction at line 30 == Transaction at line 26
 noduplicates-metadata.beancount:38: Duplicate entry: Transaction at line 38 == Transaction at line 34
 noduplicates-metadata.beancount:48: Duplicate entry: Transaction at line 48 == Transaction at line 43
+-- transactions: id,type,filename,lineno,date,flag,payee,narration
+5a70d6,transaction,noduplicates-metadata.beancount,7,2026-01-02,*,,coffee
+c799b3,transaction,noduplicates-metadata.beancount,11,2026-01-02,*,,coffee
+fb28ce,transaction,noduplicates-metadata.beancount,16,2026-01-03,*,,coffee
+853a5c,transaction,noduplicates-metadata.beancount,21,2026-01-03,*,,coffee
+793659,transaction,noduplicates-metadata.beancount,26,2026-01-04,*,,coffee
+cef4b2,transaction,noduplicates-metadata.beancount,30,2026-01-04,*,,coffee
+5c3188,transaction,noduplicates-metadata.beancount,34,2026-01-05,*,,coffee
+936b63,transaction,noduplicates-metadata.beancount,38,2026-01-05,*,,coffee
+75c5a1,transaction,noduplicates-metadata.beancount,43,2026-01-06,*,,coffee
+697b20,transaction,noduplicates-metadata.beancount,48,2026-01-06,*,,coffee
 ```
 
 noduplicates-postings (the order at 13 and 22, an elided amount at 49 and 57; the repeated posting, the other places,
@@ -284,8 +299,8 @@ noduplicates-postings.beancount:49: Duplicate entry: Transaction at line 49 == T
 noduplicates-postings.beancount:57: Duplicate entry: Transaction at line 57 == Transaction at line 53
 ```
 
-noduplicates-costs (the cost at 13, `{}` at 45, `@@` against `@` at 61; the cost's date, places and label, the price's
-places and a cost against a price give nothing):
+noduplicates-costs (the cost at 13, `{}` at 45, `@@` against `@` at 61; the cost's date, places, label and currency, the
+price's places and currency and a cost against a price give nothing):
 
 ```text
 noduplicates-costs.beancount:13: Duplicate entry: Transaction at line 13 == Transaction at line 9
@@ -405,8 +420,8 @@ noduplicates-pushtag.beancount:33: Duplicate entry: Close at line 33 == Close at
 noduplicates-payee.beancount:20: Duplicate entry: Transaction at line 20 == Transaction at line 16
 ```
 
-The same transaction on line 7 of two files, each with the plugin line (`show-duplicates.sh -r`, either order; the error
-is on the file loaded later, and there is one):
+The same transaction on line 7 of two files, each with the plugin line (the last two `show-duplicates.sh -r` commands above, one
+after the other; the error is on the file loaded later, and there is one):
 
 ```text
 noduplicates-same-line-2.beancount:7: Duplicate entry: Transaction at line 7 == Transaction at line 7

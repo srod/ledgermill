@@ -55,7 +55,8 @@ adds none (`implicit-a`, `implicit-b`). A plugin that looks at the entries as a 
 file when the root has it, and none when only an included file has it (`noduplicates-a`, `noduplicates-b`: the same
 transaction on line 6 of one and line 3 of the other is reported on `a`, whose copy the walk reaches last, and nothing is
 reported with `b` as the root); on one date and one line in two files the copy of the file loaded later is the one
-reported, whichever file that is (`noduplicates-same-line-1`, `-2`; noduplicates.md). The same holds for each plugin a
+reported, whichever file that is (`noduplicates-same-line-1`, `-2`; the commands that print them, `show-duplicates.sh -r` with the files in either order, are in
+noduplicates.md). The same holds for each plugin a
 later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the

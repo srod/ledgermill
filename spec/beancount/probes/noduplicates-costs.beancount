@@ -1,5 +1,5 @@
-; Costs and prices: the cost's number, currency, date and label, the price's number, a cost left
-; to work out, a total price against a per-unit price, a cost against a price.
+; Costs and prices: the cost's number, currency, date and label, the price's number and currency, a
+; cost left to work out, a total price against a per-unit price, a cost against a price.
 plugin "beancount.plugins.noduplicates"
 
 2026-01-01 open Assets:Stock
@@ -69,3 +69,19 @@ plugin "beancount.plugins.noduplicates"
 2026-01-09 * "a cost and a price"
   Assets:Stock   1 STOCK @ 10 EUR
   Assets:Bank   -10 EUR
+
+2026-01-10 * "the cost's currency"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-10 * "the cost's currency"
+  Assets:Stock   1 STOCK {10 USD}
+  Assets:Bank   -10 USD
+
+2026-01-11 * "the price's currency"
+  Assets:Stock   1 STOCK @ 10 EUR
+  Assets:Bank   -10 EUR
+
+2026-01-11 * "the price's currency"
+  Assets:Stock   1 STOCK @ 10 USD
+  Assets:Bank   -10 USD
