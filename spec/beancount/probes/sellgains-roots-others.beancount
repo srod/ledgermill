@@ -32,7 +32,7 @@ plugin "beancount.plugins.sellgains"
   Charges:Fees    2 EUR
   Income:Gains    -10 EUR
 
-2026-01-06 * "equity under Capitaux counts: 40 + 20, and 1 short"
+2026-01-06 * "equity under Capitaux counts: 40 + 19, and 1 short"
   Biens:Stock     -5 STOCK {10 EUR} @ 12 EUR
   Biens:Cash      40 EUR
   Capitaux:Opening 19 EUR

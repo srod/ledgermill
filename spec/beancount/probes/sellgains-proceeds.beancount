@@ -1,5 +1,5 @@
-; Which postings count as the proceeds: every posting that has no cost, whatever its account, except those under
-; the Income root. A posting with a cost is never part of them, and a transaction that has one WITHOUT a price is
+; Which postings count as the proceeds: every posting that has no cost and is under the Assets, Liabilities, Equity or
+; Expenses root; one under Income is left out. A posting with a cost is never part of them, and a transaction that has one WITHOUT a price is
 ; not checked at all. The proceeds of a posting are its weight (its units, or units times price).
 option "booking_method" "FIFO"
 plugin "beancount.plugins.sellgains"
