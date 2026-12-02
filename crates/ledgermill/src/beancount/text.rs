@@ -897,7 +897,9 @@ pub(super) fn glued_currency_errors(text: &str) -> Vec<u32> {
 /// Lines of postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`), outside
 /// strings and comments. The reference reports each as it reads the file, among the other errors
 /// of the parser in file order; where the file does not read the parser gives no posting to look
-/// at, so the line is found here. Only a written sign counts (`@ (1 - 3) EUR` is not found).
+/// at, so the line is found here. Only a price that is one signed number counts: an expression is
+/// not evaluated, so `@ (1 - 3) EUR` and `@ -3 + 1 EUR` are not found, and `@ -1 + 3 EUR` (2 EUR,
+/// not an error) is not taken for one.
 pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
     let mut out = Vec::new();
     let mut in_string = false;
@@ -918,8 +920,13 @@ pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
             rest = rest.get(at + 1..).unwrap_or_default();
             let price = rest.strip_prefix('@').unwrap_or(rest).trim_start();
             let signed = price.strip_prefix('-').is_some_and(|n| {
-                n.trim_start()
-                    .starts_with(|c: char| c.is_ascii_digit() || c == '.')
+                let n = n.trim_start();
+                let rest =
+                    n.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+                rest.len() < n.len()
+                    && !rest
+                        .trim_start()
+                        .starts_with(['+', '-', '*', '/', '(', ')'])
             });
             if signed {
                 out.extend(u32::try_from(index + 1));

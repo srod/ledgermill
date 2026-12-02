@@ -234,6 +234,22 @@ fn a_negative_price_comes_out_with_the_parse_errors_before_the_booking_errors() 
 }
 
 #[test]
+fn a_price_that_starts_with_a_minus_sign_is_negative_only_when_its_value_is() {
+    // `@ -1 + 3 EUR` (line 8) is 2 EUR: the token on line 12 is the first error, and the prices
+    // written as one signed number come after it.
+    assert_eq!(
+        codes(&probe("negative-price-expression")),
+        json!([
+            [12, "parse-error"],
+            [16, "booking-error"],
+            [20, "booking-error"],
+            [24, "booking-error"],
+            [28, "booking-error"],
+        ])
+    );
+}
+
+#[test]
 fn a_negative_price_before_an_unreadable_token_is_the_first_error() {
     // The reference reports the negative prices at 16, 20 and 33 with the token at 24, in file order.
     let found = codes(&probe("negative-price-order"));
