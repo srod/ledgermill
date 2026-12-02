@@ -208,23 +208,18 @@ fn a_negative_price_is_used_without_its_sign() {
 
 #[test]
 fn a_negative_price_comes_out_with_the_parse_errors_before_the_booking_errors() {
-    // With or without a cost, in file order: lines 14, 18 and 31, then the two booking errors.
-    let codes = codes(&probe("negative-price-order-readable"));
-    let reasons: Vec<(u64, &str)> = codes
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| (c[0].as_u64().unwrap(), c[1].as_str().unwrap()))
-        .collect();
+    // With or without a cost, in file order: lines 14, 18 and 31, then the two booking errors. The
+    // reference prints one more, the balance error of line 13 (the price with no cost, kept without
+    // its sign); ledgermill leaves that transaction out and says nothing more (check-errors.md).
     assert_eq!(
-        reasons[..5],
-        [
-            (14, "booking-error"),
-            (18, "booking-error"),
-            (31, "booking-error"),
-            (11, "booking-error"),
-            (28, "booking-error"),
-        ]
+        codes(&probe("negative-price-order-readable")),
+        json!([
+            [14, "booking-error"],
+            [18, "booking-error"],
+            [31, "booking-error"],
+            [11, "booking-error"],
+            [28, "booking-error"],
+        ])
     );
     let findings = findings("p.beancount", &probe("negative-price-order-readable"));
     let negative: Vec<u64> = findings
