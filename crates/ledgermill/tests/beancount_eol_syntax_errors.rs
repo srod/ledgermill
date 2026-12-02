@@ -13,7 +13,12 @@ use support::*;
 
 /// The lines of the `parse-error` findings of a probe, in order.
 fn parse_error_lines(name: &str) -> Vec<u64> {
-    findings("f.beancount", &probe(name))
+    parse_error_lines_of(&probe(name))
+}
+
+/// The same for a text.
+fn parse_error_lines_of(text: &str) -> Vec<u64> {
+    findings("f.beancount", text)
         .as_array()
         .unwrap()
         .iter()
@@ -60,5 +65,43 @@ fn another_unexpected_token_is_reported_on_its_own_line() {
     assert_eq!(
         findings("f.beancount", &probe("syntax-other-token-same-line"))[0]["line"],
         json!(4)
+    );
+}
+
+#[test]
+fn a_directive_cut_short_is_reported_on_the_next_line_even_when_that_line_is_a_quiet_one() {
+    // The next line is a lone margin character, or an indented line after an option or a pushtag:
+    // the reference is quiet about those after an error, but the error it reports is the cut-short
+    // directive's, and it is on that line.
+    assert_eq!(
+        parse_error_lines("syntax-eol-then-margin-line"),
+        vec![6, 11, 16, 21]
+    );
+    assert_eq!(
+        parse_error_lines("syntax-eol-then-indented-line"),
+        vec![5, 10, 15]
+    );
+}
+
+#[test]
+fn a_cut_short_directive_before_a_quiet_line_is_an_error_on_a_short_file() {
+    for (text, line) in [
+        ("2026-01-01 open\n!\n", 2),
+        ("2026-01-01 note Assets:A\n#tag\n", 2),
+        ("option\n  Assets:Bank 1 EUR\n", 2),
+        ("pushtag\n  Assets:Bank 1 EUR\n", 2),
+    ] {
+        assert_eq!(parse_error_lines_of(text), vec![line], "{text:?}");
+    }
+}
+
+#[test]
+fn a_third_string_after_a_string_with_a_hash_or_a_semicolon_in_it_is_not_a_syntax_error() {
+    // Lines 6 and 14 are the mistake of a third string, which restarts nothing: the stray lines
+    // after them (10, 18) are reported. After a tag (22) it is a syntax error, and the stray line
+    // after it is quiet.
+    assert_eq!(
+        parse_error_lines("syntax-third-string-hash-in-string"),
+        vec![6, 10, 14, 18, 22]
     );
 }

@@ -926,11 +926,13 @@ pub(super) fn stray_indent_errors(text: &str, restarts: &[u32]) -> StrayIndent {
     out
 }
 
-/// A dated line whose flag is `txn` or one character: `2026-01-02 * "x"`. The reference counts a
-/// third string on one as a mistake in the transaction, not as a syntax error.
-pub(super) fn is_transaction_header(line: &str) -> bool {
+/// A dated line whose flag is `txn` or one character, with no tag or link outside its strings:
+/// `2026-01-02 * "x"`. The reference counts a third string on one as a mistake in the
+/// transaction, not as a syntax error; after a tag or a link it is one.
+pub(super) fn is_untagged_transaction_header(line: &str) -> bool {
     let mut words = line.split_whitespace();
-    words.next().is_some_and(is_date_like)
+    !code_of(line, false).contains(['#', '^'])
+        && words.next().is_some_and(is_date_like)
         && words.next().is_some_and(|flag| {
             flag == "txn"
                 || (flag.chars().count() == 1

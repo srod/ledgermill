@@ -1,0 +1,22 @@
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Equity:Open EUR
+
+; 1: a directive cut short, then a lone flag at the margin
+2026-02-01 open
+!
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: a note without its string, then a tag at the margin
+2026-02-02 note Assets:Bank
+#tag
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: a lone `*` after a balance without its amount
+2026-02-03 balance Assets:Bank
+*
+2026-04-03 open Assets:Sep3 EUR
+
+; 4: a lone `:` after an event without its value
+2026-02-04 event "kind"
+:
+2026-04-04 open Assets:Sep4 EUR

@@ -508,3 +508,13 @@ fn a_lone_margin_character_has_no_other_finding_of_its_own() {
         );
     }
 }
+
+#[test]
+fn an_expression_that_is_not_one_on_a_quiet_stray_line_is_not_reported() {
+    // Line 9 starts the stray run and is the only error; the expression on line 10 is quiet, and
+    // the one on the first stray line (18) adds nothing to that line's error.
+    assert_eq!(
+        parse_error_lines(&probe("stray-indent-silent-expression")),
+        vec![9, 18]
+    );
+}

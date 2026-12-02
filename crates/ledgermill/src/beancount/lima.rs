@@ -336,8 +336,7 @@ fn is_syntax_in_reference(reason: &str, text: &str, starts: &[usize], span: pars
     // A string right after the others in a header; after a tag or a link it is a syntax error.
     let third_string = reason.starts_with("found '\"")
         && before.trim_end().ends_with('"')
-        && !before.contains(['#', '^', ';'])
-        && super::text::is_transaction_header(before);
+        && super::text::is_untagged_transaction_header(before);
     reason.starts_with("found ") && !third_string
 }
 
@@ -360,14 +359,20 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
     // The reference counts quiet tokens from each of its syntax errors, so the stray lines depend
     // on where the other errors are.
     let mut restarts: Vec<u32> = found.syntax.iter().chain(&glued).copied().collect();
+    // Each error with the line of its token, which is not always the line it is reported on (a
+    // directive cut short is reported on the next one).
+    let mut from_parser: Vec<(u32, ParseIssue)> = Vec::new();
     if let Err(failure) = &parsed {
-        restarts.extend(failure.errors.iter().filter_map(|e| {
-            let found = issue(e.reason(), e.span(), &normalized, &starts, &entries);
-            // The line of the token, not the line a cut-short directive is reported on.
-            (matches!(found.kind, IssueKind::Syntax)
-                && is_syntax_in_reference(e.reason(), &normalized, &starts, e.span()))
-            .then(|| line_of(&starts, e.span().start))
-        }));
+        for e in &failure.errors {
+            let at = line_of(&starts, e.span().start);
+            if is_syntax_in_reference(e.reason(), &normalized, &starts, e.span()) {
+                restarts.push(at);
+            }
+            from_parser.push((
+                at,
+                issue(e.reason(), e.span(), &normalized, &starts, &entries),
+            ));
+        }
     }
     restarts.sort_unstable();
     restarts.dedup();
@@ -389,10 +394,19 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
         }))
         .collect();
     margin.sort_by_key(|i| i.line);
-    // The parser reads these lines in some form, or objects to the same line: one error per line.
+    let stray_silent: foldhash::HashSet<u32> = stray.silent.iter().copied().collect();
+    let stray_reported: foldhash::HashSet<u32> = stray
+        .reported
+        .iter()
+        .chain(&stray.margin)
+        .copied()
+        .collect();
+    // The reference drops a stray line (or a lone margin character) whole: on one after the first
+    // of its run it says nothing, and on the first only the stray error, not what is read there.
     let scanned: Vec<ParseIssue> = found
         .syntax
         .iter()
+        .filter(|line| !stray_silent.contains(line) && !stray_reported.contains(line))
         .map(|&line| ParseIssue {
             line,
             reason: "an arithmetic expression that is not one".into(),
@@ -416,30 +430,21 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
             margin.sort_by_key(|i| i.line);
             return Err(margin);
         }
-        Err(failure) => {
-            let stray_silent: foldhash::HashSet<u32> = stray.silent.into_iter().collect();
-            let stray_reported: foldhash::HashSet<u32> = stray
-                .reported
-                .into_iter()
-                .chain(stray.margin.iter().copied())
-                .collect();
+        Err(_) => {
             // The text scans name the line's error better than the parser does: one error per line.
             let margin_lines: foldhash::HashSet<u32> = margin.iter().map(|i| i.line).collect();
-            let mut issues: Vec<ParseIssue> = failure
-                .errors
-                .iter()
-                .map(|e| issue(e.reason(), e.span(), &normalized, &starts, &entries))
-                .filter(|i| {
-                    !(margin_lines.contains(&i.line) && matches!(i.kind, IssueKind::Syntax))
+            // By the line of the token: a directive cut short is reported on the next line, which
+            // may be a quiet one, and the error is still its own.
+            let mut issues: Vec<ParseIssue> = from_parser
+                .into_iter()
+                .filter(|(at, i)| {
+                    !(margin_lines.contains(at) && matches!(i.kind, IssueKind::Syntax))
                 })
-                // The reference drops a stray line (or a lone margin character) whole: on one after
-                // the first of its run it says nothing, and on the first only the stray error, not
-                // what the parser read there.
-                .filter(|i| {
-                    !(stray_silent.contains(&i.line)
-                        || (stray_reported.contains(&i.line)
-                            && !matches!(i.kind, IssueKind::Syntax)))
+                .filter(|(at, i)| {
+                    !(stray_silent.contains(at)
+                        || (stray_reported.contains(at) && !matches!(i.kind, IssueKind::Syntax)))
                 })
+                .map(|(_, i)| i)
                 .collect();
             // The parser may have objected to the same line (`2 ^ 3`): one error per line.
             let seen: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
