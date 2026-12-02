@@ -487,6 +487,21 @@ fn fingerprint(
 /// Read one file's text. `text` has no `include` line (the caller refuses those first).
 /// `bad_root_names` are the lines of a `name_*` option whose value is not a root name.
 /// `fingerprints` asks for what a plugin that compares entries needs.
+/// The prices written with a minus sign in a file that does not read, on the lines no other
+/// error is on: the reference reports them with the parser's errors, in file order (the postings
+/// of a file that reads are looked at after, `book::negative_prices`).
+fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
+    super::text::negative_price_lines(text)
+        .into_iter()
+        .filter(|line| !taken.contains(line))
+        .map(|line| ParseIssue {
+            line,
+            reason: "a price written with a minus sign".into(),
+            kind: IssueKind::NegativePrice,
+        })
+        .collect()
+}
+
 pub(super) fn read(
     text: &str,
     bad_root_names: &[u32],
@@ -576,6 +591,8 @@ pub(super) fn read(
         Ok(success) if margin.is_empty() && scanned.is_empty() => success,
         Ok(_) => {
             margin.extend(scanned);
+            let taken: foldhash::HashSet<u32> = margin.iter().map(|i| i.line).collect();
+            margin.extend(negative_prices(text, &taken));
             margin.sort_by_key(|i| i.line);
             return Err(margin);
         }
@@ -599,6 +616,8 @@ pub(super) fn read(
             let seen: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
             issues.extend(margin);
             issues.extend(scanned.into_iter().filter(|i| !seen.contains(&i.line)));
+            let taken: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
+            issues.extend(negative_prices(text, &taken));
             // The reference reports in file order, and the pushes left open last, after the file:
             // tags before metadata.
             issues.sort_by_key(|i| match i.kind {

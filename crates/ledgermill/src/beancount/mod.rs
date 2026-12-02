@@ -120,6 +120,8 @@ fn refusal_message(construct: &str) -> Cow<'static, str> {
 
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
 /// their own (spec/README.md).
+const NEGATIVE_PRICE_MESSAGE: &str = "This transaction cannot be booked.";
+
 fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding {
     let (code, details, message): (_, _, std::borrow::Cow<str>) = match issue.kind {
         IssueKind::Syntax => (
@@ -150,6 +152,11 @@ fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding
             "division-by-zero",
             json!({}),
             "A number is divided by zero. The entry is left out.".into(),
+        ),
+        IssueKind::NegativePrice => (
+            "booking-error",
+            json!({ "reason": "negative-price" }),
+            NEGATIVE_PRICE_MESSAGE.into(),
         ),
         IssueKind::DuplicateMetadata { key, posting } => (
             "duplicate-metadata",
@@ -385,15 +392,37 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
 
-    // Entries left out for a division by zero are reported first, as the reference reports
-    // what it cannot read before it checks anything.
-    for ((file, read), (roots, _)) in files.iter().zip(&reads).zip(&file_roots) {
-        findings.extend(
-            read.errors
-                .iter()
-                .cloned()
-                .map(|issue| parse_finding(&file.name, issue, roots)),
-        );
+    // Entries left out for a division by zero, and the prices written with a minus sign, are
+    // reported first, as the reference reports what it cannot read, and the negative prices it
+    // meets as it reads, before it checks anything: in file order within a file.
+    let mut negative: HashSet<(usize, u32)> = HashSet::default();
+    for (index, ((file, read), (roots, _))) in files.iter().zip(&reads).zip(&file_roots).enumerate()
+    {
+        let mut early: Vec<(u32, Finding)> = read
+            .errors
+            .iter()
+            .cloned()
+            .map(|issue| (issue.line, parse_finding(&file.name, issue, roots)))
+            .collect();
+        for item in &read.items {
+            if let Item::Transaction(tx) = item {
+                for line in book::negative_prices(tx) {
+                    negative.insert((index, tx.line));
+                    early.push((
+                        line,
+                        finding(
+                            &file.name,
+                            line,
+                            "booking-error",
+                            json!({ "reason": "negative-price" }),
+                            NEGATIVE_PRICE_MESSAGE,
+                        ),
+                    ));
+                }
+            }
+        }
+        early.sort_by_key(|(line, _)| *line);
+        findings.extend(early.into_iter().map(|(_, f)| f));
     }
 
     let mut methods: HashMap<String, Method> = HashMap::default();
@@ -515,6 +544,10 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                             }
                             _ => ("auto-posting-with-several-currencies", tx.line),
                         };
+                        // Said already, with the errors of the parser.
+                        if reason == "negative-price" && negative.contains(&(index, tx.line)) {
+                            continue;
+                        }
                         findings.push(finding(
                             &file.name,
                             line,
@@ -532,15 +565,6 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                                 "booking-error",
                                 json!({ "reason": "zero-amount-at-cost" }),
                                 "A posting of zero units cannot have a cost.",
-                            ));
-                        }
-                        for line in book::negative_price_at_cost(tx) {
-                            findings.push(finding(
-                                &file.name,
-                                line,
-                                "booking-error",
-                                json!({ "reason": "negative-price" }),
-                                "This transaction cannot be booked.",
                             ));
                         }
                         if !booked.residuals.is_empty() {

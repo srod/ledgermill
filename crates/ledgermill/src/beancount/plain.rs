@@ -199,6 +199,9 @@ pub(super) enum IssueKind {
     DuplicateMetadata { key: String, posting: bool },
     /// A number divided by zero in an expression; the entry is left out and the file is read on.
     DivisionByZero,
+    /// A price written with a minus sign: found in the text of a file that does not read, where
+    /// the parser gives no posting to look at.
+    NegativePrice,
 }
 
 /// A line the parser rejects.

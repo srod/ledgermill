@@ -894,6 +894,42 @@ pub(super) fn glued_currency_errors(text: &str) -> Vec<u32> {
     out
 }
 
+/// Lines of postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`), outside
+/// strings and comments. The reference reports each as it reads the file, among the other errors
+/// of the parser in file order; where the file does not read the parser gives no posting to look
+/// at, so the line is found here. Only a written sign counts (`@ (1 - 3) EUR` is not found).
+pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut in_string = false;
+    for (index, raw) in text.split('\n').enumerate() {
+        let raw = if index == 0 {
+            raw.strip_prefix('\u{feff}').unwrap_or(raw)
+        } else {
+            raw
+        };
+        let was_in_string = in_string;
+        in_string = string_after_line(raw, was_in_string);
+        if was_in_string || !raw.starts_with([' ', '\t']) {
+            continue;
+        }
+        let code = code_of(raw, false);
+        let mut rest = code.as_str();
+        while let Some(at) = rest.find('@') {
+            rest = rest.get(at + 1..).unwrap_or_default();
+            let price = rest.strip_prefix('@').unwrap_or(rest).trim_start();
+            let signed = price.strip_prefix('-').is_some_and(|n| {
+                n.trim_start()
+                    .starts_with(|c: char| c.is_ascii_digit() || c == '.')
+            });
+            if signed {
+                out.extend(u32::try_from(index + 1));
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and
 /// another character (a `\r` is one). One of them alone on its line is a syntax error.
 /// (`is_margin_error`).

@@ -295,19 +295,19 @@ pub(super) fn zero_units_at_cost(tx: &RawTransaction) -> impl Iterator<Item = u3
         .map(|p| p.line)
 }
 
-/// The lines of the postings that have a cost and a price written with a minus sign (`@ -12 EUR`,
-/// `@@ -60 EUR`). The reference reports each at its posting and keeps the transaction, with the
-/// price as it is (spec/beancount/sellgains.md, `sellgains-negative-price.beancount`). Without a
-/// cost the same price rejects the transaction, which `infer` reports.
-pub(super) fn negative_price_at_cost(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
+/// The lines of the postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`).
+/// The reference reports each as it reads the file, with the parse errors in file order and before
+/// every booking error (spec/beancount/check-order.md, `negative-price-order.beancount`). Next to a
+/// cost it keeps the transaction, with the price as it is (spec/beancount/sellgains.md,
+/// `sellgains-negative-price.beancount`); without one booking rejects it.
+pub(super) fn negative_prices(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
     tx.postings
         .iter()
         .filter(|p| {
-            p.cost.is_some()
-                && p.price
-                    .as_ref()
-                    .and_then(|price| price.number.as_ref())
-                    .is_some_and(Decimal::is_negative)
+            p.price
+                .as_ref()
+                .and_then(|price| price.number.as_ref())
+                .is_some_and(Decimal::is_negative)
         })
         .map(|p| p.line)
 }

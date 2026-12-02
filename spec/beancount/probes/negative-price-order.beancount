@@ -1,0 +1,34 @@
+; Where the error of a negative price stands among the others: two postings with no amount (a booking error, the
+; transaction of line 10), a negative price on line 16 (no cost) and one on line 20 (next to a cost), an unreadable
+; token on line 24, two postings with no amount again (line 27) and a negative price on line 33. The negative prices come
+; out with the parsing errors, in file order, before every booking error.
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Equity:O
+2026-01-01 open Assets:Stock
+
+2026-01-02 * "two postings with no amount"
+  Assets:A   1 EUR
+  Assets:B
+  Equity:O
+
+2026-01-02 * "a negative price, no cost"
+  Assets:A    4 BTC @ -12 EUR
+  Equity:O   48 EUR
+
+2026-01-02 * "a negative price next to a cost"
+  Assets:Stock   4 BTC {10 EUR} @ -12 EUR
+  Equity:O      -40 EUR
+
+2026-01-03 * "an unreadable token"
+  Assets:A   1 EUR  ¤
+  Equity:O  -1 EUR
+
+2026-01-04 * "two postings with no amount again"
+  Assets:A   1 EUR
+  Assets:B
+  Equity:O
+
+2026-01-05 * "a negative price after the unreadable token"
+  Assets:Stock   4 BTC {10 EUR} @ -12 EUR
+  Equity:O      -40 EUR

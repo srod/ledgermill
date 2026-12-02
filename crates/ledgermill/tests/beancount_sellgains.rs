@@ -207,6 +207,53 @@ fn a_negative_price_is_used_without_its_sign() {
 }
 
 #[test]
+fn a_negative_price_comes_out_with_the_parse_errors_before_the_booking_errors() {
+    // With or without a cost, in file order: lines 14, 18 and 31, then the two booking errors.
+    let codes = codes(&probe("negative-price-order-readable"));
+    let reasons: Vec<(u64, &str)> = codes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c[0].as_u64().unwrap(), c[1].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        reasons[..5],
+        [
+            (14, "booking-error"),
+            (18, "booking-error"),
+            (31, "booking-error"),
+            (11, "booking-error"),
+            (28, "booking-error"),
+        ]
+    );
+    let findings = findings("p.beancount", &probe("negative-price-order-readable"));
+    let negative: Vec<u64> = findings
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["details"]["reason"] == "negative-price")
+        .map(|f| f["line"].as_u64().unwrap())
+        .collect();
+    // One each, not one more when booking looks at the transaction.
+    assert_eq!(negative, [14, 18, 31]);
+}
+
+#[test]
+fn a_negative_price_before_an_unreadable_token_is_the_first_error() {
+    // The reference reports the negative prices at 16, 20 and 33 with the token at 24, in file order.
+    let found = codes(&probe("negative-price-order"));
+    assert_eq!(
+        found,
+        json!([
+            [16, "booking-error"],
+            [20, "booking-error"],
+            [24, "parse-error"],
+            [33, "booking-error"],
+        ])
+    );
+}
+
+#[test]
 fn a_transaction_booking_rejects_is_not_looked_at_and_one_that_does_not_balance_is() {
     // Three booking errors, the reports of 30 and 35, then the balance error of 35 last.
     let journal = probe("sellgains-rejected");
