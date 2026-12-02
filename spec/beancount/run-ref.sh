@@ -41,12 +41,19 @@ set -e
 # exception. An exception group's header and frames are indented (`  + Exception Group Traceback`,
 # `  | ...`), so its whole report is dropped. A warning (`FILE:LINE: SomeWarning: message`) quotes
 # its source line on the indented line under it; PYTHONWARNINGS can't silence it, as bean-check runs
-# Python with -E. awk exits 10 when it dropped anything.
+# Python with -E. A loader error can carry the header on its own line, after the message
+# (`<load>:0: Error applying plugin "x": Traceback (most recent call last):`): the message before
+# the header is kept, the header and the frames are dropped. awk exits 10 when it dropped anything.
 stripped=0
 strip() {
   rc=0
   awk '
-    /^[[:space:]+|]*(Exception Group )?Traceback \(most recent call last\):$/ { tracing = 1; dropped = 1; next }
+    /(Exception Group )?Traceback \(most recent call last\):$/ {
+      head = $0
+      sub(/[[:space:]]*(Exception Group )?Traceback \(most recent call last\):$/, "", head)
+      if (head ~ /[^[:space:]+|]/) print head
+      tracing = 1; dropped = 1; next
+    }
     tracing && /^[^[:space:]]/ { print; tracing = 0; next }
     warned && /^[[:space:]]/ { warned = 0; dropped = 1; next }
     { warned = 0 }

@@ -374,7 +374,7 @@ noduplicates-b.beancount:11: Duplicate entry: Transaction at line 11 == Transact
 The refused one:
 
 ```text
-<load>:0: Error applying plugin "beancount.plugins.noduplicates": [traceback hidden]
+<load>:0: Error applying plugin "beancount.plugins.noduplicates":
 ```
 
 ## What ledgermill does
