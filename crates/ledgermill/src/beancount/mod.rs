@@ -118,10 +118,11 @@ fn refusal_message(construct: &str) -> Cow<'static, str> {
     .into()
 }
 
-/// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
-/// their own (spec/README.md).
+/// The message of a price written with a minus sign, reported by the parser and by booking alike.
 const NEGATIVE_PRICE_MESSAGE: &str = "This transaction cannot be booked.";
 
+/// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
+/// their own (spec/README.md).
 fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding {
     let (code, details, message): (_, _, std::borrow::Cow<str>) = match issue.kind {
         IssueKind::Syntax => (
