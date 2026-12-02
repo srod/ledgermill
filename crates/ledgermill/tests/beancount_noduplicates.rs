@@ -272,10 +272,17 @@ fn many_plugin_lines_are_refused_before_they_multiply_the_errors() {
 fn a_tag_or_link_written_twice_is_read_once_with_or_without_the_plugin() {
     let journal = "2026-01-01 open Assets:A\n2026-01-01 open Assets:B\n\n\
                    2026-01-02 * \"x #y\" #a #a ^l ^l\n  Assets:A  1 EUR\n  Assets:B\n";
-    assert_eq!(findings("p.beancount", journal), json!([]));
+    let with_plugin = format!("plugin \"beancount.plugins.noduplicates\"\n{journal}");
+    for text in [journal.to_string(), with_plugin.clone()] {
+        assert_eq!(findings("p.beancount", &text), json!([]));
+        assert_eq!(load(&[file("p.beancount", &text)]).transactions().len(), 1);
+    }
+    // With the plugin the repeat is no other tag: the same header with each written once is the same entry.
+    let once = "2026-01-03 * \"x #y\" #a ^l\n  Assets:A  1 EUR\n  Assets:B\n";
+    let moved = with_plugin.replace("2026-01-02", "2026-01-03");
     assert_eq!(
-        load(&[file("p.beancount", journal)]).transactions().len(),
-        1
+        duplicates(&format!("{moved}\n{once}")),
+        json!([[9, "Transaction", 5]])
     );
 }
 
