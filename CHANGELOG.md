@@ -4,7 +4,7 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.3.0 – TBD at release
+## 0.3.0 – 2026-12-02
 
 ### Added
 
@@ -97,20 +97,31 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Release gate
 
-From the release-gate workflow on commit TBD at release (run TBD at release), CI on the same
-commit (run TBD at release), and the owner's own runs.
+From the release-gate workflow on commit `a0282b5` (run 46879039595, 2026-12-02), CI on the same
+commit (run 46879027605, every job passes, `ios` included), and the owner's own runs, on `8557ab6`:
+`a0282b5` only pins the booking fork as published (0.10.6), the code it pinned before.
 
-- Random hledger journals (5,000): TBD at release
-- Random Beancount journals (5,000): TBD at release
-- Random price networks (5,000): TBD at release
-- Random Beancount journals with pairs priced both ways (5,000): TBD at release
-- Random sets of several ledgers (5,000): TBD at release
-- Corpus comparison: TBD at release
-- Desktop bench against 0.2.1: TBD at release
-- Stress test, 100,000 transactions: TBD at release
-- Similarity check score: TBD at release
-- Real journals: TBD at release
-- Device targets: TBD at release
+- Random hledger journals (5,000): 0 mismatches (2,192 that hledger accepts; the rest rejected by
+  both, 38 skipped, all `conversion-postings`)
+- Random Beancount journals (5,000): 0 mismatches (3,763 that bean-check accepts)
+- Random price networks (5,000): 0 mismatches
+- Random Beancount journals with pairs priced both ways (5,000): 0 mismatches
+- Random sets of several ledgers (5,000): 0 mismatches (1,695 sets the reference accepts; 74
+  skipped, all `conversion-postings`)
+- Corpus comparison: 13,930 pass, 0 fail, 52 skip
+- Desktop bench against 0.2.1 from npm (CI runner, 10,000 transactions): every operation within
+  0.84–1.12× of 0.2.1 (the 1.12 is Beancount holdings, 8.52 to 9.53 ms; the 0.84 a call under 0.1 ms);
+  load+transactions 43.3 ms (hledger), 107.8 ms (Beancount); start 14.6 ms
+- Stress test, 100,000 transactions: ok, no crash (peak wasm memory 637.0 MB hledger, 611.5 MB Beancount)
+- Similarity check score: max 0.138 (JPlag against rustledger 0.24.0; fail at 0.15), 0 fail,
+  7 warn; copydetect max 0.257 (information only). The max is `model.rs`, lines 270–305: the end of
+  `Severity` and the new `AccountRoots` struct of five named strings with its `Default`
+- Real journals: pass (21 pass, 0 fail; two of the owner's hledger journals, each alone and as one set)
+- Device targets: not met (Beancount load+transactions on the owner's phone, a Pixel 7 Pro with
+  Chrome 158, on the build of `8557ab6`: worst of 3 is 577.8 ms (runs 577.8, 477.6, 557.7); 0.2.1 from
+  npm on the same phone right after: 608.6, 608.1, 586.5 ms). Every other target met: hledger
+  load+transactions worst 308.6 ms, start 28.2 ms, value 68.7 ms (hledger, worst), holdings 41.7 ms
+  (worst), memory 42.9 MB hledger and 43.5 MB Beancount
 
 ## 0.2.1 – 2026-11-17
 
