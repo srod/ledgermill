@@ -1,0 +1,51 @@
+; Metadata on the transaction and on a posting, and comments: what the plugin ignores.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 * "coffee"
+  kind: "x"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "coffee"
+  kind: "x"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "coffee"
+  kind: "y"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "coffee"  ; a comment on the header line
+  Assets:A   5 EUR   ; a comment on a posting line
+  Assets:B
+
+2026-01-05 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-05 * "coffee"
+  Assets:A   5 EUR
+    note: "on the posting"
+  Assets:B
+
+2026-01-06 * "coffee"
+  Assets:A   5 EUR
+    note: "on the posting"
+  Assets:B
+
+2026-01-06 * "coffee"
+  Assets:A   5 EUR
+    note: "other"
+  Assets:B

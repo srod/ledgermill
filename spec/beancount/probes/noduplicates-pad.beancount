@@ -1,0 +1,20 @@
+; A pad that pads, and a transaction written twice: the padding transaction is not written in
+; the file, and the plugin runs before the pad step makes it.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:Bank
+2026-01-01 open Equity:Opening
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 pad Assets:Bank Equity:Opening
+
+2026-01-03 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 balance Assets:Bank 100 EUR

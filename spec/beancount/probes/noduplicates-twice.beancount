@@ -1,0 +1,17 @@
+; The plugin line three times: at the top with a comment, with a tab, and at the end of the file,
+; after the transactions.
+plugin "beancount.plugins.noduplicates"   ; once
+plugin	"beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+plugin "beancount.plugins.noduplicates"

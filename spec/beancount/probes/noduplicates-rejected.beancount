@@ -1,0 +1,24 @@
+; A transaction booking rejects, written twice: the plugin does not see it.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Expenses:C
+
+2026-01-02 * "two elided postings, twice"
+  Assets:A   1 EUR
+  Assets:B
+  Expenses:C
+
+2026-01-02 * "two elided postings, twice"
+  Assets:A   1 EUR
+  Assets:B
+  Expenses:C
+
+2026-01-03 * "kept, twice"
+  Assets:A   2 EUR
+  Assets:B
+
+2026-01-03 * "kept, twice"
+  Assets:A   2 EUR
+  Assets:B

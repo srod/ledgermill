@@ -49,6 +49,7 @@ Each note has:
 - `beancount/probes/` – the probe journals; `beancount/probes/refused/` those ledgermill refuses (not run by the harness).
   `beancount/show-implicit.sh` prints a journal's errors, prices table and the line of each price entry, a traceback hidden (the implicit-prices note uses it).
   `beancount/show-opens.sh` prints the errors and the `open` and `close` directives of a journal, those of a plugin included (the auto-accounts note uses it).
+  `beancount/show-duplicates.sh` prints the errors of a journal, a duplicate's message as the kind and line of each of its two entries, and the transactions `bean-query` lists, one file or a set of several (the noduplicates note uses it).
   `beancount/verdicts.sh` prints bean-check's verdict and first error for every journal of the corpus.
   `beancount/show-format.sh` prints what `bean-format` changes (a ruler, then the changed lines with their numbers), `beancount/format-same.sh` says whether it
   only moved whitespace and kept the ledger, and `beancount/format-model.py` is our model of it, checked against it on random journals (the format note uses all three).
@@ -117,6 +118,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [check-verdicts](beancount/check-verdicts.md) | bean-check's verdict and first error on every journal of the corpus |
 | [auto-accounts](beancount/auto-accounts.md) | `plugin "beancount.plugins.auto_accounts"`: which accounts it opens and when, what errors go away; every other plugin line refused by name |
 | [implicit-prices](beancount/implicit-prices.md) | `plugin "beancount.plugins.implicit_prices"`: which annotations and costs make price entries, duplicates, order in the prices table, effect on `value()` and `holdings()` |
+| [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |

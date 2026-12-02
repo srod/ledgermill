@@ -1,0 +1,16 @@
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "in both files"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "twice in the first file"
+  Assets:A   1 EUR
+  Assets:B
+
+2026-01-03 * "twice in the first file"
+  Assets:A   1 EUR
+  Assets:B

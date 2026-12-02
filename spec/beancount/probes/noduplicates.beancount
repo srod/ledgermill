@@ -1,0 +1,39 @@
+; Two copies, three copies, and copies on different days; the balance at the end shows
+; that a copy is kept: the three copies of 5 EUR add up to 15 EUR.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "twice on another day"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "twice on another day"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "three times"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "three times"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "three times"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 note Assets:A "a note, written twice"
+2026-01-02 note Assets:A "a note, written twice"
+
+2026-01-06 balance Assets:A 35 EUR

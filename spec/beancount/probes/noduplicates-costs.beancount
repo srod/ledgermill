@@ -1,0 +1,71 @@
+; Costs and prices: the cost's number, currency, date and label, the price's number, a cost left
+; to work out, a total price against a per-unit price, a cost against a price.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Other
+
+2026-01-02 * "a cost"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-02 * "a cost"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-03 * "the cost's date"
+  Assets:Stock   1 STOCK {11 EUR, 2026-01-03}
+  Assets:Bank   -11 EUR
+
+2026-01-03 * "the cost's date"
+  Assets:Stock   1 STOCK {11 EUR, 2026-01-02}
+  Assets:Bank   -11 EUR
+
+2026-01-04 * "the cost's places"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-04 * "the cost's places"
+  Assets:Stock   1 STOCK {10.00 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-05 * "the cost's label"
+  Assets:Stock   1 STOCK {10 EUR, "lot"}
+  Assets:Bank   -10 EUR
+
+2026-01-05 * "the cost's label"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-06 * "a cost left to work out"
+  Assets:Stock   1 STOCK {}
+  Assets:Bank   -10 EUR
+
+2026-01-06 * "a cost left to work out"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-07 * "a price"
+  Assets:Stock   1 STOCK @ 10 EUR
+  Assets:Bank   -10 EUR
+
+2026-01-07 * "a price"
+  Assets:Stock   1 STOCK @ 10.00 EUR
+  Assets:Bank   -10 EUR
+
+2026-01-08 * "a total price"
+  Assets:Stock   2 STOCK @@ 20 EUR
+  Assets:Bank   -20 EUR
+
+2026-01-08 * "a total price"
+  Assets:Stock   2 STOCK @ 10 EUR
+  Assets:Bank   -20 EUR
+
+2026-01-09 * "a cost and a price"
+  Assets:Stock   1 STOCK {10 EUR}
+  Assets:Bank   -10 EUR
+
+2026-01-09 * "a cost and a price"
+  Assets:Stock   1 STOCK @ 10 EUR
+  Assets:Bank   -10 EUR
