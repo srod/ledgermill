@@ -44,7 +44,7 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    **The same place holds the step of `plugin "beancount.plugins.sellgains"`**: `Invalid price vs. proceeds/gains`, walking the booked
    transactions (sellgains.md). **Plugin errors follow the order of the `plugin` lines**: each line is a run at the point where it is
    written, so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
-   round; a line written twice runs twice, in place (`sellgains-plugins`, `sellgains-plugins-reversed`).
+   round (`sellgains-plugins`, `sellgains-plugins-reversed`); a line written twice runs twice, in place (`sellgains-twice`).
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
    The padding transactions are added here.
@@ -74,7 +74,9 @@ only one to rely on.
 
 `probes/check-order-phases.beancount`, `probes/check-order-dates.beancount`, and the existing
 `probes/balance-directive-fails.beancount`, `probes/check-open-duplicate.beancount`,
-`probes/pad-unused.beancount`, `probes/pad-account-errors.beancount`
+`probes/pad-unused.beancount`, `probes/pad-account-errors.beancount`, and for the prices written with a minus sign
+and the `plugin` lines `probes/negative-price-order.beancount`, `probes/negative-price-order-readable.beancount`,
+`probes/sellgains-plugins.beancount`, `probes/sellgains-plugins-reversed.beancount`, `probes/sellgains-twice.beancount`
 
 Command:
 
@@ -85,6 +87,8 @@ spec/beancount/show.sh spec/beancount/probes/balance-directive-fails.beancount
 spec/beancount/show.sh spec/beancount/probes/check-open-duplicate.beancount
 spec/beancount/show.sh spec/beancount/probes/pad-unused.beancount
 spec/beancount/show.sh spec/beancount/probes/pad-account-errors.beancount
+spec/beancount/show-sellgains.sh spec/beancount/probes/negative-price-order.beancount spec/beancount/probes/negative-price-order-readable.beancount spec/beancount/probes/sellgains-twice.beancount
+spec/beancount/show-duplicates.sh spec/beancount/probes/sellgains-plugins.beancount spec/beancount/probes/sellgains-plugins-reversed.beancount
 ```
 
 Only the `bean-check:` lines are kept below (the errors it printed, in its order, without the copy of
@@ -190,5 +194,63 @@ bean-check: pad-account-errors.beancount:18: Invalid reference to unknown accoun
 bean-check: pad-account-errors.beancount:19: Invalid reference to unknown account 'Assets:Never'
 bean-check: pad-account-errors.beancount:14: Invalid currency EUR for account 'Equity:Usd'
 bean-check: pad-account-errors.beancount:16: Invalid currency USD for account 'Assets:D'
+```
+
+`negative-price-order` and `negative-price-order-readable`: the prices written with a minus sign (with a cost or without) come out
+with the parsing errors, in file order, before the two booking errors; the transaction that does not balance is last. The first file has an
+unreadable token on line 24, the second has not:
+
+negative-price-order:
+
+```text
+bean-check: negative-price-order.beancount:16: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order.beancount:20: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order.beancount:24: Invalid token: '¤'
+bean-check: negative-price-order.beancount:33: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order.beancount:13: You may not have more than one auto-posting per currency
+bean-check: negative-price-order.beancount:30: You may not have more than one auto-posting per currency
+bean-check: negative-price-order.beancount:15: Transaction does not balance: (96 EUR)
+```
+
+negative-price-order-readable:
+
+```text
+bean-check: negative-price-order-readable.beancount:14: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order-readable.beancount:18: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order-readable.beancount:31: Negative prices are not allowed: -12 EUR (see ...)
+bean-check: negative-price-order-readable.beancount:11: You may not have more than one auto-posting per currency
+bean-check: negative-price-order-readable.beancount:28: You may not have more than one auto-posting per currency
+bean-check: negative-price-order-readable.beancount:13: Transaction does not balance: (96 EUR)
+```
+
+The `plugin` lines (`show-duplicates.sh` for the first two, the duplicate's message cut to the kind and line of each side). `sellgains-plugins`
+has `sellgains` first, the same sale 1 short written twice; its two reports come before the duplicate's. `sellgains-plugins-reversed` has
+`noduplicates` first, and the duplicate comes first. `sellgains-twice` has three `sellgains` lines: the two reports, three times, each run after the other:
+
+sellgains-plugins:
+
+```text
+bean-check: sellgains-plugins.beancount:13: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-plugins.beancount:18: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-plugins.beancount:18: Duplicate entry: Transaction at line 18 == Transaction at line 13
+```
+
+sellgains-plugins-reversed:
+
+```text
+bean-check: sellgains-plugins-reversed.beancount:17: Duplicate entry: Transaction at line 17 == Transaction at line 12
+bean-check: sellgains-plugins-reversed.beancount:12: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-plugins-reversed.beancount:17: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+```
+
+sellgains-twice:
+
+```text
+bean-check: sellgains-twice.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-twice.beancount:21: Invalid price vs. proceeds/gains: (60 EUR) vs. (61 EUR); difference: (-1 EUR)
+bean-check: sellgains-twice.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-twice.beancount:21: Invalid price vs. proceeds/gains: (60 EUR) vs. (61 EUR); difference: (-1 EUR)
+bean-check: sellgains-twice.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)
+bean-check: sellgains-twice.beancount:21: Invalid price vs. proceeds/gains: (60 EUR) vs. (61 EUR); difference: (-1 EUR)
 ```
 
