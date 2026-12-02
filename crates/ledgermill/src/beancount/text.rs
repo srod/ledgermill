@@ -846,12 +846,18 @@ fn is_undated_directive(line: &str) -> bool {
 /// A margin line that is a syntax error (`is_margin_error`) counts the same way: the reference
 /// reports it only after that quiet stretch, and then stays quiet for the next two tokens.
 ///
+/// So does any other syntax error: `restarts` are the sorted lines of the ones found elsewhere (the
+/// parser's, and the scans of this module). The reference drops the rest of such a line and of its
+/// entry, so what follows is counted as after a stray line.
+///
 /// Returns the lines to report, and the other stray lines, on which the parser's own errors
 /// would repeat the report.
-pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
+pub(super) fn stray_indent_errors(text: &str, restarts: &[u32]) -> StrayIndent {
     let mut out = StrayIndent::default();
     let mut in_string = false;
     let mut open = false;
+    // An entry cut off by a syntax error: the rest of it is dropped, and counts like stray lines.
+    let mut broken = false;
     let mut quiet: u8 = 0;
     for (index, raw) in text.split('\n').enumerate() {
         let body = raw.strip_suffix('\r').unwrap_or(raw);
@@ -889,6 +895,8 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
                     out.silent.push(line);
                 }
                 quiet = 2;
+            } else if broken {
+                quiet = 2;
             }
         } else if is_margin_error(margin_line) {
             open = false;
@@ -907,10 +915,27 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
         } else {
             // A date, or a line that is a syntax error on its own.
             open = true;
+            broken = false;
             quiet = 0;
+        }
+        if restarts.binary_search(&line).is_ok() {
+            broken = open;
+            quiet = 2;
         }
     }
     out
+}
+
+/// A dated line whose flag is `txn` or one character: `2026-01-02 * "x"`. The reference counts a
+/// third string on one as a mistake in the transaction, not as a syntax error.
+pub(super) fn is_transaction_header(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    words.next().is_some_and(is_date_like)
+        && words.next().is_some_and(|flag| {
+            flag == "txn"
+                || (flag.chars().count() == 1
+                    && !flag.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()))
+        })
 }
 
 /// What [`stray_indent_errors`] found.

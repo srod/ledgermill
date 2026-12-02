@@ -1,0 +1,32 @@
+option "operating_currency" "EUR"
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Assets:Cash EUR
+2026-01-01 open Equity:Open EUR
+
+; 1: too many strings on a transaction (a semantic error in bean-check), one blank line
+2026-02-01 * "a" "b" "c"
+  Assets:Bank 1 EUR
+  Assets:Cash
+
+  Assets:Bank 1 EUR
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: an account with an unknown root
+2026-02-02 open Foo:Bar
+
+  Assets:Bank 1 EUR
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: a booking method that does not exist
+2026-02-03 open Assets:Booked EUR "XYZ"
+
+  Assets:Bank 1 EUR
+2026-04-03 open Assets:Sep3 EUR
+
+; 4: a cost given twice
+2026-02-04 * "d"
+  Assets:Bank 1 EUR {1 USD, 2 USD}
+  Assets:Cash
+
+  Assets:Bank 1 EUR
+2026-04-04 open Assets:Sep4 EUR

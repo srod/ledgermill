@@ -91,11 +91,52 @@ one, and an entry or a directive line for three or more. So:
   line is dropped, so an indented line right after it is quiet too.
 
 This was found with `bean-check` on small files (a stray line, then 0, 1, 2 and 3 blank or comment lines,
-then another). Not followed: any other syntax error (a posting under a `note`) also resets the count in
-`bean-check`, so a stray line soon after it is quiet there; `check()` reports it. Also not followed: on a stray
-line after the first of its run, `bean-check` still reports a lexical error (`Invalid token`, such as
-`garbage!` after an account), and `check()` does not: the parser's errors on those lines are dropped, since
-they cannot be told from the parser's own error on a stray posting. The first error of the file is the same.
+then another).
+
+**Any other syntax error restarts the count the same way.** After the line of the error, the rest of its
+entry is dropped (indented lines of it are quiet and count two each), one blank or comment line leaves a
+stray line quiet, and two make it an error. This holds for a posting under a `note`, a currency too many
+on an `open` or a posting, a number where an option wants a string, a month out of range, an `Invalid
+token`, a glued one-letter currency, an expression that is not one, and a lone character at the margin
+(`probes/stray-indent-after-error.beancount`: `bean-check` reports lines 8, 15, 22, 25, 30, 37, 44, 51,
+57, 63, 70, 78, 85, 88 and 92, and no stray line after one blank line or comment; `check()` the same).
+A directive cut short is the same although its error is on the next line: it counts from the directive's
+own line (`probes/stray-indent-after-cut-short.beancount`: errors on 8, 14, 16, 21, 26, 32 and 39; line 39 is
+the stray line after a header that is complete, which restarts nothing).
+
+What does not restart it is an error `bean-check` finds after the parse: a third string on a transaction, an
+account with an unknown root, a booking method that does not exist, a cost given twice, a pop of a tag
+never pushed (`probes/stray-indent-after-semantic-error.beancount`: the stray line after one blank line is an
+error each time, lines 11, 17, 23 and 31). `check()` tells the two kinds apart by the parser's own wording:
+an error that reads "found X expected …" is a syntax error, except a string right after the two of a
+transaction header, and the other messages are not. This was the first guess in this note too (a posting
+under a `note` restarts the count); a first probe seemed to say otherwise only because the stray line it used
+held an `Invalid token`, which `bean-check` reports whatever the count (next section).
+
+## What a lexical error does
+
+`bean-check` reports an `Invalid token` on every line that has one, one error per token, whether the parser is
+quiet there or not. It also reports a stray line's `unexpected INDENT` on the same line when the count allows
+it (`probes/stray-indent-lexical-errors.beancount`, `bean-check 3.2.3`):
+
+- a later line of a stray run (cases 1, 3 and 4: lines 9; 21 and 22; 28 twice), also with comment lines among
+  them (41), after a lone character at the margin (46) and after a syntax error of the entry above (65: a posting
+  under a `note`, then an indented `garbage!`). A clean run (case 2) is one error on its first line only;
+- on the first stray line both are reported (case 5: 33 twice, the `INDENT` and the `Invalid token`);
+- a token that is valid but out of place (`1 EUR 2 EUR`, `{ }`) is quiet on a later line (case 8), so it is
+  only the lexical errors that are not subject to the count: a word in lowercase, a `$`, a stray `.3` after
+  `1.2.3`, a character outside any token, a glued one-letter currency, a month out of range;
+- elsewhere an invalid token is the only error of its line, with no syntax error besides (case 11).
+
+Not followed: `check()` reports the first error of such a stretch and no more, one `parse-error` per line. A
+lexical error after it, on a later line, is missing (lines 9, 21, 22, 28, 41, 46, 59 and 65 of that probe), and
+the two errors of a first stray line are one. The reason is that nothing in ledgermill can see a lexical error
+apart from a syntax one on those lines: the parser stops at the first error of a region, so it never reports
+the later lines, and its wording does not name the kind (`found 'ERROR unrecognized token'` for `$5`, but
+`found 'garbage'` for a lowercase word, which is a token to it and not an error; its tokens also end where
+`bean-check`'s do not: `garbage!` is one invalid token there). Telling them apart would need a second
+tokenizer in step with `bean-check`'s on every character, for errors after the first, which the harness does
+not compare. The first error of the file is the same on both sides, and so is the line of every stray error.
 
 ## Rule: what bean-format does
 

@@ -1,0 +1,40 @@
+option "operating_currency" "EUR"
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Assets:Cash EUR
+2026-01-01 open Equity:Open EUR
+
+; 1: a directive cut short, one blank line, a stray line
+2026-02-01 open
+
+  Assets:Bank 1 EUR
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: the same with two blank lines
+2026-02-02 open
+
+
+  Assets:Bank 1 EUR
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: the stray line directly after it
+2026-02-03 open
+  Assets:Bank 1 EUR
+2026-04-03 open Assets:Sep3 EUR
+
+; 4: a comment after it, then a stray line
+2026-02-04 open
+; c
+  Assets:Bank 1 EUR
+2026-04-04 open Assets:Sep4 EUR
+
+; 5: a note without its string, one blank line
+2026-02-05 note Assets:Bank
+
+  Assets:Bank 1 EUR
+2026-04-05 open Assets:Sep5 EUR
+
+; 6: a transaction header cut short, one blank line
+2026-02-06 *
+
+  Assets:Bank 1 EUR
+2026-04-06 open Assets:Sep6 EUR

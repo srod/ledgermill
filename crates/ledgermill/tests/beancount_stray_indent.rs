@@ -139,13 +139,50 @@ fn a_quote_in_a_margin_comment_opens_no_string() {
     }
 }
 
-/// bean-check also reports a lexical error (`Invalid token`) on a later line of a run, and
-/// check() does not: the parser's error there is the same as the one on a stray posting, so it is
-/// dropped with it (spec/beancount/format.md).
+/// A known difference. bean-check reports an `Invalid token` on every line that holds one, however
+/// quiet the parser is there: on a later line of a stray run, after a lone character at the margin
+/// and after an entry's own syntax error. check() reports the first error of each of those
+/// stretches only, because ledgermill's parser stops at it and has no lexer of its own to ask
+/// (spec/beancount/format.md, "What a lexical error does"). The extra lines bean-check reports are
+/// 9, 21, 22, 28 (twice), 33 (after the stray error on the same line), 41, 46, 59 and 65.
 #[test]
-fn a_lexical_error_on_a_later_line_of_a_run_is_not_reported() {
-    let journal = "2026-01-02 * \"t\"\n  Assets:Bank 1 EUR\n  Expenses:Food 1 EUR\n\n  Assets:Cash 2 EUR\n  Assets:Bank garbage!\n";
-    assert_eq!(parse_error_lines(journal), vec![5]);
+fn a_lexical_error_on_a_later_line_is_not_reported() {
+    assert_eq!(
+        parse_error_lines(&probe("stray-indent-lexical-errors")),
+        vec![8, 14, 20, 27, 33, 38, 45, 51, 58, 64, 69]
+    );
+}
+
+/// bean-check's count restarts at any syntax error, a lexical one or a bad date too, not only at
+/// a stray line: after one blank line or comment a stray line is quiet, after two it is an error
+/// (cases 1 to 3), whatever kind of directive failed and wherever in its entry.
+#[test]
+fn a_syntax_error_quiets_a_stray_line_soon_after_it() {
+    assert_eq!(
+        parse_error_lines(&probe("stray-indent-after-error")),
+        vec![8, 15, 22, 25, 30, 37, 44, 51, 57, 63, 70, 78, 85, 88, 92]
+    );
+}
+
+/// bean-check reports these as errors of its own, after the parse, so they restart nothing: the
+/// stray line after one blank line is an error (lines 11, 17, 23 and 31). Line 21 is a booking
+/// method that does not exist, which ledgermill's parser rejects, and 28 a cost given twice.
+#[test]
+fn an_error_found_after_the_parse_does_not_quiet_a_stray_line() {
+    assert_eq!(
+        parse_error_lines(&probe("stray-indent-after-semantic-error")),
+        vec![7, 11, 17, 21, 23, 28, 31]
+    );
+}
+
+/// The error of a directive cut short is on the next line, but it counts from the directive's
+/// own: one blank line or comment after it, and a stray line is quiet; two, and it is not.
+#[test]
+fn a_directive_cut_short_quiets_a_stray_line_soon_after_it() {
+    assert_eq!(
+        parse_error_lines(&probe("stray-indent-after-cut-short")),
+        vec![8, 14, 16, 21, 26, 32, 39]
+    );
 }
 
 #[test]

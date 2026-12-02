@@ -1,0 +1,95 @@
+option "operating_currency" "EUR"
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Assets:Cash EUR
+2026-01-01 open Equity:Open EUR
+
+; 1: a posting under a note, one blank line, a stray line
+2026-02-01 note Assets:Bank "a"
+  Assets:Cash 1 EUR
+
+  Assets:Bank 1 EUR
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: a comment at the margin instead of the blank line
+2026-02-02 note Assets:Bank "b"
+  Assets:Cash 1 EUR
+; c
+  Assets:Bank 1 EUR
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: two blank lines
+2026-02-03 note Assets:Bank "c"
+  Assets:Cash 1 EUR
+
+
+  Assets:Bank 1 EUR
+2026-04-03 open Assets:Sep3 EUR
+
+; 4: another line of the entry after the error, one blank line
+2026-02-04 note Assets:Bank "d"
+  Assets:Cash 1 EUR
+  Assets:Bank 1 EUR
+
+  Assets:Bank 1 EUR
+2026-04-04 open Assets:Sep4 EUR
+
+; 5: a currency too many in a directive
+2026-02-05 open Assets:Extra EUR EUR
+
+  Assets:Bank 1 EUR
+2026-04-05 open Assets:Sep5 EUR
+
+; 6: a currency too many in a posting
+2026-02-06 * "e"
+  Assets:Bank 1 EUR EUR
+  Assets:Cash
+
+  Assets:Bank 1 EUR
+2026-04-06 open Assets:Sep6 EUR
+
+; 7: a number where an option expects a string
+option "title" 5
+
+  Assets:Bank 1 EUR
+2026-04-07 open Assets:Sep7 EUR
+
+; 8: a month out of range
+2026-13-01 open Assets:Month
+
+  Assets:Bank 1 EUR
+2026-04-08 open Assets:Sep8 EUR
+
+; 9: an invalid token
+2026-02-09 open Assets:Token garbage!
+
+  Assets:Bank 1 EUR
+2026-04-09 open Assets:Sep9 EUR
+
+; 10: a one-letter currency glued to the next character
+2026-02-10 * "f"
+  Assets:Bank 1 X}
+  Assets:Cash
+
+  Assets:Bank 1 EUR
+2026-04-10 open Assets:Sep10 EUR
+
+; 11: an arithmetic expression that is not one
+2026-02-11 * "g"
+  Assets:Bank (1 +) EUR
+  Assets:Cash
+
+  Assets:Bank 1 EUR
+2026-04-11 open Assets:Sep11 EUR
+
+; 12: a lone character at the margin, then two blank lines
+!
+
+
+  Assets:Bank 1 EUR
+2026-04-12 open Assets:Sep12 EUR
+
+; 13: a lone character at the margin, then one blank line
+!
+
+  Assets:Bank 1 EUR
+2026-04-13 open Assets:Sep13 EUR
