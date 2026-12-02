@@ -2,10 +2,8 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-02.
 
-Status: **to build**. This note settles what the plugin calls the same entry, which entry it blames, what it prints, and
-where the error stands among the others. Nothing of it is in ledgermill yet: today a `plugin` line naming any module but
-`auto_accounts` and `implicit_prices` is refused by name (`unsupported-syntax`, `details.construct = "plugin"`,
-auto-accounts.md, refused.md), so a journal with this line lists no transaction and the harness shows SKIP.
+Status: built. This note settles what the plugin calls the same entry, which entry it blames, what it prints, and
+where the error stands among the others; "What ledgermill does" says how it is reproduced.
 
 ## Rule
 
@@ -22,7 +20,8 @@ auto-accounts.md, refused.md), so a journal with this line lists no transaction 
   (auto-accounts.md): the module takes no configuration, and ledgermill refuses it by name (refused.md).
 - **In a set of several files only the root's line counts** (several-files.md). `noduplicates-a.beancount` carries the
   line and `noduplicates-b.beancount` the same transaction on an earlier line: with `a` first the check runs over both
-  files, with `b` first it does not run at all and the same three duplicates give nothing.
+  files, with `b` first it does not run at all and the same three duplicates give nothing. The same rule holds for
+  every plugin: several-files.md, "Options and plugins".
 
 ### What counts as the same entry
 
@@ -195,8 +194,13 @@ plugin's entries are no duplicates to this one, and the duplicate transaction ma
 - `probes/noduplicates-pad.beancount`: a pad that pads, and a pair of copies.
 - `probes/noduplicates-plugins.beancount`, `probes/noduplicates-plugins-reversed.beancount`: with `auto_accounts` and
   `implicit_prices`, both orders.
+- `probes/noduplicates-directive-fields.beancount`: pairs of directives that differ in one field (the booking method
+  or currencies of an `open`, the places of a `balance` amount or tolerance, a `custom` value of another kind, another
+  account, text, currency, path or name): only two `open` lines that list the same currencies in another order are one entry.
 - `probes/several-files/noduplicates-a.beancount` (the root, with the line), `noduplicates-b.beancount`: one transaction
   in both files, one pair inside each.
+- `probes/several-files/noduplicates-same-line-1.beancount`, `-2`: the same transaction on line 7 of two files, each with
+  the plugin line; the file loaded later is blamed whichever comes first.
 
 Refused (`probes/refused/`, not run by the harness): `noduplicates-config.beancount` (the plugin with a configuration
 string).
@@ -371,6 +375,22 @@ noduplicates-b.beancount:11: Duplicate entry: Transaction at line 11 == Transact
 (no output)
 ```
 
+noduplicates-directive-fields (`show-duplicates.sh`; the only duplicate is the `open` of `Assets:C` on line 10, the
+currencies in another order; the rest is the `Duplicate open directive` of the same journal and the files that do not
+exist):
+
+```text
+noduplicates-directive-fields.beancount:10: Duplicate entry: Open at line 10 == Open at line 9
+```
+
+The same transaction on line 7 of two files, each with the plugin line (`show-duplicates.sh -r`, either order; the error
+is on the file loaded later, and there is one):
+
+```text
+noduplicates-same-line-2.beancount:7: Duplicate entry: Transaction at line 7 == Transaction at line 7
+noduplicates-same-line-1.beancount:7: Duplicate entry: Transaction at line 7 == Transaction at line 7
+```
+
 The refused one:
 
 ```text
@@ -379,30 +399,39 @@ The refused one:
 
 ## What ledgermill does
 
-**To build.** Today the line is refused like any module but `auto_accounts` and `implicit_prices`: `unsupported-syntax`,
-`details.construct = "plugin"`, `details.name` the module as written, no transaction listed, the harness SKIP
-(auto-accounts.md, refused.md). A module name with a backslash stays refused the same way, and so does a configuration
-string on this module.
+The plugin is built (`noduplicates.rs`; the table of supported plugins is `plugins.rs`). A `plugin` line naming it is
+read; a configuration string on it, and a module name written with a backslash, stay refused by name
+(`unsupported-syntax`, `details.construct = "plugin"`, `details.name` the module as written; refused.md).
 
-What the built plugin needs, from the rules above and nothing else:
+- **Runs.** One run per `plugin` line of the **root** file (those of the other files of a set are ignored, as every plugin
+  line is: several-files.md), and each run reports the same copies again. More than 256 lines, or more than 1,000,000
+  errors in all, is refused (`unsupported-syntax`, `noduplicates-limit`).
+- **The entries.** Every directive that is not a `price`, as read, and every transaction booking kept, as booked. A
+  transaction booking rejects is not there, and nothing a `pad` adds is (the plugin runs before the pad step). The
+  entries a plugin adds (the `open` of `auto_accounts`, the `price` of `implicit_prices`) are not compared.
+- **The key of an entry**: its kind and its own fields as one string; metadata and comments are not read into it.
+  Tags and links are sorted sets (so `#a #a` is `#a`: the parser's complaint about a repeated tag or link on a header
+  line is lifted by blanking the repeat, which the reference accepts); the postings of a transaction are sorted after
+  booking, so a multiset; a number is its text with the places it was written or booked with (`5` and `5.00` differ,
+  an elided amount is the figure booking gave, `{}` is the cost it was given, `@@` is the per-unit price). The kinds
+  of number that count this way are the same on the other directives: the amount of a `balance` and its tolerance, the
+  numbers of a `custom` (`noduplicates-directive-fields.beancount`, which also shows that the currencies of an `open`
+  are a set and that a string `"1"` and a number `1` differ). The date is part of the key.
+- **The walk** is the one of check-order.md (date, then `open`, `balance`, the rest by line, `close` and `document`;
+  a line shared by two files in file order), a copy is compared with the last entry of its key seen before it, and
+  **the copy after the first is the finding**, on its own file and line.
+- **The finding**: `duplicate-entry` (error), `details.type` the kind as the reference prints it (`Transaction`, `Note`,
+  `Open`, ...), `details.previous` the line of the copy it is compared with and `details.previous_file` its file, message
+  "This entry is the same as an earlier one." Its place among the findings is after the booking errors and the
+  `document` warnings, before the pad step (check-order.md).
+- **Nothing else changes**: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those
+  of the journal without the line, the copies included.
 
-- read the line (a configuration string is still refused, as for the other two), run the check **once per line**, and
-  only for the line of the root file of a set;
-- walk the booked entries of the whole ledger in the order of check-order.md and compare each with the ones seen before
-  it in the same run, on the fields of the table above — metadata excluded, postings as a multiset, an amount by its
-  number as written and its places, `price` entries left out; skip what booking rejected and never look at padding
-  transactions (they do not exist yet at that point of the order);
-- report, per copy after the first, **one error on that copy's line** naming the copy it is compared with, **after the
-  documents and before the pad step**, which is a step of its own between 3 and 4 in check-order.md. A proposed
-  `check()` code: `duplicate-entry` (error), with `details.type` (the kind of entry, as the reference prints it:
-  `Transaction`, `Note`, `Open`, …) and `details.previous` (the line of the copy it is compared with); the wording of
-  `bean-check`'s message is not needed.
-- change nothing else: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of
-  the journal without the line, the copies included.
-
-The worker that adds it also updates `spec/README.md`'s finding list and `syntax.md`, and regenerates
-`check-verdicts.md`, whose counts cover `probes/` (the thirteen probes here are new journals of that corpus, and
-`bean-check` rejects most of them).
+Tests: `crates/ledgermill/tests/beancount_noduplicates.rs` (every probe above, and the sets of several files); the harness
+compares the probes with `bean-check` as part of the corpus, the sets in `severalSets` of `compare.ts` (both orders of
+`noduplicates-a`/`-b` and of the same-line pair), and `fuzz.ts --beancount` and `--multi` write the plugin line and
+copies of transactions, prices, opens and balances at random (one to three per journal, in a set now and then from the
+file before).
 
 ## Not settled
 
@@ -414,5 +443,6 @@ The worker that adds it also updates `spec/README.md`'s finding list and `syntax
   field makes no difference to what is reported, as far as these probes go.
 - **The message** is a repr of objects, so ledgermill can only imitate its shape, not its text; the finding carries the
   same information instead.
-- Not tried: a transaction with no posting; `0` against `-0`; `pushmeta` beside `pushtag`; a directive pair that differs
-  in one field only, other than the two `open`s and the two `note`s mentioned above.
+- Not tried: a transaction with no posting; `0` against `-0`; `pushmeta` beside `pushtag`; tags or links on an indented
+  line of several (`  #a #b`, which ledgermill reads as a comment, so they are not in its key); a tag repeated on a
+  `note` or `document` line (ledgermill blanks the repeat on every header but the ones that take no tag).

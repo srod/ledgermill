@@ -51,7 +51,12 @@ in an included file does nothing (`fifo-a`, `sale-b`: the sale is booked first-i
 and is an ambiguous match when `sale-b` is). A `plugin` line likewise: `auto_accounts` of the root opens the accounts that
 the other files use, in an included file it opens nothing (`auto-a`, `auto-b`), and `implicit_prices` of the root adds
 a price for every transaction of every file, on the transaction's own file and line, where one in an included file
-adds none (`implicit-a`, `implicit-b`). `settings-only` holds a `booking_method` and both plugins and nothing else: as an
+adds none (`implicit-a`, `implicit-b`). A plugin that looks at the entries as a whole, `noduplicates`, sees the entries of every
+file when the root has it, and none when only an included file has it (`noduplicates-a`, `noduplicates-b`: the same
+transaction on line 6 of one and line 3 of the other is reported on `a`, whose copy the walk reaches last, and nothing is
+reported with `b` as the root); on one date and one line in two files the copy of the file loaded later is the one
+reported, whichever file that is (`noduplicates-same-line-1`, `-2`; noduplicates.md). The same holds for each plugin a
+later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the
 manifest for the whole ledger and ignores those of the others. (The names of the account roots are the exception: a file
@@ -144,6 +149,10 @@ The Beancount files are one ledger and so one part: one price table, valued at t
 - `fifo-a.beancount`, `sale-b.beancount`: `booking_method` in a file and a sale that needs it in another.
 - `auto-a.beancount`, `auto-b.beancount`: `auto_accounts` in a file and a use of accounts in another.
 - `implicit-a.beancount`, `implicit-b.beancount`: `implicit_prices` in a file; the other file has the transactions.
+- `noduplicates-a.beancount`, `noduplicates-b.beancount`: one transaction in both files, a pair in each; only `a` has the
+  plugin line.
+- `noduplicates-same-line-1.beancount`, `noduplicates-same-line-2.beancount`: the same transaction on the same line, both
+  files with the plugin line.
 - `empty.beancount`, `options-only.beancount`: files that hold no entry; the second only has options.
 - `settings-only.beancount`, `lots-a.beancount`: a `booking_method` and two plugins alone in a file; the other file has
   an ambiguous sale, accounts nobody opened and lots.
