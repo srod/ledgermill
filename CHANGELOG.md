@@ -22,6 +22,18 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Added
 
+- Beancount: `plugin "beancount.plugins.sellgains"` is built. A transaction with a posting that has a cost and a price is
+  checked: minus units times price over those postings, against the weights of the postings with no cost under the
+  Assets, Liabilities, Equity or Expenses root (as named at the end of the file). A currency that differs by more
+  than one unit of the last place of the coarsest amount written in it (an amount booking worked out does not count)
+  makes one `proceeds-mismatch` finding on the header of the transaction, with `details.expected`, `details.proceeds`
+  and `details.difference` as lists of `{commodity, quantity}`. A transaction with a cost and no price is not checked.
+  Each `plugin` line of the root file runs it once more, nothing is dropped, and a configuration string, the
+  tolerance options, two roots with one name and more than 256 lines (`sellgains-limit`) stay refused. See
+  `spec/beancount/sellgains.md`.
+- `fuzz.ts --beancount` and `--multi` switch `sellgains` on now and then and write lots sold or bought with a price, the
+  proceeds matching, missing within the limit and beyond it; `compare.ts` compares the sets with the plugin in the
+  root or in an included file.
 - Beancount: `plugin "beancount.plugins.noduplicates"` is built. Every entry equal to one before it in the walk of
   the checks (any kind but `price`; metadata, comments and the order of postings, tags and links left out; numbers
   compared as written, places included; costs and prices as booked) is reported as `duplicate-entry` on the later
@@ -34,6 +46,12 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Changed
 
+- Beancount: the findings of the plugins come out in the order of the `plugin` lines of the root file, so with
+  `noduplicates` and `sellgains` they interleave as the lines are written.
+- Beancount: a negative price next to a cost (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with reason
+  `negative-price` on the posting, and the transaction is kept, as the reference keeps it (without a cost it is still left out).
+  With or without a cost it is reported with the parse errors, in file order and before every booking error, also in a
+  file that does not read.
 - Beancount: a tag or link written twice on a transaction header (`#a #a`) is read once, as the reference does, instead
   of a `parse-error`.
 - The supported plugins are one table (`plugins.rs`), which the prescan, the refusal text and `format()` read.

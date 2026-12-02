@@ -27,7 +27,10 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
 **Steps**, in the order the errors come out:
 
 1. **Parsing**, file order: unreadable tokens, syntax errors, invalid dates, invalid account names,
-   bad `open` booking method, duplicate metadata keys, `poptag`/`popmeta` of nothing. Then, last,
+   bad `open` booking method, duplicate metadata keys, `poptag`/`popmeta` of nothing, and
+   **`Negative prices are not allowed`** (with a cost or without, on the posting; found as the file is read, so
+   in file order with the others and before every booking error: `negative-price-order`,
+   `negative-price-order-readable`). Then, last,
    the tag and metadata pushes still open at the end of the file (reported on line 0).
 2. **Booking**, walking the transactions: every error of balancing.md,
    lots-and-booking.md and inferred-cost-and-price.md except `Transaction does not balance`, which
@@ -38,6 +41,10 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    of another file of a set does not count; a configuration string on it makes the plugin fail to apply, so the step
    does not run; each such line runs the step once more): `Duplicate entry`, walking the entries of the booked list
    (noduplicates.md: nothing a pad adds is in it yet).
+   **The same place holds the step of `plugin "beancount.plugins.sellgains"`**: `Invalid price vs. proceeds/gains`, walking the booked
+   transactions (sellgains.md). **Plugin errors follow the order of the `plugin` lines**: each line is a run at the point where it is
+   written, so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
+   round; a line written twice runs twice, in place (`sellgains-plugins`, `sellgains-plugins-reversed`).
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
    The padding transactions are added here.

@@ -2,10 +2,8 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-02.
 
-Status: **spec only, not built.** ledgermill refuses a journal that names the plugin (refused.md: any module but
-`auto_accounts`, `implicit_prices` and `noduplicates` is refused by name), while `bean-check` accepts it. This note says what
-the plugin checks, which postings it adds up, how far apart the two sums may be, what it prints and where its error stands
-among the others; "What ledgermill does" at the end is the plan, not the state.
+Status: built. This note says what the plugin checks, which postings it adds up, how far apart the two sums may be, what it
+prints and where its error stands among the others; "What ledgermill does" says how it is reproduced.
 
 ## Rule
 
@@ -92,6 +90,11 @@ the test is "under one of the four names of the other roots", not "not under the
   (an unknown root) is kept (above). A padding transaction does not exist yet when the plugin runs (the pad step comes
   after, check-order.md), and none has a cost.
 - **Every flag**: `!` and the `txn` keyword are checked like `*` (`sellgains.beancount`, lines 55 and 60).
+- **A negative price next to a cost** is a booking error of the reference on each such posting (the line of the posting, 16 and 21 of
+  `sellgains-negative-price.beancount`), but the transaction is **kept**: `bean-query` lists its postings (nine rows for the three
+  transactions, with and without the plugin line) and the plugin looks at it. There is no `Transaction does not balance` with it, as there is
+  for a negative price with no cost (check-errors.md): the weight of the posting is its cost. The booking error comes first, the plugin's
+  report after it (the order below).
 - **A posting left to work out with a cost and a price missing the number** (`@ EUR` next to a cost) is a booking error of
   the reference (inferred-price-with-cost.beancount, refused) that **crashes the plugin**: `<load>:0: Error applying plugin`, and
   the reports of the other sales are lost (`refused/sellgains-inferred-price.beancount`). This is the plugin's only failure
@@ -115,7 +118,9 @@ the fewest decimal places `p` among the postings of that currency.
 - **The coarsest amount wins**: cash with four decimals, a gain with two: the limit is 0.01 (lines 67 to 77: 0.01 passes either way
   round, 0.0101 is reported).
 - **Which postings give the decimals**: the units of any posting in the currency, the Income postings included: a whole cash against a gain written with two decimals has the limit 0.01 (lines 82 and 87).
-  Not the decimals of the **price** (line 92: price `12.01`, whole amounts, reported), of the **cost** (line 97), of the
+  Not an amount that was **left to work out**: the gain of `sellgains-proceeds.beancount`, line 125 (`3 USD @@ 10 EUR` with the gain elided) is
+  worked out with 27 places, and if those gave the limit it would be `10^-27`, which the difference of `10^-27` meets; the line is reported, so
+  the limit there is 0, and line 120 (`7 USD @@ 10 EUR`, the same shape, exactly 10) passes. Not the decimals of the **price** (line 92: price `12.01`, whole amounts, reported), of the **cost** (line 97), of the
   **units of the lot** (line 102, `-1.00 STOCK`), of **another currency** (line 107: dollars `0.00` next to euros),
   nor the number of postings: four postings of proceeds with two decimals each have the limit 0.01 as one has (lines 114
   and 122: 0.01 passes, 0.011 is reported).
@@ -425,27 +430,45 @@ refused/sellgains-tolerance-cost:        …:23 (12.01 EUR) vs. (12 EUR)
 
 ## What ledgermill does
 
-**Not built yet.** Today a journal with `plugin "beancount.plugins.sellgains"` is refused by name
-(`unsupported-syntax`, `details.construct = "plugin"`), like every module but the three of refused.md. The plan, from the rules above:
+The plugin is built (`sellgains.rs`; the table of supported plugins is `plugins.rs`). A `plugin` line naming it is read; a configuration
+string on it, and a module name written with a backslash, stay refused by name (`unsupported-syntax`, `details.construct = "plugin"`,
+`details.name` the module as written; refused.md).
 
-- **Runs**: one per `plugin` line of the root file, as for `noduplicates`; a configuration string and a module name with a
-  backslash stay refused by name. The limits of `noduplicates` (256 lines, 1,000,000 findings) apply the same way.
-- **The entries**: the transactions booking kept, as booked (cost and price per unit, elided amounts filled in, a sale over
-  several lots as one posting per lot), in the walk order of check-order.md. Rejected transactions are not there.
-- **Per transaction**: skip it when any posting has a cost and no price; expected = sum of `-units * price` over the postings with a
-  cost and a price; proceeds = sum of the weights of the postings with no cost whose account root is the name of Assets,
-  Liabilities, Equity or Expenses **at the end of the file**; for each currency in either, differ by more than
-  `10^-p` (p the fewest decimal places among the transaction's units in that currency, none: 0) means a finding; one finding per
-  transaction, with the expected sums, the proceeds and the difference by currency in `details`. Decimals are 28 digits, with
-  a total price divided before it is multiplied back; ledgermill's decimal type must give the `9.999…` of `3 @@ 10`.
-- **The finding**: an error at the header line of the transaction, in its file; suggested kind `proceeds-mismatch`. Its place is the
-  one of the other plugin findings (after the booking errors and the `document` warnings, before the pad step), in the order
-  of the plugin lines.
+- **Runs.** One run per `plugin` line of the **root** file (those of the other files of a set are ignored, several-files.md), and each
+  run reports every sale again. The findings of all the plugins come out by walking the `plugin` lines of the root, so with
+  `noduplicates` and `sellgains` in one file they interleave in the order the lines are written (`sellgains-plugins` and `-reversed`).
+  More than 256 lines, or more than 1,000,000 findings in all, is refused (`unsupported-syntax`, `sellgains-limit`).
+- **The entries.** The transactions booking kept, as booked (cost and price per unit, elided amounts filled in, a sale over several lots
+  as one posting per lot), in the walk order of check-order.md; a transaction booking rejects is not there, one that does not balance
+  is. Nothing a `pad` adds is looked at.
+- **Per transaction.** Skipped when a posting has a cost and no price, or none has a cost and a price. Expected, per currency, is the
+  sum of `-units * |price|` over the postings with a cost and a price. Proceeds is the sum of the weights of the postings with no cost whose
+  account root is the name of Assets, Liabilities, Equity or Expenses **at the end of the file**. A currency in either sum whose
+  difference is more than `10^-p` (p the fewest decimal places among the **written** units of the transaction in that currency, integers not
+  counting; none: 0) makes a finding. The numbers are 28 digits, with a total price divided before it is multiplied back, which gives
+  the `9.999…` of `3 @@ 10`.
+- **The limit leaves out an amount that was worked out.** A posting whose amount booking filled in gives no decimals to the limit, whatever
+  places the sum left in it; otherwise `sellgains-proceeds.beancount`, line 125, would be forgiven by the places of its elided gain (the
+  rule above). The same amount does count in the proceeds.
+- **The finding**: `proceeds-mismatch` (error) on the header line of the transaction, in its own file, one per transaction and
+  per plugin line, with `details.expected`, `details.proceeds` and `details.difference`, each a list of `{commodity, quantity}` (the
+  currencies of that side, a zero left out; the difference has every currency that differs at all, the limit or not). It stands after the
+  booking errors and the `document` warnings and before the pad step (check-order.md).
+- **A negative price next to a cost** (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with `details.reason` `negative-price` on each
+  such posting, and the transaction is **kept** in `transactions()` and `postings()`, as the reference keeps it. The plugin uses the price
+  without its sign (`sellgains-negative-price.beancount`: the booking errors at 16 and 21, then the report at 20). The error stands with the
+  parse errors, in file order, before every booking error, also in a file that does not read (`negative-price-order.beancount`; check-order.md).
+  With no cost the same price still leaves the transaction out (check-errors.md).
 - **Refused as before**: every tolerance option (`tolerance_multiplier`, `inferred_tolerance_multiplier`,
-  `inferred_tolerance_default`, `infer_tolerance_from_cost`), two roots with one name, and a cost with a price left to work out.
-  An unknown root is not refused: the transaction a parse error left is the parser's business (see below).
+  `inferred_tolerance_default`, `infer_tolerance_from_cost`), two roots with one name, and a cost with a price left to work out. An
+  unknown root is not refused: the transaction a parse error left is the parser's business (see below).
 - **Nothing else changes**: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
   journal without the line.
+
+Tests: `crates/ledgermill/tests/beancount_sellgains.rs` (every probe above, and the sets of several files); the harness compares the
+probes with `bean-check` as part of the corpus, the sets in `severalSets` of `compare.ts` (both orders of `sellgains-a`/`-b`, and `c`
+first or in the middle), and `fuzz.ts --beancount` and `--multi` write the plugin line (now and then twice) and, in six journals of ten,
+lots sold or bought with a price, the cash or the gain written so that the proceeds match, miss within the limit or miss beyond it.
 
 ## Not settled
 

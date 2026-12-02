@@ -144,7 +144,12 @@ are on the *posting* the reference blames, never the header:
   the group that lacks a number (a cost to work out `4 BTC {}`, or `BTC {}` with no units, or an incomplete
   `EUR` amount), whichever of them is written first; `N` is not a line.
 - `Negative prices are not allowed`: the posting (the reference then also prints `Transaction does not
-  balance` on the header, later).
+  balance` on the header, later). **Next to a cost** (`-5 STOCK {10 EUR} @ -12 EUR`, `@@ -60 EUR`) it is the
+  same error on each such posting, but the transaction is **kept**, bean-query lists it, and nothing says it does not balance, for the
+  weight of the posting is its cost (`sellgains-negative-price`, sellgains.md). ledgermill reports `booking-error` with
+  `details.reason: negative-price` on the posting and keeps the transaction there; without a cost it leaves it out. The error
+  is one of the parsing step of check-order.md, in file order with the unreadable tokens and before the booking errors; ledgermill
+  finds it in the text of a file that does not read (only a written sign: `@ (1 - 3) EUR` is missed there).
 - `Cost is negative` (an inferred cost): the posting (`lots-inferred-cost-negative-result`).
 
 **Zero units at a cost.** `Amount is zero: "0 BTC"` on the *posting* of zero units that has a written cost
