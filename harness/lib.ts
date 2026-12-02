@@ -161,7 +161,15 @@ async function runHledger(paths: string[], extra: string[] = []): Promise<Refere
 }
 
 // ───────────── our side ─────────────
-type Loaded = { transactions: Transaction[]; postings: FlatPosting[]; prices: PriceDirective[]; findings: Finding[] };
+/** The names of a Beancount ledger's account roots (`Ledger::roots`), in the order of the options that set them. */
+export type AccountRoots = { assets: string; liabilities: string; equity: string; income: string; expenses: string };
+type Loaded = {
+  transactions: Transaction[];
+  postings: FlatPosting[];
+  prices: PriceDirective[];
+  findings: Finding[];
+  roots: AccountRoots | null;
+};
 type Ours = Loaded | { thrown: string };
 
 function runOurs(paths: string[]): Ours {
@@ -174,12 +182,38 @@ function runOurs(paths: string[]): Ours {
       postings: JSON.parse(ledger.postings()),
       prices: JSON.parse(ledger.prices()),
       findings: JSON.parse(ledger.check()),
+      roots: JSON.parse(ledger.roots()),
     };
   } catch (error) {
     return { thrown: String(error) };
   } finally {
     ledger?.free();
   }
+}
+
+const DEFAULT_ROOTS: AccountRoots = { assets: "Assets", liabilities: "Liabilities", equity: "Equity", income: "Income", expenses: "Expenses" };
+
+/**
+ * The five root names the reference's loader ends `path` with (`options['name_assets']` and the like), which the reference gives
+ * for a file it rejects too. A file with no `name_` in it is not asked: its names are the defaults.
+ */
+async function referenceRoots(path: string): Promise<AccountRoots> {
+  if (!readFileSync(path, "utf8").includes("name_")) return DEFAULT_ROOTS;
+  const script = [
+    "import sys",
+    "from beancount import loader",
+    "o = loader.load_file(sys.argv[1])[2]",
+    "import json",
+    "print(json.dumps({k: o['name_' + k] for k in ('assets', 'liabilities', 'equity', 'income', 'expenses')}))",
+  ].join("\n");
+  const { stdout } = await run(["sh", join(ROOT, "spec/beancount/run-ref.sh"), "bean-python", "-c", script, path]);
+  return JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}") as AccountRoots;
+}
+
+/** A difference between the reference's root names and `Ledger::roots()`, or null. */
+async function rootsDifference(path: string, ours: AccountRoots | null): Promise<string | null> {
+  const theirs = await referenceRoots(path);
+  return firstDiff(theirs, ours) === null ? null : `roots: bean ${JSON.stringify(theirs)} ours ${JSON.stringify(ours)}`;
 }
 
 /** What `atCost()` or `value()` of our wasm gave: transactions, a refusal (the finding the core returned) or a crash. */
@@ -531,6 +565,8 @@ async function compareBeancountCase(path: string): Promise<{ verdict: Verdict; a
   const errors = ours.findings.filter((f) => f.severity === "error");
   const unsupported = ours.findings.find((f) => f.code === "unsupported-syntax");
   if (unsupported) return no({ status: "SKIP", note: `unsupported: ${unsupported.details.construct ?? "?"}` });
+  const rootsDiff = await rootsDifference(path, ours.roots);
+  if (rootsDiff) return no({ status: "FAIL", note: rootsDiff });
   if (rejection) {
     const verdict = compareFirstError(rejection, errors, ours.findings);
     if (verdict.status !== "PASS" || !listsComparable(errors)) return no(verdict);
@@ -2255,6 +2291,10 @@ async function compareMultiWith(
   const errors = ours.findings.filter((f) => f.severity === "error");
   const unsupported = ours.findings.find((f) => f.code === "unsupported-syntax");
   if (unsupported) return stop({ status: "SKIP", note: `unsupported: ${unsupported.details.construct ?? "?"}` });
+  // The reference's names are the root file's, read through the root that includes the others.
+  const beancountRef = refs.find((r) => r.ledger.format === "beancount");
+  const rootsDiff = beancountRef ? await rootsDifference(beancountRef.root, ours.roots) : null;
+  if (rootsDiff) return stop({ status: "FAIL", note: rootsDiff });
   const rejections = refs.flatMap((r, ledger): SetRejection[] => (r.reject ? [{ ledger, format: r.ledger.format, ...r.reject }] : []));
   const expected = expectedFirstError(rejections, paths, ledgers);
   if (expected) return stop(expected.format === "hledger" ? compareRejection(expected, errors) : compareFirstError(expected, errors, ours.findings));

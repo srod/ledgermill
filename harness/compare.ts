@@ -124,6 +124,15 @@ const severalSets: string[][] = [
   ["implicit-a.beancount", "implicit-b.beancount"],
   ["implicit-b.beancount", "implicit-a.beancount"],
   ["implicit-a.beancount", "c.journal", "implicit-b.beancount"],
+  // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
+  ["root-actifs.beancount", "uses-assets.beancount"],
+  ["uses-assets.beancount", "root-actifs.beancount"],
+  ["root-actifs.beancount", "renames-biens.beancount"],
+  ["renames-biens.beancount", "root-actifs.beancount"],
+  ["root-plain.beancount", "renames-biens.beancount"],
+  ["root-actifs.beancount", "uses-actifs.beancount"],
+  ["root-plain.beancount", "uses-actifs.beancount"],
+  ["root-actifs.beancount", "uses-assets.beancount", "c.journal"],
   // A ledger the reference rejects: the first error is that of the file first in the manifest.
   ["unbalanced.beancount", "unbalanced.journal"],
   ["unbalanced.journal", "unbalanced.beancount"],

@@ -97,6 +97,15 @@ export interface FlatPosting {
   line: number;
 }
 
+/** The names of a Beancount ledger's account roots, which a file may rename (what `roots()` returns; `null` for hledger). */
+export interface AccountRoots {
+  assets: string;
+  liabilities: string;
+  equity: string;
+  income: string;
+  expenses: string;
+}
+
 export type Severity = "error" | "warning";
 
 export interface Finding {

@@ -9,6 +9,16 @@ All notable changes to ledgermill are written here. The format follows
 ### Added
 
 - wasm: the package ships TypeScript types for the values the calls return, at `@ledgermill/wasm/types`.
+- Beancount: `option "name_assets"`, `name_liabilities`, `name_equity`, `name_income` and `name_expenses` rename the
+  account roots, and are read instead of refused. An account is checked against the names in force on its line,
+  each file against its own; a value that is not a root name is a `parse-error` on its line, and
+  `invalid-account-name` says which roots are in force. A name given to two roots at once, a root name that starts
+  with a capital outside ASCII, and a backslash in the value are still refused (`unsupported-syntax`, `option`).
+  See `spec/beancount/root-names.md`.
+- `Ledger::roots()` and the `AccountRoots` type (wasm: `roots()` returns the JSON `{ assets, liabilities, equity,
+  income, expenses }`, or `null` for hledger) give the names of a Beancount ledger's five account roots, those of
+  the root file, so a caller can tell which root is which. Adding them to the public API is a minor version bump at
+  0.x; the version is set at release time.
 
 ### Changed
 
