@@ -293,7 +293,7 @@ All are errors, on the line check-errors.md gives for each:
 - `duplicate-commodity`: `details.currency`.
 - `invalid-account-name`: `details.account`. A root is `Assets`, `Liabilities`, `Equity`, `Income` or `Expenses` unless the
   file renames it with `name_assets` and the like; the message names the roots in force on the line
-  ([root-names](beancount/root-names.md)). A value of those options that is not a root name is a `parse-error` on its line.
+  ([root-names](beancount/root-names.md)). A value of those options that is not a name (see root-names) is a `parse-error` on its line.
 - `unbalanced-push`: `details.kind` (`tag` or `metadata`), `details.name`, `details.reason`
   (`pop-without-push`, or `push-not-popped` on line 0).
 - `duplicate-metadata`: `details.key`, `details.scope` (`entry` or `posting`), on the transaction's header line.
@@ -315,11 +315,13 @@ unbalanced transactions); a transaction rejected by booking is left out, as ther
 (syntax, a bad account root, a tag or metadata mistake) has no transaction at all, although bean-query lists some of
 them: the parser we build on gives up on the whole file. Any `unsupported-syntax` leaves the list empty.
 
-#### Prices and valuation
+#### Account roots
 
 `Ledger::roots()` gives the five root names of a Beancount ledger, those the root file ends with ([root-names](beancount/root-names.md)):
 `{assets, liabilities, equity, income, expenses}`, whether or not the file renames any, and `None` (`null` in the wasm binding) for an
 hledger ledger. A set of both ledgers gives the Beancount ledger's.
+
+#### Prices and valuation
 
 `Ledger::prices()`, `value(date, commodity)`, `at_cost()` and `holdings(query)` answer for Beancount from
 [price-table](beancount/price-table.md), [convert-rates](beancount/convert-rates.md),

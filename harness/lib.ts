@@ -206,7 +206,8 @@ async function referenceRoots(path: string): Promise<AccountRoots> {
     "import json",
     "print(json.dumps({k: o['name_' + k] for k in ('assets', 'liabilities', 'equity', 'income', 'expenses')}))",
   ].join("\n");
-  const { stdout } = await run(["sh", join(ROOT, "spec/beancount/run-ref.sh"), "bean-python", "-c", script, path]);
+  const { stdout, exitCode } = await run(["sh", join(ROOT, "spec/beancount/run-ref.sh"), "bean-python", "-c", script, path]);
+  if (exitCode !== 0) throw new Error(`bean-python failed on ${path} (exit ${exitCode}; output not shown, see EXPOSURE.md)`);
   return JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}") as AccountRoots;
 }
 

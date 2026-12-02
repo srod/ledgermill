@@ -66,8 +66,10 @@ entries, errors, options = loader.load_file(sys.argv[1])
 names = [options['name_' + k] for k in ('assets', 'liabilities', 'equity', 'income', 'expenses')]
 print('names:', ' '.join(names), '| entries:', len(entries), '| errors:', len(errors))
 " "$1"
-  "$ref" bean-query -f csv "$1" "SELECT date, filename, lineno, account FROM postings ORDER BY date, filename, lineno" 2>&1 \
-    | tr -d '\r' | sed -E 's/ +,/,/g; s/, +/,/g; s/ +$//' | clean | grep -E '^[0-9]{4}-'
+  # The load errors bean-query repeats on stderr are bean-check's, shown above; a failing query shows here.
+  rows=$("$ref" bean-query -f csv "$1" "SELECT date, filename, lineno, account FROM postings ORDER BY date, filename, lineno" 2>/dev/null) \
+    || echo "bean-query failed"
+  printf '%s\n' "$rows" | tr -d '\r' | sed -E 's/ +,/,/g; s/, +/,/g; s/ +$//' | clean | grep -v '^date,'
 }
 
 echo "##### accounts, balances, pads and the order of the walk"

@@ -29,7 +29,7 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `booking-result-too-large` | accepts: `10000000000000000000 AAPL {10000000000000000000 EUR}`, the same units at `@` a price, and two weights of `5E+28` that share one elided posting, give weights of `1E+38`, `1E+38` and `1E+29` | `number-too-precise` (the booking code overflows `Decimal`, 96 bits, and refuses) |
 | `option-tolerance` | rejects: "does not balance", the tolerance options do not rescue it | `option` (`details.name`) |
 | `option-unknown` | accepts, `insert_pythonpath` changes nothing here | `option` (`details.name`) |
-| `root-names-same-name`, `-swap`, `-takes-default` | accept: two roots end with one name (`name_assets` and `name_liabilities` both `Biens`, a root given the default name of another, the default names exchanged) | `option` (`details.name`) |
+| `root-names-same-name`, `-swap`, `-takes-default` | accept: a root is given a name another root still has (`name_assets` and `name_liabilities` both `Biens`, a root given the default name of another, the default names exchanged: the swap ends with two distinct names, but its first option is given while `Liabilities` is still the name of the other root) | `option` (`details.name`) |
 | `root-names-non-ascii-initial` | accepts: a root named `Épargne` or `Ωmega`, a capital outside ASCII | `option` (`details.name`) |
 | `root-names-backslash` | accepts: `"Act\ifs"` is the name `Actifs` | `option` (`details.name`) |
 | `plugin-check-commodity` | accepts, the plugin runs (it has nothing to say here) | `plugin` (`details.name`) |

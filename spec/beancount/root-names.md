@@ -37,8 +37,8 @@ that make a root name make an account's first part (`Épargne:Banque`, `Dépense
 **The option is read in place, line by line.** An account is checked against the names in force on its own line, not
 the names the file ends with:
 
-- the new name written *above* its option is not a root yet: `2026-01-01 open Actifs:Banque` on line 1 and the option on line 2
-  is `Invalid account name: Actifs:Banque` on line 1 (`root-names-before-option`);
+- the new name written *above* its option is not a root yet: `2026-01-01 open Actifs:Banque` on line 2 and the option on line 4
+  is `Invalid account name: Actifs:Banque` on line 2 (`root-names-before-option`);
 - the old name written above the option stays valid, and so does the account: the ledger then holds `Assets:Banque` and
   `Actifs:Epargne` side by side (`root-names-after-use`);
 - an option given twice, with two values, changes the name at the second: each use is valid under the name in force
@@ -48,7 +48,8 @@ the names the file ends with:
 
 **Two roots with one name** is not an error. `name_assets "Biens"` and `name_liabilities "Biens"`, a root given the
 default name of a root that is not renamed (`name_assets "Equity"`), and the names of two roots exchanged
-(`name_assets "Liabilities"` then `name_liabilities "Assets"`) all load without a word, and both roots end with the name
+(`name_assets "Liabilities"` then `name_liabilities "Assets"`) all load without a word. The first two end with two roots
+of one name; the swap ends with two distinct names, but for the length of its first option `Liabilities` is the name of two roots
 (`refused/root-names-same-name`, `-takes-default`, `-swap`). The reference does not say which root an account of such a name
 belongs to, and nothing in a transaction depends on it.
 
