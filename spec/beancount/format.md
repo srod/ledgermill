@@ -63,7 +63,21 @@ reports a `parse-error` on the first line of each run of them ("How many errors"
 parse error. `bean-check` drops a stray line whole, so `check()` reports nothing else about it either: an
 account with an unknown root on it is no `invalid-account-name`.
 
-A quote in such a comment starts no string (`* "odd`, `! "odd`, `; "odd`), so the lines after it are read as usual.
+A quote in such a comment starts no string (`* "odd`, `! "odd`, `; "odd`), so the lines after it are read as usual. This holds for every
+scan `check()` makes of the text, not only the one for stray lines: a bare `P` flag, a `{{ total }}` cost, arithmetic, a number glued to its
+currency and a one-letter currency glued to `}` are read the same after `* say "hi`, `# say "hi` or `! say "hi` as without it
+(`probes/margin-comment-quote.beancount` is accepted by `bean-check`; in `probes/margin-comment-quote-errors.beancount` it reports
+`:6: Invalid token: 'X}'`, `:13: syntax error, unexpected ASTERISK` and `:20: syntax error, unexpected INDENT`, the same three lines `check()` reports).
+
+One of `!`, `&`, `?`, `%` or `:` alone on its line (as `*` and `#` already are) is not a comment but a syntax error:
+`syntax error, unexpected FLAG` for the first four, `unexpected COLON` for `:`
+(`probes/margin-lines-lone-flag.beancount`: errors on lines 2, 4, 6, 8 and 10, one per lone character; the comment lines after them
+(`! with text`, `&x`, a tab after `?`, `%x`, `:x`) are quiet). A `\r` after it is a character: `!\r\n` is a comment, in a file with CRLF line ends too.
+Such a line counts like a stray line in what follows: `bean-check` reports it only when it has read three tokens since its last
+error, then restarts the count at two. An indented line right after it, or after one blank line, is not reported; after two blank
+or comment lines it is. A lone `!` after a stray line, or after another lone character with at most one blank or comment between, is
+quiet. The same holds for a lone `*` and for `#` and a tag (`probes/margin-lines-lone-char-counts.beancount`: errors on lines 2, 5,
+9, 12, 14, 17, 21, 24, 27, 30, 34 and 37 and no other). With `bean-check 3.2.3`, `check()` reports the same lines.
 
 How many errors: `bean-check` reports a stray line only when it has read three tokens since its last
 error, stray or not. A stray line counts for two, a blank line, a line of blanks or a margin comment for
@@ -77,11 +91,66 @@ one, and an entry or a directive line for three or more. So:
   line is dropped, so an indented line right after it is quiet too.
 
 This was found with `bean-check` on small files (a stray line, then 0, 1, 2 and 3 blank or comment lines,
-then another). Not followed: any other syntax error (a posting under a `note`) also resets the count in
-`bean-check`, so a stray line soon after it is quiet there; `check()` reports it. Also not followed: on a stray
-line after the first of its run, `bean-check` still reports a lexical error (`Invalid token`, such as
-`garbage!` after an account), and `check()` does not: the parser's errors on those lines are dropped, since
-they cannot be told from the parser's own error on a stray posting. The first error of the file is the same.
+then another).
+
+**Any other syntax error restarts the count the same way.** After the line of the error, the rest of its
+entry is dropped (indented lines of it are quiet and count two each), one blank or comment line leaves a
+stray line quiet, and two make it an error. This holds for a posting under a `note`, a currency too many
+on an `open` or a posting, a number where an option wants a string, a month out of range, an `Invalid
+token`, a glued one-letter currency, an expression that is not one, and a lone character at the margin
+(`probes/stray-indent-after-error.beancount`: `bean-check` reports lines 8, 15, 22, 25, 30, 37, 44, 51,
+57, 63, 70, 78, 85, 88 and 92, and no stray line after one blank line or comment; `check()` the same).
+A directive cut short is the same although its error is on the next line: it counts from the directive's
+own line (`probes/stray-indent-after-cut-short.beancount`: errors on 8, 14, 16, 21, 26, 32 and 39; line 39 is
+the stray line after a header that is complete, which restarts nothing).
+
+What does not restart it is an error `bean-check` finds after the parse: a third string on a transaction, an
+account with an unknown root, a booking method that does not exist, a cost given twice, a pop of a tag
+never pushed (`probes/stray-indent-after-semantic-error.beancount`: the stray line after one blank line is an
+error each time, lines 11, 17, 23 and 31). `check()` tells the two kinds apart by the parser's own wording:
+an error that reads "found X expected …" is a syntax error, except a string right after the two of a
+transaction header, and the other messages are not. This was the first guess in this note too (a posting
+under a `note` restarts the count); a first probe seemed to say otherwise only because the stray line it used
+held an `Invalid token`, which `bean-check` reports whatever the count (next section).
+
+**What a quiet line hides.** The count silences the line's own errors, not another error that is merely
+reported on it. A directive cut short is reported on the next line, and when that line is a lone character at
+the margin or an indented one (after an `option`, a `pushtag` or a `plugin` it is a stray line), `bean-check`
+still says `unexpected EOL` there (`probes/syntax-eol-then-margin-line.beancount`: errors on 6, 11, 16 and 21;
+`probes/syntax-eol-then-indented-line.beancount`: 5, 10 and 15). `check()` tells them apart by the line of
+the parser's token, not the line the error is reported on. An arithmetic expression that is not one is quiet on
+a stray line after the first of its run, and on the first the stray error is the only one
+(`probes/stray-indent-silent-expression.beancount`: errors on 9 and 18, none on the expression of line 10).
+
+A `#` or a `;` inside a string does not make a tag or a comment: a third string after `"a #1" "b"` is still a
+mistake of the transaction found after the parse, which restarts nothing, and the stray line after it is an error
+(`probes/syntax-third-string-hash-in-string.beancount`: 6 and 14 are that mistake, 10 and 18 the stray lines; after
+a tag, on 22, it is a syntax error and the stray line after it is quiet).
+
+## What a lexical error does
+
+`bean-check` reports an `Invalid token` on every line that has one, one error per token, whether the parser is
+quiet there or not. It also reports a stray line's `unexpected INDENT` on the same line when the count allows
+it (`probes/stray-indent-lexical-errors.beancount`, `bean-check 3.2.3`):
+
+- a later line of a stray run (cases 1, 3 and 4: lines 9; 21 and 22; 28 twice), also with comment lines among
+  them (41), after a lone character at the margin (46) and after a syntax error of the entry above (65: a posting
+  under a `note`, then an indented `garbage!`). A clean run (case 2) is one error on its first line only;
+- on the first stray line both are reported (case 5: 33 twice, the `INDENT` and the `Invalid token`);
+- a token that is valid but out of place (`1 EUR 2 EUR`, `{ }`) is quiet on a later line (case 8), so it is
+  only the lexical errors that are not subject to the count: a word in lowercase, a `$`, a stray `.3` after
+  `1.2.3`, a character outside any token, a glued one-letter currency, a month out of range;
+- elsewhere an invalid token is the only error of its line, with no syntax error besides (case 11).
+
+Not followed: `check()` reports the first error of such a stretch and no more, one `parse-error` per line. A
+lexical error after it, on a later line, is missing (lines 9, 21, 22, 28, 41, 46, 59 and 65 of that probe), and
+the two errors of a first stray line are one. The reason is that nothing in ledgermill can see a lexical error
+apart from a syntax one on those lines: the parser stops at the first error of a region, so it never reports
+the later lines, and its wording does not name the kind (`found 'ERROR unrecognized token'` for `$5`, but
+`found 'garbage'` for a lowercase word, which is a token to it and not an error; its tokens also end where
+`bean-check`'s do not: `garbage!` is one invalid token there). Telling them apart would need a second
+tokenizer in step with `bean-check`'s on every character, for errors after the first, which the harness does
+not compare. The first error of the file is the same on both sides, and so is the line of every stray error.
 
 ## Rule: what bean-format does
 
@@ -223,6 +292,14 @@ number, and `Ⓐ`), and the probes of "what Beancount reads the same" again
 (`format-separator`, `format-trailing`, `format-flag-gap`, `format-indent`, `format-metadata-indent`,
 `format-comment-indent`, `format-directives`, `format-crlf`, `format-no-final-newline`, `refused/format-bom`).
 
+What ends an entry, and what the errors around a stray line are: `probes/margin-comment-quote.beancount`,
+`probes/margin-comment-quote-errors.beancount`, `probes/margin-lines-lone-flag.beancount`,
+`probes/margin-lines-lone-char-counts.beancount`, `probes/stray-indent-after-error.beancount`,
+`probes/stray-indent-after-cut-short.beancount`, `probes/stray-indent-after-semantic-error.beancount`,
+`probes/stray-indent-lexical-errors.beancount`, `probes/stray-indent-silent-expression.beancount`,
+`probes/syntax-eol-then-margin-line.beancount`, `probes/syntax-eol-then-indented-line.beancount`,
+`probes/syntax-third-string-hash-in-string.beancount`.
+
 ## Command
 
 What Beancount reads (the postings of each file: date, narration, account, number, currency, line):
@@ -241,6 +318,17 @@ bean-query -f csv spec/beancount/probes/format-metadata-indent.beancount \
   "SELECT lineno, meta FROM entries WHERE type = 'transaction'" | grep -o "^[0-9]*\|'id': '[a-z0-9]*'" | paste -sd' ' -
 bean-check spec/beancount/probes/refused/format-transaction-ends.beancount
 spec/beancount/show-postings.sh spec/beancount/probes/refused/format-bom.beancount
+```
+
+What ends an entry (the errors `bean-check` prints, one run per probe; the file name is shortened below):
+
+```sh
+for f in margin-comment-quote margin-comment-quote-errors margin-lines-lone-flag margin-lines-lone-char-counts \
+         stray-indent-after-error stray-indent-after-cut-short stray-indent-after-semantic-error \
+         stray-indent-lexical-errors stray-indent-silent-expression syntax-eol-then-margin-line \
+         syntax-eol-then-indented-line syntax-third-string-hash-in-string; do
+  spec/beancount/run-ref.sh bean-check spec/beancount/probes/$f.beancount
+done
 ```
 
 What bean-format does (`show-format.sh` runs `bean-format`, prints a ruler, then the lines it changed with
@@ -432,6 +520,125 @@ refused/format-bom: the byte order mark makes the first token invalid; the trans
 
 ```text
 format-bom.beancount:1: Invalid token: '<U+FEFF>2026-01-01'
+```
+
+### What ends an entry
+
+`bean-check` on each probe, errors only (the copy of the directive it prints after some of them is left out,
+and a blank line between errors). `check()` reports the same lines, except the lexical errors on later lines of
+stray-indent-lexical-errors (see "What a lexical error does").
+
+```text
+margin-comment-quote:
+  (no output, exit 0)
+
+margin-comment-quote-errors:
+  margin-comment-quote-errors.beancount:6: Invalid token: 'X}'
+  margin-comment-quote-errors.beancount:13: syntax error, unexpected ASTERISK
+  margin-comment-quote-errors.beancount:20: syntax error, unexpected INDENT
+
+margin-lines-lone-flag:
+  margin-lines-lone-flag.beancount:2: syntax error, unexpected FLAG
+  margin-lines-lone-flag.beancount:4: syntax error, unexpected FLAG
+  margin-lines-lone-flag.beancount:6: syntax error, unexpected FLAG
+  margin-lines-lone-flag.beancount:8: syntax error, unexpected FLAG
+  margin-lines-lone-flag.beancount:10: syntax error, unexpected COLON
+
+margin-lines-lone-char-counts:
+  margin-lines-lone-char-counts.beancount:2: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:5: syntax error, unexpected COLON
+  margin-lines-lone-char-counts.beancount:9: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:12: syntax error, unexpected INDENT
+  margin-lines-lone-char-counts.beancount:14: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:17: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:21: syntax error, unexpected ASTERISK
+  margin-lines-lone-char-counts.beancount:24: syntax error, unexpected TAG
+  margin-lines-lone-char-counts.beancount:27: syntax error, unexpected INDENT
+  margin-lines-lone-char-counts.beancount:30: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:34: syntax error, unexpected FLAG
+  margin-lines-lone-char-counts.beancount:37: syntax error, unexpected FLAG
+
+stray-indent-after-error:
+  stray-indent-after-error.beancount:8: syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY
+  stray-indent-after-error.beancount:15: syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY
+  stray-indent-after-error.beancount:22: syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY
+  stray-indent-after-error.beancount:25: syntax error, unexpected INDENT
+  stray-indent-after-error.beancount:30: syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY
+  stray-indent-after-error.beancount:37: syntax error, unexpected CURRENCY, expecting end of file or EOL
+  stray-indent-after-error.beancount:44: syntax error, unexpected CURRENCY, expecting end of file or EOL or ATAT or AT
+  stray-indent-after-error.beancount:51: syntax error, unexpected NUMBER, expecting STRING
+  stray-indent-after-error.beancount:57: ValueError: month must be in 1..12
+  stray-indent-after-error.beancount:63: Invalid token: 'garbage!'
+  stray-indent-after-error.beancount:70: Invalid token: 'X}'
+  stray-indent-after-error.beancount:78: syntax error, unexpected RPAREN, expecting PLUS or MINUS or LPAREN or NUMBER
+  stray-indent-after-error.beancount:85: syntax error, unexpected FLAG
+  stray-indent-after-error.beancount:88: syntax error, unexpected INDENT
+  stray-indent-after-error.beancount:92: syntax error, unexpected FLAG
+
+stray-indent-after-cut-short:
+  stray-indent-after-cut-short.beancount:8: syntax error, unexpected EOL, expecting ACCOUNT
+  stray-indent-after-cut-short.beancount:14: syntax error, unexpected EOL, expecting ACCOUNT
+  stray-indent-after-cut-short.beancount:16: syntax error, unexpected INDENT
+  stray-indent-after-cut-short.beancount:21: syntax error, unexpected EOL, expecting ACCOUNT
+  stray-indent-after-cut-short.beancount:26: syntax error, unexpected EOL, expecting ACCOUNT
+  stray-indent-after-cut-short.beancount:32: syntax error, unexpected EOL, expecting STRING
+  stray-indent-after-cut-short.beancount:39: syntax error, unexpected INDENT
+
+stray-indent-after-semantic-error:
+  stray-indent-after-semantic-error.beancount:7: Too many strings on transaction description: ['a', 'b', 'c']
+  stray-indent-after-semantic-error.beancount:11: syntax error, unexpected INDENT
+  stray-indent-after-semantic-error.beancount:15: Invalid account name: Foo:Bar
+  stray-indent-after-semantic-error.beancount:17: syntax error, unexpected INDENT
+  stray-indent-after-semantic-error.beancount:21: Invalid booking method: XYZ
+  stray-indent-after-semantic-error.beancount:23: syntax error, unexpected INDENT
+  stray-indent-after-semantic-error.beancount:28: Duplicate cost: 'CompoundAmount(number_per=Decimal('2'), number_total=None, currency='USD')'.
+  stray-indent-after-semantic-error.beancount:31: syntax error, unexpected INDENT
+  stray-indent-after-semantic-error.beancount:27: Invalid currency USD for account 'Assets:Cash'
+
+stray-indent-lexical-errors:
+  stray-indent-lexical-errors.beancount:8: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:9: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:14: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:20: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:21: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:22: Invalid token: 'junk('
+  stray-indent-lexical-errors.beancount:27: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:28: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:28: Invalid token: 'junk('
+  stray-indent-lexical-errors.beancount:33: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:33: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:38: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:41: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:45: syntax error, unexpected FLAG
+  stray-indent-lexical-errors.beancount:46: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:51: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:58: syntax error, unexpected INDENT
+  stray-indent-lexical-errors.beancount:59: Invalid token: '$5'
+  stray-indent-lexical-errors.beancount:64: syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY
+  stray-indent-lexical-errors.beancount:65: Invalid token: 'garbage!'
+  stray-indent-lexical-errors.beancount:69: Invalid token: 'garbage!'
+
+stray-indent-silent-expression:
+  stray-indent-silent-expression.beancount:9: syntax error, unexpected INDENT
+  stray-indent-silent-expression.beancount:18: syntax error, unexpected INDENT
+
+syntax-eol-then-margin-line:
+  syntax-eol-then-margin-line.beancount:6: syntax error, unexpected EOL, expecting ACCOUNT
+  syntax-eol-then-margin-line.beancount:11: syntax error, unexpected EOL, expecting STRING
+  syntax-eol-then-margin-line.beancount:16: syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or NUMBER
+  syntax-eol-then-margin-line.beancount:21: syntax error, unexpected EOL, expecting STRING
+
+syntax-eol-then-indented-line:
+  syntax-eol-then-indented-line.beancount:5: syntax error, unexpected EOL, expecting STRING
+  syntax-eol-then-indented-line.beancount:10: syntax error, unexpected EOL, expecting TAG
+  syntax-eol-then-indented-line.beancount:15: syntax error, unexpected EOL, expecting STRING
+
+syntax-third-string-hash-in-string:
+  syntax-third-string-hash-in-string.beancount:6: Too many strings on transaction description: ['a #1', 'b', 'c']
+  syntax-third-string-hash-in-string.beancount:10: syntax error, unexpected INDENT
+  syntax-third-string-hash-in-string.beancount:14: Too many strings on transaction description: ['a ;1', 'b', 'c']
+  syntax-third-string-hash-in-string.beancount:18: syntax error, unexpected INDENT
+  syntax-third-string-hash-in-string.beancount:22: syntax error, unexpected STRING, expecting end of file or EOL or TAG or LINK
 ```
 
 ### What bean-format does

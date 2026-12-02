@@ -1,0 +1,27 @@
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Equity:Open EUR
+
+; 1: a third string after one with a `#` or a `;` inside it: not a syntax error, so a stray line
+; after the transaction is reported
+2026-02-01 * "a #1" "b" "c"
+  Assets:Bank 1 EUR
+  Equity:Open
+
+  Assets:Bank 1 EUR
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: the same with a `;`
+2026-02-02 * "a ;1" "b" "c"
+  Assets:Bank 1 EUR
+  Equity:Open
+
+  Assets:Bank 1 EUR
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: after a tag the third string is a syntax error, and the stray line is quiet
+2026-02-03 * "a" "b" #t "c"
+  Assets:Bank 1 EUR
+  Equity:Open
+
+  Assets:Bank 1 EUR
+2026-04-03 open Assets:Sep3 EUR

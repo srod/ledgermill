@@ -1,0 +1,20 @@
+2026-01-01 open Assets:Btc BTC
+2026-01-01 open Assets:Cash EUR
+
+* say "hi
+2026-02-01 * "glued one-letter currency"
+  Assets:Btc 1 BTC {2X}
+  Assets:Cash -2 EUR
+
+# say "hi
+2026-02-02 open Assets:A
+
+! say "hi
+*
+
+& say "hi
+2026-02-03 open Assets:B
+
+? say "hi
+
+  name: "a stray line"

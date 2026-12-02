@@ -203,8 +203,16 @@ fn forms_of_the_plugin_line_the_reference_reads() {
             "{line}"
         );
     }
-    // A keyword with no name is refused too, without one.
-    assert_eq!(refusals("plugin\n"), json!([[1, "plugin", null]]));
+}
+
+/// A keyword with no name is a syntax error, reported on the line after it (as for any directive
+/// cut short by a newline), and refuses nothing.
+#[test]
+fn a_plugin_keyword_alone_is_a_parse_error_on_the_next_line() {
+    let found = findings("p.beancount", "plugin\n");
+    assert_eq!(found[0]["code"], json!("parse-error"));
+    assert_eq!(found[0]["line"], json!(2));
+    assert_eq!(refusals("plugin\n"), json!([]));
 }
 
 #[test]

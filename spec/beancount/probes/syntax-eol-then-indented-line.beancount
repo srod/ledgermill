@@ -1,0 +1,16 @@
+2026-01-01 open Assets:Bank EUR
+
+; 1: an option without its name, then an indented line
+option
+  Assets:Bank 1 EUR
+2026-04-01 open Assets:Sep1 EUR
+
+; 2: a pushtag without its tag, then an indented line
+pushtag
+  Assets:Bank 1 EUR
+2026-04-02 open Assets:Sep2 EUR
+
+; 3: a plugin without its name, then an indented line
+plugin
+  Assets:Bank 1 EUR
+2026-04-03 open Assets:Sep3 EUR

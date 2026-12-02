@@ -158,3 +158,21 @@ fn currencies_with_a_digit_before_a_dot_are_kept_on_posting_lines() {
     assert!(currencies.contains(&"/1.A"));
     assert!(currencies.contains(&"X-1.Y"));
 }
+
+/// A quote in a margin comment (`* say "hi`, `# say "hi`, `! say "hi`) starts no string, so the
+/// scans of the text that follow it (bare flags, `{{ }}`, arithmetic, a number glued to its
+/// currency) see the lines after it as they are.
+#[test]
+fn a_quote_in_a_margin_comment_changes_nothing_after_it() {
+    let journal = probe("margin-comment-quote");
+    assert_eq!(findings("m.beancount", &journal), json!([]));
+    assert_eq!(
+        load(&[file("m.beancount", &journal)]).transactions().len(),
+        3
+    );
+
+    let found = short_findings("m.beancount", &probe("margin-comment-quote-errors"));
+    let lines: Vec<_> = found.as_array().unwrap().iter().map(|f| &f[0]).collect();
+    // A one-letter currency glued to `}`, a lone `*` and a stray line, as bean-check says.
+    assert_eq!(lines, [&json!(6), &json!(13), &json!(20)]);
+}

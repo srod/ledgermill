@@ -4,6 +4,22 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Beancount `check()` agrees with `bean-check` in more files that already fail:
+  - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
+    line; a margin character followed by `\r` is a comment;
+  - a directive cut short (`note Assets:Bank` with no string, a bare `option` or `plugin`, …) is reported on the
+    next line when a newline follows, on its own line at the end of a file with none. A bare `option` or `plugin`
+    is a `parse-error`, no longer `unsupported-syntax`;
+  - a syntax error quiets a stray indented line soon after it, as it quiets another stray line;
+  - a glued one-letter currency and an expression on a stray line are reported once.
+
+  An invalid token on a later line of a stray run is still not reported; the first error of the file is the same.
+  See `spec/beancount/format.md` and `spec/beancount/check-errors.md`.
+
 ## 0.3.0 – 2026-12-02
 
 ### Added

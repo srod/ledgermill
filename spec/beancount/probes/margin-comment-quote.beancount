@@ -1,0 +1,21 @@
+option "operating_currency" "EUR"
+2026-01-01 open Assets:Btc BTC
+2026-01-01 open Assets:Cash EUR
+2026-01-01 open Equity:Open EUR
+
+* say "hi
+# say "hi
+! say "hi
+; say "hi
+
+2026-02-01 P "payee" "narration"
+  Assets:Cash 1 EUR
+  Equity:Open -1 EUR
+
+2026-02-02 * "total cost"
+  Assets:Btc 0.5 BTC {{100 EUR}}
+  Assets:Cash -100 EUR
+
+2026-02-03 * "arithmetic and a number glued to its currency"
+  Assets:Cash (10 / 2) EUR
+  Equity:Open -5EUR

@@ -192,11 +192,10 @@ fn plainly_fine(raw: &str) -> bool {
 
 /// What a `plugin` line says (spec/beancount/auto-accounts.md).
 enum PluginLine<'a> {
-    /// The keyword with nothing after it.
-    Bare,
     /// A module name as written between the quotes, and whether a configuration string follows.
     Named { module: &'a str, config: bool },
-    /// Any other form: the reference rejects it and so does the parser, which reports it.
+    /// Any other form, the keyword alone included: the reference rejects it and so does the
+    /// parser, which reports it.
     Malformed,
 }
 
@@ -227,9 +226,6 @@ pub(super) fn nothing_more(rest: &str) -> bool {
 /// file: a string may run over several lines, and the name is then written with them.
 fn plugin_line(from_line: &str) -> PluginLine<'_> {
     let rest = from_line.strip_prefix("plugin").unwrap_or(from_line);
-    if nothing_more(rest) {
-        return PluginLine::Bare;
-    }
     let Some((module, rest)) = rest
         .trim_start_matches([' ', '\t'])
         .strip_prefix('"')
@@ -317,7 +313,6 @@ pub(super) fn prescan(text: &str) -> Prescan {
                 PluginLine::Named { module, .. } => {
                     out.push(refuse("plugin", Some(module.to_string())));
                 }
-                PluginLine::Bare => out.push(refuse("plugin", None)),
                 // The parser gives the syntax error, on the line the reference gives it.
                 PluginLine::Malformed => {}
             }
@@ -329,6 +324,8 @@ pub(super) fn prescan(text: &str) -> Prescan {
                     roots::Outcome::NotAName => bad_root_names.push(line),
                     roots::Outcome::Unsupported => out.push(refuse("option", Some(name))),
                 },
+                // The keyword alone: the parser gives the syntax error, where the reference does.
+                None if raw.strip_prefix("option").is_some_and(nothing_more) => {}
                 name => out.push(refuse("option", name)),
             }
         } else if plainly_fine(raw) || (was_in_string && in_string && !raw.contains('"')) {
@@ -683,7 +680,7 @@ fn negative_tolerance_at(line: &str) -> Option<usize> {
 
 /// Whether a margin line is a comment the reference skips: it starts with `*` and has anything
 /// after it, or with `#` and a character that cannot start a tag after it. A lone `*` or `#` and
-/// `#tag` are syntax errors there (spec/beancount/syntax.md).
+/// `#tag` are syntax errors there (spec/beancount/syntax.md); the caller decides about a `\r`.
 fn is_margin_comment(line: &str) -> bool {
     let mut chars = line.chars();
     match (chars.next(), chars.next()) {
@@ -695,24 +692,11 @@ fn is_margin_comment(line: &str) -> bool {
     }
 }
 
-/// Lines that start with `*` or `#` at the margin and are not comments there: a lone `*` or `#`,
-/// or `#` and a tag (the parser would take the line for the tags of the directive above it).
-pub(super) fn margin_errors(text: &str) -> Vec<u32> {
-    let mut out = Vec::new();
-    let mut in_string = false;
-    for (index, raw) in text.split('\n').enumerate() {
-        let body = raw.strip_suffix('\r').unwrap_or(raw);
-        let body = if index == 0 {
-            body.strip_prefix('\u{feff}').unwrap_or(body)
-        } else {
-            body
-        };
-        if !in_string && body.starts_with(['*', '#']) && !is_margin_comment(body) {
-            out.extend(u32::try_from(index + 1));
-        }
-        in_string = string_after_line(body, in_string);
-    }
-    out
+/// Whether a line at the margin starts like a comment but is a syntax error for the reference: one
+/// of `*#!&?%:` alone on its line, or `#` and a tag. The line still has its `\r`, which counts as
+/// the character after it.
+fn is_margin_error(line: &str) -> bool {
+    line.starts_with(['*', '#', '!', '&', '?', '%', ':']) && !is_comment_at_margin(line)
 }
 
 /// The bytes that end a word of a line's code: blanks, the delimiters around amounts, and the `"`
@@ -816,7 +800,7 @@ pub(super) fn glued_currency_errors(text: &str) -> Vec<u32> {
         } else {
             raw
         };
-        if !in_string && is_comment_at_margin(raw.strip_suffix('\r').unwrap_or(raw)) {
+        if !in_string && is_comment_at_margin(raw) {
             continue;
         }
         let (found, open) = scan_line(raw.as_bytes(), in_string, index == last);
@@ -829,7 +813,8 @@ pub(super) fn glued_currency_errors(text: &str) -> Vec<u32> {
 }
 
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and
-/// another character. A lone `*` or `#` is a syntax error on its own line.
+/// another character (a `\r` is one). One of them alone on its line is a syntax error.
+/// (`is_margin_error`).
 fn is_comment_at_margin(line: &str) -> bool {
     match line.as_bytes() {
         [b';', ..] => true,
@@ -858,12 +843,21 @@ fn is_undated_directive(line: &str) -> bool {
 /// directive for at least three. So a run of stray lines is one error on its first line, and a
 /// second run after two blank or comment lines, or after a directive, is another.
 ///
+/// A margin line that is a syntax error (`is_margin_error`) counts the same way: the reference
+/// reports it only after that quiet stretch, and then stays quiet for the next two tokens.
+///
+/// So does any other syntax error: `restarts` are the sorted lines of the ones found elsewhere (the
+/// parser's, and the scans of this module). The reference drops the rest of such a line and of its
+/// entry, so what follows is counted as after a stray line.
+///
 /// Returns the lines to report, and the other stray lines, on which the parser's own errors
 /// would repeat the report.
-pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
+pub(super) fn stray_indent_errors(text: &str, restarts: &[u32]) -> StrayIndent {
     let mut out = StrayIndent::default();
     let mut in_string = false;
     let mut open = false;
+    // An entry cut off by a syntax error: the rest of it is dropped, and counts like stray lines.
+    let mut broken = false;
     let mut quiet: u8 = 0;
     for (index, raw) in text.split('\n').enumerate() {
         let body = raw.strip_suffix('\r').unwrap_or(raw);
@@ -871,6 +865,12 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
             body.strip_prefix('\u{feff}').unwrap_or(body)
         } else {
             body
+        };
+        // With its `\r`: after a lone character it makes the line a comment.
+        let margin_line = if index == 0 {
+            raw.strip_prefix('\u{feff}').unwrap_or(raw)
+        } else {
+            raw
         };
         let inside_string = in_string;
         in_string = string_after_line(body, inside_string);
@@ -895,8 +895,18 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
                     out.silent.push(line);
                 }
                 quiet = 2;
+            } else if broken {
+                quiet = 2;
             }
-        } else if is_comment_at_margin(body) {
+        } else if is_margin_error(margin_line) {
+            open = false;
+            if quiet == 0 {
+                out.margin.push(line);
+            } else {
+                out.silent.push(line);
+            }
+            quiet = 2;
+        } else if is_comment_at_margin(margin_line) {
             open = false;
             quiet = quiet.saturating_sub(1);
         } else if is_undated_directive(body) {
@@ -905,10 +915,29 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
         } else {
             // A date, or a line that is a syntax error on its own.
             open = true;
+            broken = false;
             quiet = 0;
+        }
+        if restarts.binary_search(&line).is_ok() {
+            broken = open;
+            quiet = 2;
         }
     }
     out
+}
+
+/// A dated line whose flag is `txn` or one character, with no tag or link outside its strings:
+/// `2026-01-02 * "x"`. The reference counts a third string on one as a mistake in the
+/// transaction, not as a syntax error; after a tag or a link it is one.
+pub(super) fn is_untagged_transaction_header(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    !code_of(line, false).contains(['#', '^'])
+        && words.next().is_some_and(is_date_like)
+        && words.next().is_some_and(|flag| {
+            flag == "txn"
+                || (flag.chars().count() == 1
+                    && !flag.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()))
+        })
 }
 
 /// What [`stray_indent_errors`] found.
@@ -916,7 +945,9 @@ pub(super) fn stray_indent_errors(text: &str) -> StrayIndent {
 pub(super) struct StrayIndent {
     /// Lines the reference reports: the first of a run of stray lines.
     pub(super) reported: Vec<u32>,
-    /// Stray lines it stays quiet about.
+    /// Margin lines it reports as errors: a lone `*#!&?%:`, or `#` and a tag.
+    pub(super) margin: Vec<u32>,
+    /// Stray lines and margin errors it stays quiet about.
     pub(super) silent: Vec<u32>,
 }
 
@@ -1030,7 +1061,11 @@ pub(super) fn normalize(text: &str) -> Normalized {
                 }
             );
         if !was_in_string
-            && (is_margin_comment(body) || superseded.contains(&index) || accepted_plugin)
+            && (is_margin_comment(body)
+                // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
+                || (end.starts_with('\r') && matches!(body, "*" | "#"))
+                || superseded.contains(&index)
+                || accepted_plugin)
         {
             out.push_str(bom);
             out.push(';');
