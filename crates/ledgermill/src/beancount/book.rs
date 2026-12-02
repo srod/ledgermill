@@ -303,13 +303,16 @@ pub(super) fn zero_units_at_cost(tx: &RawTransaction) -> impl Iterator<Item = u3
 pub(super) fn negative_prices(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
     tx.postings
         .iter()
-        .filter(|p| {
-            p.price
-                .as_ref()
-                .and_then(|price| price.number.as_ref())
-                .is_some_and(Decimal::is_negative)
-        })
+        .filter(|p| has_negative_price(p))
         .map(|p| p.line)
+}
+
+/// Whether the posting has a price with a number below zero.
+pub(super) fn has_negative_price(p: &RawPosting) -> bool {
+    p.price
+        .as_ref()
+        .and_then(|price| price.number.as_ref())
+        .is_some_and(Decimal::is_negative)
 }
 
 /// The rows, the postings fed to the crate and where each comes from.

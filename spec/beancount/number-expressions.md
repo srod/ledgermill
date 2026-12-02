@@ -106,7 +106,10 @@ have two places (`probes/number-expression-display.beancount`). ledgermill, like
   line, exit 1, and the entry is dropped like a syntax error
   (`probes/refused/number-expression-division-by-zero.beancount`, `-first-operand`). This is a defect of
   the reference in this environment, so neither is a rule: the probes are in `refused/` because the first
-  one kills the tools.
+  one kills the tools. In the second form the entry is read down to the failing posting: a price written with a
+  minus sign on a posting above it is reported (`Negative prices are not allowed`, before the `SystemError`, in file
+  order), one below it is not (`probes/refused/number-expression-division-by-zero-negative-price.beancount`).
+  ledgermill does the same, for the dropped entry.
 
 **bean-format.** It never rewrites inside an expression and never evaluates one; it moves blanks and nothing
 else, so the ledger is the same afterwards (format.md has the shapes; `probes/number-expression-format.beancount`
@@ -182,6 +185,7 @@ than 22 characters are refused) that the reader replaces by the value. What it r
 `probes/number-expression-metadata.beancount`, `probes/number-expression-errors.beancount`,
 `probes/number-expression-format.beancount`, `probes/refused/number-expression-division-by-zero.beancount`,
 `probes/refused/number-expression-division-by-zero-first-operand.beancount`,
+`probes/refused/number-expression-division-by-zero-negative-price.beancount`,
 `probes/refused/number-expression-operands-too-large.beancount`
 
 Command:

@@ -264,6 +264,25 @@ fn the_lines_of_a_stray_run_say_nothing_about_their_negative_prices() {
 }
 
 #[test]
+fn a_negative_price_above_a_division_by_zero_is_reported_and_one_below_is_not() {
+    // The reference drops the entry at the failing posting: lines 9 and 20 come out before the
+    // divisions at 10 and 21; 11, 16 and 26 are below a failing line and say nothing.
+    assert_eq!(
+        codes(&probe_refused(
+            "number-expression-division-by-zero-negative-price"
+        )),
+        json!([
+            [9, "booking-error"],
+            [10, "division-by-zero"],
+            [15, "division-by-zero"],
+            [20, "booking-error"],
+            [21, "division-by-zero"],
+            [25, "division-by-zero"],
+        ])
+    );
+}
+
+#[test]
 fn a_negative_price_before_an_unreadable_token_is_the_first_error() {
     // The reference reports the negative prices at 16, 20 and 33 with the token at 24, in file order.
     let found = codes(&probe("negative-price-order"));

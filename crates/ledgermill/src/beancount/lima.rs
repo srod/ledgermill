@@ -644,12 +644,15 @@ pub(super) fn read(
     let mut left_out = Vec::new();
     let mut prints = Vec::new();
     // An entry with a division by zero is left out; the others are read.
-    let dropped: foldhash::HashSet<u32> = found
-        .zero_division
-        .iter()
-        .map(|&line| entry_start(&normalized, &starts, line, &entries))
-        .collect();
-    let errors: Vec<ParseIssue> = found
+    // Each with the first line that fails: the reference reads a dropped transaction down to it.
+    let mut dropped: foldhash::HashMap<u32, u32> = foldhash::HashMap::default();
+    for &line in &found.zero_division {
+        let first = dropped
+            .entry(entry_start(&normalized, &starts, line, &entries))
+            .or_insert(line);
+        *first = (*first).min(line);
+    }
+    let mut errors: Vec<ParseIssue> = found
         .zero_division
         .iter()
         .map(|&line| ParseIssue {
@@ -666,11 +669,23 @@ pub(super) fn read(
     // never both whole in memory (that was the peak on a big ledger).
     for directive in success.directives {
         let line = line_of(&starts, directive.span().start);
-        if dropped.contains(&line) {
+        if let Some(&failing) = dropped.get(&line) {
             // Left out of the ledger, but still a posting, a `balance` or a `price` to `format`.
             match directive.variant() {
                 parser::DirectiveVariant::Transaction(t) => {
                     left_out.extend(t.postings().map(|p| line_of(&starts, p.span().start)));
+                    // The negative prices above the failing line are reported, those below are not
+                    // (spec/beancount/number-expressions.md).
+                    errors.extend(
+                        t.postings()
+                            .filter_map(|p| posting(p, &starts, &found).ok())
+                            .filter(|p| p.line < failing && super::book::has_negative_price(p))
+                            .map(|p| ParseIssue {
+                                line: p.line,
+                                reason: "a price written with a minus sign".into(),
+                                kind: IssueKind::NegativePrice,
+                            }),
+                    );
                 }
                 parser::DirectiveVariant::Balance(_) | parser::DirectiveVariant::Price(_) => {
                     left_out.push(line);
