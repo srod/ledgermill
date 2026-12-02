@@ -39,11 +39,12 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `plugin-unknown-module` | rejects: `<load>:0: Error importing` the module | `plugin` (`details.name`) |
 | `plugin-escaped-name` | accepts, the plugin runs: `\o` in the module name is `o` (auto-accounts.md) | `plugin` (`details.name`, as written) |
 | `plugin-escaped-control` | rejects: `\n` in the module name is a line feed, `<load>:0: Error importing` | `plugin` (`details.name`, as written) |
+| `sellgains-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and nothing is said about the sale | `plugin` (`details.name`) |
 
 The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them
 that ledgermill refuses, for the parser it is built on cannot read them.
 
-Why each is refused: `include` brings in files, and a `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates` and `beancount.plugins.sellgains` are built, auto-accounts.md, implicit-prices.md, noduplicates.md and sellgains.md; any other module, with or without a configuration string, is refused, and `details.name` is its module name; `probes/refused/sellgains-config.beancount` is the configuration string on `sellgains`, and the other `probes/refused/sellgains-*` are the options and shapes that note names); an option other than the ones in options-and-directives.md may
+Why each is refused: `include` brings in files, and a `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates` and `beancount.plugins.sellgains` are built: auto-accounts.md, implicit-prices.md, noduplicates.md and sellgains.md). Any other module, with or without a configuration string, is refused, and `details.name` is its module name. `sellgains-config` is a configuration string on `sellgains`, and the other `probes/refused/sellgains-*` are the options and shapes that sellgains.md names. An option other than the ones in options-and-directives.md may
 change tolerances or booking; `cost-merge` (`{..., *}`) and AVERAGE booking merge
 lots. A sign in front of a sign and a tolerance that is a sum are read by the reference but not by the
 parser ledgermill is built on, which takes one sign and a plain number there; the same two inside
@@ -66,7 +67,7 @@ Also refused, without a probe because nothing needs a reference to confirm it:
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-check-commodity.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-check-commodity.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
@@ -84,6 +85,7 @@ spec/beancount/show.sh spec/beancount/probes/refused/option-unknown.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/plugin-check-commodity.beancount
 spec/beancount/show-opens.sh spec/beancount/probes/refused/plugin-auto-accounts-config.beancount spec/beancount/probes/refused/plugin-unknown-module.beancount
 spec/beancount/show-implicit.sh spec/beancount/probes/refused/implicit-prices-zero-units-total.beancount spec/beancount/probes/refused/plugin-implicit-prices-config.beancount
+spec/beancount/show-sellgains.sh spec/beancount/probes/refused/sellgains-config.beancount
 ```
 
 `show.sh` prints one row per posting: `id` (the first 6 characters of its transaction's id), account, posting flag, number, currency, cost number, cost currency, cost date, cost label, price number, price currency, line (here without the file name). A transaction row is `id,type,line,date,flag,payee,narration`. `bean-check:` is the first line it printed, if any. `show-opens.sh` and `show-implicit.sh` print their own sections (see their headers).
@@ -205,6 +207,12 @@ bean-check: <load>:0: Error applying plugin "beancount.plugins.auto_accounts": [
 bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:B'
 bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:A'
 bean-check: <load>:0: Error importing "no.such.module": [traceback hidden]
+```
+
+sellgains-config (`show-sellgains.sh`, a Python traceback replaced by a marker; no `Invalid price vs. proceeds/gains` for the sale of line 13):
+
+```text
+bean-check: <load>:0: Error applying plugin "beancount.plugins.sellgains": [traceback hidden]
 ```
 
 
