@@ -43,12 +43,14 @@ set -e
 # its source line on the indented line under it; PYTHONWARNINGS can't silence it, as bean-check runs
 # Python with -E. A loader error can carry the header on its own line, after the message
 # (`<load>:0: Error applying plugin "x": Traceback (most recent call last):`): the message before
-# the header is kept, the header and the frames are dropped. awk exits 10 when it dropped anything.
+# the header is kept, the header and the frames are dropped. Only a header at the start of a line, or
+# after a `: `, counts: a narration that merely ends in the same words does not. awk exits 10 when it
+# dropped anything.
 stripped=0
 strip() {
   rc=0
   awk '
-    /(Exception Group )?Traceback \(most recent call last\):$/ {
+    /^[[:space:]+|]*(Exception Group )?Traceback \(most recent call last\):$/ || /: (Exception Group )?Traceback \(most recent call last\):$/ {
       head = $0
       sub(/[[:space:]]*(Exception Group )?Traceback \(most recent call last\):$/, "", head)
       if (head ~ /[^[:space:]+|]/) print head
