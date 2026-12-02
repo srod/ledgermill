@@ -1,0 +1,9 @@
+; The same transaction on the same line (7) of two files, each with the plugin line: which file
+; is blamed depends on the order the files are loaded in. This one opens the accounts.
+plugin "beancount.plugins.noduplicates"
+2026-01-01 open Assets:A
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "same place"
+  Assets:A   5 EUR
+  Equity:Opening
