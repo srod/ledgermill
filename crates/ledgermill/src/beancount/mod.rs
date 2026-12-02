@@ -534,6 +534,15 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                                 "A posting of zero units cannot have a cost.",
                             ));
                         }
+                        for line in book::negative_price_at_cost(tx) {
+                            findings.push(finding(
+                                &file.name,
+                                line,
+                                "booking-error",
+                                json!({ "reason": "negative-price" }),
+                                "This transaction cannot be booked.",
+                            ));
+                        }
                         if !booked.residuals.is_empty() {
                             let residual: Vec<Value> = booked
                                 .residuals

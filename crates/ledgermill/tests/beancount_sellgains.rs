@@ -193,6 +193,17 @@ fn a_negative_price_is_used_without_its_sign() {
         sales(&journal),
         json!(["20: (60 EUR) vs. (-60 EUR); difference: (120 EUR)"])
     );
+    assert_eq!(
+        codes(&journal),
+        json!([
+            [16, "booking-error"],
+            [21, "booking-error"],
+            [20, "proceeds-mismatch"],
+        ])
+    );
+    // The transaction is kept, whatever the plugin.
+    let loaded = load(&[file("p.beancount", &journal)]);
+    assert_eq!(loaded.transactions().len(), 3);
 }
 
 #[test]
