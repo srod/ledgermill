@@ -1,0 +1,26 @@
+; Each plugin line is a run: three lines (one with a comment, one with a tab, one at the end of the file) report a sale
+; three times, one sale after the other in each run.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains" ; first
+plugin	"beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-04 * "a sale, 1 over"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     61 EUR
+  Income:Gains    -11 EUR
+
+plugin "beancount.plugins.sellgains"

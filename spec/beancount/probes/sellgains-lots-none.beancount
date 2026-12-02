@@ -1,0 +1,23 @@
+; With booking_method NONE the cost is taken as written, even when no lot matches (a negative lot is added): the
+; plugin looks at it all the same, and the check is the same.
+option "booking_method" "NONE"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    10 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale at a cost nothing is held at, the cash is right"
+  Assets:Stock    -5 STOCK {9 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -15 EUR
+
+2026-01-04 * "the same, the cash is 1 short"
+  Assets:Stock    -5 STOCK {9 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -14 EUR

@@ -1,0 +1,36 @@
+; Seven sales in seven currencies, written in an order that is not alphabetical, and none of them paid: the message
+; lists the currencies in the reference's own order (USD, EUR, JPY, CAD, GBP, then the others as written). Only the
+; first line of the report matters; the order in it is not something a finding needs to copy.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 SA {10 AAA}
+  Assets:Stock    100 SB {10 BBB}
+  Assets:Stock    100 SE {10 EUR}
+  Assets:Stock    100 SU {10 USD}
+  Assets:Stock    100 SJ {10 JPY}
+  Assets:Stock    100 SG {10 GBP}
+  Assets:Stock    100 SC {10 CAD}
+  Equity:Opening
+
+2026-01-03 * "written EUR GBP AAA JPY USD CAD BBB, no cash at all"
+  Assets:Stock    -5 SE {10 EUR} @ 12 EUR
+  Assets:Stock    -5 SG {10 GBP} @ 13 GBP
+  Assets:Stock    -5 SA {10 AAA} @ 14 AAA
+  Assets:Stock    -5 SJ {10 JPY} @ 15 JPY
+  Assets:Stock    -5 SU {10 USD} @ 11 USD
+  Assets:Stock    -5 SC {10 CAD} @ 16 CAD
+  Assets:Stock    -5 SB {10 BBB} @ 17 BBB
+  Income:Gains    50 EUR
+  Income:Gains    50 GBP
+  Income:Gains    50 AAA
+  Income:Gains    50 JPY
+  Income:Gains    50 USD
+  Income:Gains    50 CAD
+  Income:Gains    50 BBB

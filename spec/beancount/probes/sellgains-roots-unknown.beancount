@@ -1,0 +1,25 @@
+; An account under a root that has been renamed away is an error of the parser, and the transaction stays in the
+; list the plugin sees: the posting counts for nothing, as it belongs to no root (the cash of the first sale, under
+; Assets, is not found, although it is right). Compare the second sale, under the new name.
+option "booking_method" "FIFO"
+option "name_assets" "Actifs"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Actifs:Stock
+2026-01-01 open Actifs:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Actifs:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "cash under the old name of the root, right in amount"
+  Actifs:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "cash under the new name, 1 short"
+  Actifs:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Actifs:Cash     59 EUR
+  Income:Gains    -9 EUR

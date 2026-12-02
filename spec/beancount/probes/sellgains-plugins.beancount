@@ -1,0 +1,21 @@
+; With noduplicates, auto_accounts and implicit_prices, sellgains first: its errors come before the duplicate's.
+; The same sale, 1 short, written twice.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.implicit_prices"
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

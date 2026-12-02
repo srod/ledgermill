@@ -1,0 +1,20 @@
+; The equity root takes the name of the income root: a posting under Income is part of the proceeds, so 58, 2 and
+; the expense of -10 make 50 (reported).
+option "booking_method" "FIFO"
+option "name_equity" "Income"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Both
+2026-01-01 open Expenses:Fees
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Income:Both
+
+2026-01-03 * "a fee under the shared name"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Income:Both     2 EUR
+  Expenses:Fees   -10 EUR

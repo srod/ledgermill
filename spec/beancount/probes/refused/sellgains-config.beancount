@@ -1,0 +1,16 @@
+; The plugin takes no configuration string: the reference fails to apply it, and reports nothing about the sale.
+plugin "beancount.plugins.sellgains" "configuration"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    10 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

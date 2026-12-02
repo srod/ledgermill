@@ -1,0 +1,20 @@
+; The same journal as sellgains-plugins, the plugin lines the other way round: the duplicate's error comes first.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.sellgains"
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

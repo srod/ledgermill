@@ -1,0 +1,77 @@
+; The written forms of the cost and the price. What the plugin compares is the booked posting: the units times the
+; per-unit price (a total price `@@` is already divided by the units), whatever way the cost is written.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    1000 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "an empty cost on a sale, the cash is right"
+  Assets:Stock    -5 STOCK {} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "an empty cost on a sale, the cash is 1 short"
+  Assets:Stock    -5 STOCK {} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-05 * "a total cost on a sale, the cash is 1 short"
+  Assets:Stock    -5 STOCK {{50 EUR}} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-06 * "a total price, the cash is right"
+  Assets:Stock    -5 STOCK {10 EUR} @@ 60 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-07 * "a total price, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @@ 60 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-08 * "a cost with a date, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR, 2026-01-02} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-09 * "an empty cost on a purchase: it is the price, the cash is 50 for 60"
+  Assets:Stock    5 STOCK {} @ 12 EUR
+  Assets:Cash     -50 EUR
+
+2026-01-10 * "a total cost on a purchase, the cash is 1 over"
+  Assets:Stock    5 STOCK {{50 EUR}} @ 12 EUR
+  Assets:Cash     -61 EUR
+  Income:Gains    11 EUR
+
+2026-01-11 * "a price of zero on a sale: the proceeds are zero, the cash is 0"
+  Assets:Stock    -5 STOCK {10 EUR} @ 0 EUR
+  Assets:Cash     0 EUR
+  Income:Gains    50 EUR
+
+2026-01-12 * "two postings of one lot, one with a price and one with a total price: 24 + 36 is 60"
+  Assets:Stock    -2 STOCK {10 EUR} @ 12 EUR
+  Assets:Stock    -3 STOCK {10 EUR} @@ 36 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-13 * "a price that is the cost, no gain: nothing to report"
+  Assets:Stock    -5 STOCK {10 EUR} @ 10 EUR
+  Assets:Cash     50 EUR
+
+2026-01-15 * "units with places: 2.50 units at 3 EUR, 7.50 expected, 7.5 received: equal"
+  Assets:Stock    -2.50 STOCK {10 EUR} @ 3 EUR
+  Assets:Cash     7.5 EUR
+  Income:Gains    17.5 EUR
+
+2026-01-16 * "the same, 7 received: error (the expected figure keeps the places of units times price)"
+  Assets:Stock    -2.50 STOCK {10 EUR} @ 3 EUR
+  Assets:Cash     7 EUR
+  Income:Gains    18 EUR

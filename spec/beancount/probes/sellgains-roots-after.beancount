@@ -1,0 +1,34 @@
+; The names in force at the END of the file decide, not the ones on the line of the transaction. Income:Gains is
+; written above the option and is a valid account there; once the file ends with another name for the income root
+; it is under no root that counts, and it is left out of the proceeds all the same (the cash alone is 60 in the
+; first sale, so there is no report; had the gain been counted it would be 50).
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a gain under the old name, above the option: left out, no report"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "the same, the cash is 1 short: reported"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+option "name_income" "Revenus"
+
+2026-01-01 open Revenus:Gains
+
+2026-01-05 * "a gain under the new name, below the option, the cash is right"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Revenus:Gains   -10 EUR

@@ -1,0 +1,27 @@
+; The names of the income and expenses roots exchanged: Expenses is now the income root, and Income the expenses one.
+; The gain under Expenses:Gains is left out and the fee under Income:Fees counts, so nothing is reported.
+option "booking_method" "FIFO"
+option "name_income" "Expenses"
+option "name_expenses" "Income"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Gains
+2026-01-01 open Income:Fees
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "the gain under the income root, the cash is right"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Expenses:Gains  -10 EUR
+
+2026-01-04 * "a fee under the expenses root, it counts"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Income:Fees     2 EUR
+  Expenses:Gains  -10 EUR

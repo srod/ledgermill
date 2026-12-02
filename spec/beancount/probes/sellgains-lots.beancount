@@ -1,0 +1,31 @@
+; A sale that takes several lots is booked as one posting per lot, each with the price of the sale: the plugin adds
+; them up (15 units at 12 is 180), so one error at most, whichever the booking method.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "lot one"
+  Assets:Stock    10 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "lot two"
+  Assets:Stock    10 STOCK {11 EUR}
+  Equity:Opening
+
+2026-01-04 * "a sale of both lots, the cash is right: 15 at 12 is 180, the gain is 180 - 100 - 55 = 25"
+  Assets:Stock    -15 STOCK {} @ 12 EUR
+  Assets:Cash     180 EUR
+  Income:Gains    -25 EUR
+
+2026-01-05 * "lot three"
+  Assets:Stock    10 STOCK {12 EUR}
+  Equity:Opening
+
+2026-01-06 * "a sale of the 5 units left in lot two, then 7 of lot three, the cash is 1 short: one error"
+  Assets:Stock    -12 STOCK {} @ 12 EUR
+  Assets:Cash     143 EUR
+  Income:Gains    -4 EUR

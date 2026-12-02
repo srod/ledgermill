@@ -1,0 +1,9 @@
+; A file that carries the plugin line itself, and is not the root: its line does not count, the root's does. Its sale
+; is on the day of the first file's sale and on an earlier line, so its error comes first (the walk is by date, then
+; line, the file does not matter).
+plugin "beancount.plugins.sellgains"
+
+2026-01-03 * "a sale in a file that has the line, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

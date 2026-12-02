@@ -1,0 +1,18 @@
+; The income root takes the name of the assets root: a posting under Assets is part of the proceeds, so the cash
+; of 60 and the equity of -10 make 50 (reported).
+option "booking_method" "FIFO"
+option "name_income" "Assets"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "the cash under the shared name"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Equity:Opening  -10 EUR

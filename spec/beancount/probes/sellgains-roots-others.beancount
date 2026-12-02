@@ -1,0 +1,39 @@
+; The other roots renamed: the postings under the new names of Assets, Equity and Expenses are the proceeds, and
+; Income keeps being left out.
+option "booking_method" "FIFO"
+option "name_assets" "Biens"
+option "name_equity" "Capitaux"
+option "name_expenses" "Charges"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Biens:Stock
+2026-01-01 open Biens:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Charges:Fees
+2026-01-01 open Capitaux:Opening
+
+2026-01-02 * "buy"
+  Biens:Stock     100 STOCK {10 EUR}
+  Capitaux:Opening
+
+2026-01-03 * "the cash is right"
+  Biens:Stock     -5 STOCK {10 EUR} @ 12 EUR
+  Biens:Cash      60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "the cash is 1 short"
+  Biens:Stock     -5 STOCK {10 EUR} @ 12 EUR
+  Biens:Cash      59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-05 * "a fee under Charges counts"
+  Biens:Stock     -5 STOCK {10 EUR} @ 12 EUR
+  Biens:Cash      58 EUR
+  Charges:Fees    2 EUR
+  Income:Gains    -10 EUR
+
+2026-01-06 * "equity under Capitaux counts: 40 + 20, and 1 short"
+  Biens:Stock     -5 STOCK {10 EUR} @ 12 EUR
+  Biens:Cash      40 EUR
+  Capitaux:Opening 19 EUR
+  Income:Gains    -9 EUR

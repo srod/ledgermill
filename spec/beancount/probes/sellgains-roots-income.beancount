@@ -1,0 +1,31 @@
+; The Income root is the one `name_income` gives: the gain written under Revenus is not part of the proceeds, and
+; Expenses is still a root that counts.
+option "booking_method" "FIFO"
+option "name_income" "Revenus"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Revenus:Gains
+2026-01-01 open Expenses:Fees
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "the gain under Revenus, the cash is right"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Revenus:Gains   -10 EUR
+
+2026-01-04 * "the gain under Revenus, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Revenus:Gains   -9 EUR
+
+2026-01-05 * "a fee under Expenses counts"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Expenses:Fees   2 EUR
+  Revenus:Gains   -10 EUR
