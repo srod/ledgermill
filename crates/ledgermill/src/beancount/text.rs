@@ -3,8 +3,8 @@
 //! expressions would make it panic).
 
 use super::expr::{self, Expressions};
+use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
-use super::{auto_accounts, implicit_prices};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -252,13 +252,11 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
     }
 }
 
-/// What `prescan` found: the lines to refuse, whether the `auto_accounts` plugin is asked for,
-/// how many `plugin` lines name `implicit_prices` (each one runs it), and what the `name_*`
-/// options did.
+/// What `prescan` found: the lines to refuse, the plugins asked for (one entry per `plugin` line, in
+/// line order) and what the `name_*` options did.
 pub(super) struct Prescan {
     pub refusals: Vec<Refusal>,
-    pub auto_accounts: bool,
-    pub implicit_prices: usize,
+    pub plugins: Vec<Plugin>,
     /// The names of the account roots, line by line.
     pub roots: Roots,
     /// The lines of a `name_*` option whose value is not a root name: errors, as in the reference.
@@ -268,8 +266,7 @@ pub(super) struct Prescan {
 /// Lines to refuse, found without the parser.
 pub(super) fn prescan(text: &str) -> Prescan {
     let mut out = Vec::new();
-    let mut wanted = false;
-    let mut implicit_runs = 0usize;
+    let mut asked: Vec<Plugin> = Vec::new();
     let mut roots = Roots::new();
     let mut bad_root_names = Vec::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -293,25 +290,27 @@ pub(super) fn prescan(text: &str) -> Prescan {
         if !was_in_string && starts_with_keyword(raw, "include") {
             out.push(refuse("include", None));
         } else if !was_in_string && starts_with_keyword(raw, "plugin") {
-            // Each `implicit_prices` line runs it again; `auto_accounts` runs once however often it
-            // is named. Any configuration string makes the reference fail to apply the plugin.
+            // Any configuration string makes the reference fail to apply the plugin.
             match plugin_line(from_line) {
-                PluginLine::Named {
-                    module: auto_accounts::MODULE,
-                    config: false,
-                } => wanted = true,
-                PluginLine::Named {
-                    module: implicit_prices::MODULE,
-                    config: false,
-                } => {
-                    const MAX_IMPLICIT_PLUGIN_LINES: usize = 256;
-                    implicit_runs += 1;
-                    if implicit_runs == MAX_IMPLICIT_PLUGIN_LINES + 1 {
-                        out.push(refuse("implicit-prices-limit", None));
+                PluginLine::Named { module, config } => {
+                    match plugins::named(module).filter(|_| !config) {
+                        Some(supported) => {
+                            // Past its limit the ledger is refused, so the list stops growing.
+                            let past = supported.limit.as_ref().is_some_and(|limit| {
+                                plugins::lines_of(&asked, supported.plugin) > limit.lines
+                            });
+                            if !past {
+                                asked.push(supported.plugin);
+                            }
+                            if let Some(limit) = &supported.limit
+                                && !past
+                                && plugins::lines_of(&asked, supported.plugin) > limit.lines
+                            {
+                                out.push(refuse(limit.construct, None));
+                            }
+                        }
+                        None => out.push(refuse("plugin", Some(module.to_string()))),
                     }
-                }
-                PluginLine::Named { module, .. } => {
-                    out.push(refuse("plugin", Some(module.to_string())));
                 }
                 // The parser gives the syntax error, on the line the reference gives it.
                 PluginLine::Malformed => {}
@@ -350,8 +349,7 @@ pub(super) fn prescan(text: &str) -> Prescan {
     }
     Prescan {
         refusals: out,
-        auto_accounts: wanted,
-        implicit_prices: implicit_runs,
+        plugins: asked,
         roots,
         bad_root_names,
     }
@@ -1055,10 +1053,7 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && starts_with_keyword(body, "plugin")
             && matches!(
                 plugin_line(body),
-                PluginLine::Named {
-                    module: auto_accounts::MODULE | implicit_prices::MODULE,
-                    config: false,
-                }
+                PluginLine::Named { module, config: false } if plugins::named(module).is_some()
             );
         if !was_in_string
             && (is_margin_comment(body)
