@@ -538,6 +538,90 @@ fn single_braces(line: &str, mut in_string: bool) -> String {
     out
 }
 
+/// The header of a transaction, `note` or `document` with a tag or a link written twice: the
+/// reference reads the second as the first, the parser objects, so the second is blanked
+/// (spec/beancount/noduplicates.md). `None` when there is nothing to blank.
+fn repeated_labels_blanked(line: &str) -> Option<String> {
+    let shaped = line.get(..10).is_some_and(|date| {
+        date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+    });
+    let keyword = line.get(10..)?.split_whitespace().next()?;
+    if !shaped
+        || !line.contains(['#', '^'])
+        || [
+            "open",
+            "close",
+            "commodity",
+            "price",
+            "balance",
+            "pad",
+            "event",
+            "query",
+            "custom",
+        ]
+        .contains(&keyword)
+    {
+        return None;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    let mut blank: Vec<(usize, usize)> = Vec::new();
+    let mut in_string = false;
+    let mut token_at: Option<usize> = None;
+    let mut chars = line.char_indices().peekable();
+    let mut previous_blank = true;
+    while let Some((at, c)) = chars.next() {
+        if in_string {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => in_string = false,
+                _ => {}
+            }
+            previous_blank = false;
+            continue;
+        }
+        let ends = c.is_whitespace() || c == ';';
+        if let Some(start) = token_at
+            && ends
+        {
+            let token = line.get(start..at)?;
+            if seen.contains(&token) {
+                blank.push((start, at));
+            } else {
+                seen.push(token);
+            }
+            token_at = None;
+        }
+        if c == ';' {
+            break;
+        }
+        match c {
+            '"' => in_string = true,
+            '#' | '^' if previous_blank => token_at = Some(at),
+            _ => {}
+        }
+        previous_blank = c.is_whitespace();
+    }
+    if let Some(start) = token_at {
+        let token = line.get(start..)?;
+        if seen.contains(&token) {
+            blank.push((start, line.len()));
+        }
+    }
+    if blank.is_empty() {
+        return None;
+    }
+    let mut out = line.to_string();
+    for (start, end) in blank {
+        out.replace_range(start..end, &" ".repeat(end - start));
+    }
+    Some(out)
+}
+
 /// An indented line of two or more tags and links, `  #a ^b`: the parser reads one per line.
 /// They change nothing ledgermill reports, so the line becomes a comment.
 fn is_tag_line(line: &str) -> bool {
@@ -1108,6 +1192,12 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && let Cow::Owned(dropped) = trailing_dots_dropped(&line, was_in_string)
         {
             line = Cow::Owned(dropped);
+        }
+        if !was_in_string
+            && !indented
+            && let Some(blanked) = repeated_labels_blanked(&line)
+        {
+            line = Cow::Owned(blanked);
         }
         if !was_in_string && indented && is_tag_line(&line) {
             line = Cow::Owned(format!("  ;{line}"));

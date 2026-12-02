@@ -11,8 +11,8 @@
 
 use super::expr::Expressions;
 use super::plain::{
-    BookFailure, Day, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting, RawPrice,
-    RawTransaction, Read, Row,
+    BookFailure, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting,
+    RawPrice, RawTransaction, Read, Row,
 };
 use super::pydec::Num as Number;
 use super::text::{line_of, line_starts};
@@ -340,9 +340,135 @@ fn is_syntax_in_reference(reason: &str, text: &str, starts: &[usize], span: pars
     reason.starts_with("found ") && !third_string
 }
 
+/// The tags and the links of a directive, each as a sorted set of its text.
+fn labels(metadata: &parser::Metadata<'_>) -> (Vec<String>, Vec<String>) {
+    let mut tags: Vec<String> = metadata.tags().map(|t| t.item().to_string()).collect();
+    let mut links: Vec<String> = metadata.links().map(|l| l.item().to_string()).collect();
+    for set in [&mut tags, &mut links] {
+        set.sort_unstable();
+        set.dedup();
+    }
+    (tags, links)
+}
+
+/// A value of a `custom` directive as text: its kind is part of it, so `"1"` and `1` differ, and a
+/// number keeps the places written.
+fn meta_value(value: &parser::MetaValue<'_>, found: &Expressions) -> String {
+    use parser::{MetaValue as M, SimpleValue as S};
+    match value {
+        M::Simple(S::Expr(e)) => {
+            literal(e, found).map_or_else(|| format!("{e:?}"), |number| format!("number {number}"))
+        }
+        M::Amount(a) => format!(
+            "amount {:?} {}",
+            literal(a.number().item(), found).map(|n| n.to_string()),
+            a.currency().item()
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// What a plugin that compares entries needs of a directive that is not a transaction or a
+/// `price`: `pushed` is the item the directive was read into, for the kinds that have one. The
+/// metadata is left out, tags and links are sets, a number is as written
+/// (spec/beancount/noduplicates.md).
+fn fingerprint(
+    directive: &parser::Directive<'_>,
+    line: u32,
+    pushed: Option<&Item>,
+    found: &Expressions,
+) -> Option<Fingerprint> {
+    use parser::DirectiveVariant as V;
+    let (kind, mut fields): (&'static str, Vec<String>) = match (directive.variant(), pushed) {
+        (V::Event(e), _) => (
+            "Event",
+            vec![
+                e.event_type().item().to_string(),
+                e.description().item().to_string(),
+            ],
+        ),
+        (V::Query(q), _) => (
+            "Query",
+            vec![q.name().item().to_string(), q.content().item().to_string()],
+        ),
+        (V::Custom(c), _) => {
+            let mut fields = vec![c.type_().item().to_string()];
+            fields.extend(c.values().map(|v| meta_value(v.item(), found)));
+            ("Custom", fields)
+        }
+        (V::Note(n), _) => (
+            "Note",
+            vec![
+                n.account().item().to_string(),
+                n.comment().item().to_string(),
+            ],
+        ),
+        (V::Document(d), _) => (
+            "Document",
+            vec![d.account().item().to_string(), d.path().item().to_string()],
+        ),
+        (
+            _,
+            Some(Item::Open {
+                account,
+                currencies,
+                method,
+                ..
+            }),
+        ) => {
+            let mut currencies = currencies.clone();
+            currencies.sort_unstable();
+            currencies.dedup();
+            (
+                "Open",
+                vec![account.clone(), format!("{currencies:?} {method:?}")],
+            )
+        }
+        (_, Some(Item::Close { account, .. })) => ("Close", vec![account.clone()]),
+        (_, Some(Item::Commodity { currency, .. })) => ("Commodity", vec![currency.clone()]),
+        (
+            _,
+            Some(Item::Pad {
+                account, source, ..
+            }),
+        ) => ("Pad", vec![account.clone(), source.clone()]),
+        (
+            _,
+            Some(Item::Balance {
+                account,
+                expected,
+                tolerance,
+                currency,
+                ..
+            }),
+        ) => (
+            "Balance",
+            vec![
+                account.clone(),
+                expected.to_string(),
+                format!("{:?}", tolerance.as_ref().map(ToString::to_string)),
+                currency.clone(),
+            ],
+        ),
+        _ => return None,
+    };
+    fields.push(format!("{:?}", labels(directive.metadata())));
+    Some(Fingerprint {
+        date: day!(directive.date()),
+        line,
+        kind,
+        key: super::noduplicates::key(kind, &fields),
+    })
+}
+
 /// Read one file's text. `text` has no `include` line (the caller refuses those first).
 /// `bad_root_names` are the lines of a `name_*` option whose value is not a root name.
-pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<ParseIssue>> {
+/// `fingerprints` asks for what a plugin that compares entries needs.
+pub(super) fn read(
+    text: &str,
+    bad_root_names: &[u32],
+    fingerprints: bool,
+) -> Result<Read, Vec<ParseIssue>> {
     // Offsets from the parser refer to the rewritten text, so lines are counted in it too.
     let rewritten = super::text::normalize(text);
     let (normalized, found, negative_tolerance) = (
@@ -465,6 +591,7 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
         .map_or(Method::Strict, |m| method(*m.item()));
     let mut items = Vec::new();
     let mut left_out = Vec::new();
+    let mut prints = Vec::new();
     // An entry with a division by zero is left out; the others are read.
     let dropped: foldhash::HashSet<u32> = found
         .zero_division
@@ -501,6 +628,7 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
             }
             continue;
         }
+        let before = items.len();
         match directive.variant() {
             parser::DirectiveVariant::Transaction(t) => {
                 let mut postings = Vec::new();
@@ -524,6 +652,16 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
                     flag: flag_char(*t.flag().item()),
                     payee: t.payee().map(|s| (*s.item()).to_string()),
                     narration: t.narration().map(|s| (*s.item()).to_string()),
+                    tags: if fingerprints {
+                        labels(directive.metadata()).0
+                    } else {
+                        Vec::new()
+                    },
+                    links: if fingerprints {
+                        labels(directive.metadata()).1
+                    } else {
+                        Vec::new()
+                    },
                     postings,
                 }));
             }
@@ -607,12 +745,16 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
             // These do not change what transactions and postings report.
             _ => {}
         }
+        if fingerprints {
+            prints.extend(fingerprint(&directive, line, items.get(before), &found));
+        }
     }
     Ok(Read {
         items,
         default_method,
         errors,
         left_out,
+        fingerprints: prints,
     })
 }
 

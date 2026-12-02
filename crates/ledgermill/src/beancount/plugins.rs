@@ -1,13 +1,14 @@
 //! The built-in plugins a `plugin` line can name: the one table of them, so that a new plugin adds
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
-use super::{auto_accounts, implicit_prices};
+use super::{auto_accounts, implicit_prices, noduplicates};
 
 /// A plugin ledgermill runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Plugin {
     AutoAccounts,
     ImplicitPrices,
+    NoDuplicates,
 }
 
 /// How many `plugin` lines naming one module are read before the ledger is refused, so that
@@ -39,6 +40,15 @@ pub(super) const SUPPORTED: &[Supported] = &[
             lines: 256,
             construct: "implicit-prices-limit",
             message: "Repeating implicit_prices produces too many price entries to handle.",
+        }),
+    },
+    Supported {
+        module: noduplicates::MODULE,
+        plugin: Plugin::NoDuplicates,
+        limit: Some(Limit {
+            lines: 256,
+            construct: "noduplicates-limit",
+            message: "Repeating noduplicates produces too many errors to handle.",
         }),
     },
 ];

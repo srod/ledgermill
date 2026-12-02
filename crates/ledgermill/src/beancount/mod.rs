@@ -16,6 +16,7 @@ mod check;
 mod expr;
 mod implicit_prices;
 mod lima;
+mod noduplicates;
 mod plain;
 mod plugins;
 mod pydec;
@@ -344,10 +345,11 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     }
     let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
     let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
+    let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
 
     let mut reads = Vec::with_capacity(files.len());
     for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
-        match lima::read(&file.content, bad_names) {
+        match lima::read(&file.content, bad_names, duplicate_runs > 0) {
             Ok(read) => reads.push(read),
             Err(issues) => findings.extend(
                 issues
@@ -393,6 +395,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let mut refused = false;
     // The entries the `implicit_prices` plugin adds, when a `plugin` line asks for it.
     let mut implicit = (implicit_runs > 0).then(implicit_prices::Run::default);
+    // What the `noduplicates` plugin compares: the booked transactions here, the other entries as
+    // read.
+    let mut compared: Vec<noduplicates::Seen> = Vec::new();
 
     // Booking sees the entries of all the files as one list, by date and then line (a line shared
     // by two files in file order, as the sort is stable), which is the order of one file as read.
@@ -520,6 +525,17 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                         if let Some(run) = implicit.as_mut() {
                             run.transaction(index, tx.date, tx.line, &booked.postings);
                         }
+                        if duplicate_runs > 0 {
+                            compared.push(noduplicates::Seen {
+                                file: index,
+                                print: plain::Fingerprint {
+                                    date: tx.date,
+                                    line: tx.line,
+                                    kind: "Transaction",
+                                    key: noduplicates::transaction_key(tx, &booked.postings),
+                                },
+                            });
+                        }
                         let postings = booked.postings.iter().map(posting).collect();
                         // The checks take what the postings hold; nothing is copied for them.
                         kept.push(check::Kept {
@@ -583,6 +599,49 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         details: json!({ "construct": "document" }),
         message: "The file of a document is not looked for; a missing one is not reported.".into(),
     }));
+    if duplicate_runs > 0 {
+        compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
+            read.fingerprints
+                .iter()
+                .map(move |print| noduplicates::Seen {
+                    file,
+                    print: print.clone(),
+                })
+        }));
+        let duplicates = noduplicates::find(compared);
+        if duplicates.len().saturating_mul(duplicate_runs) > noduplicates::MAX_FINDINGS {
+            let root_name = files.first().map_or("", |f| f.name.as_str());
+            findings.push(unsupported(
+                root_name,
+                0,
+                "noduplicates-limit",
+                json!({}),
+                refusal_message("noduplicates-limit"),
+            ));
+            let ranks = ranks(files);
+            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+            return nothing_but(findings, root_names);
+        }
+        // Each `plugin` line is a run of its own, and reports the same copies again.
+        for _ in 0..duplicate_runs {
+            findings.extend(duplicates.iter().map(|d| {
+                finding(
+                    name_of(check::At {
+                        file: d.file,
+                        line: d.line,
+                    }),
+                    d.line,
+                    "duplicate-entry",
+                    json!({
+                        "type": d.kind,
+                        "previous": d.previous_line,
+                        "previous_file": files.get(d.previous_file).map_or("", |f| f.name.as_str()),
+                    }),
+                    "This entry is the same as an earlier one.",
+                )
+            }));
+        }
+    }
     findings.extend(
         checked
             .problems
