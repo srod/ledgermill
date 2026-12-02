@@ -1,0 +1,4 @@
+; A backslash in the value is dropped: "Act\ifs" is Actifs.
+option "name_assets" "Act\ifs"
+
+2026-01-01 open Actifs:Banque EUR

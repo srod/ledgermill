@@ -1,0 +1,5 @@
+; A root takes the default name of a root that is not renamed.
+option "name_assets" "Equity"
+
+2026-01-01 open Equity:Banque EUR
+2026-01-01 open Equity:Opening

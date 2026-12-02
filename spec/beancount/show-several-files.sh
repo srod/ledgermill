@@ -3,7 +3,7 @@
 # of a set is the root, the others are `include`d at its end, in the order given (what a manifest of
 # several Beancount files stands for). Then, for a few sets, the postings, prices or the option that the
 # load ends with. A last part runs hand-made roots that only include, and the name_assets option each
-# load ends with.
+# load ends with. A part before that one is about renamed roots: sets whose files rename `name_assets`, or not.
 # usage: spec/beancount/show-several-files.sh
 # Cleaned for reading only: the directory is cut from the file names.
 ref="$(cd "$(dirname "$0")" && pwd)/run-ref.sh"
@@ -54,6 +54,24 @@ sums() { # sums FILE...: the holdings queries' units of Assets:Sum (show-holding
     | tr -d '\r' | sed -E 's/ +,/,/g; s/, +/,/g; s/ +$//' | clean
 }
 
+names() { # names FILE...: bean-check, then the five names the load ends with and the accounts of the postings
+  echo "== $* (names)"
+  set -- "$(root "$@")"
+  out=$("$ref" bean-check "$1" 2>&1 | clean)
+  echo "bean-check: ${out:-(no output)}"
+  "$ref" bean-python -c "
+import sys
+from beancount import loader
+entries, errors, options = loader.load_file(sys.argv[1])
+names = [options['name_' + k] for k in ('assets', 'liabilities', 'equity', 'income', 'expenses')]
+print('names:', ' '.join(names), '| entries:', len(entries), '| errors:', len(errors))
+" "$1"
+  # The load errors bean-query repeats on stderr are bean-check's, shown above; a failing query shows here.
+  rows=$("$ref" bean-query -f csv "$1" "SELECT date, filename, lineno, account FROM postings ORDER BY date, filename, lineno" 2>/dev/null) \
+    || echo "bean-query failed"
+  printf '%s\n' "$rows" | tr -d '\r' | sed -E 's/ +,/,/g; s/, +/,/g; s/ +$//' | clean | grep -v '^date,'
+}
+
 echo "##### accounts, balances, pads and the order of the walk"
 check a.beancount b.beancount
 check bal-a.beancount bal-b.beancount
@@ -84,6 +102,14 @@ check options-only.beancount a.beancount b.beancount
 check lots-a.beancount settings-only.beancount
 check settings-only.beancount lots-a.beancount
 prices settings-only.beancount lots-a.beancount
+
+echo "##### renamed roots: each file is read with its own option, the root's names are the ledger's"
+names root-actifs.beancount uses-assets.beancount
+names root-actifs.beancount renames-biens.beancount
+names renames-biens.beancount root-actifs.beancount
+names root-plain.beancount renames-biens.beancount
+names root-actifs.beancount uses-actifs.beancount
+names root-plain.beancount uses-actifs.beancount
 
 echo "##### roots that only include"
 for f in include-open include-rename; do

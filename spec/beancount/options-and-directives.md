@@ -11,7 +11,9 @@ These change no transaction and no posting, and ledgermill reads past them:
 - the options `title`, `operating_currency`, `render_commas`, `documents`, `long_string_maxlines`,
   `conversion_currency` and the `account_previous_*`, `account_current_*`, `account_unrealized_gains`
   and `account_rounding` names. `booking_method` is also accepted, and it is used
-  (lots-and-booking.md);
+  (lots-and-booking.md). So are `name_assets`, `name_liabilities`, `name_equity`, `name_income` and
+  `name_expenses`, which rename the account roots: they change which account names are valid, and
+  `Ledger::roots()` gives them back (root-names.md);
 - the directives `open` (its booking method is used, and the currencies it lists, check-errors.md), `close`,
   `commodity`, `event`, `note`, `custom`, `price`, and `query` (they change no transaction and no posting,
   though `check()` reports some of their mistakes, check-errors.md);
@@ -26,7 +28,8 @@ read (pad.md, balance-directive.md), and `document` is skipped with a warning (c
 A harmless option may be given more than once, and the **last** one counts: two `booking_method` lines with
 FIFO then LIFO book by LIFO (`option-repeated-last-wins`, which also repeats `operating_currency` and
 `render_commas`; `option-title-twice` repeats `title`). ledgermill drops the earlier lines, since the parser
-calls a repeat an error. The whole list of constructs is in syntax.md.
+calls a repeat an error. The five `name_*` options are the exception: a repeat is read in place, each account being
+checked against the name in force on its line (root-names.md). The whole list of constructs is in syntax.md.
 
 ## Probe
 

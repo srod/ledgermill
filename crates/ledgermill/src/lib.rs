@@ -61,9 +61,26 @@ pub struct Ledger {
     /// With `parts`, parallel to `transactions`: the part a merged transaction comes from and its
     /// index in that part's `transactions`.
     origin: Vec<(usize, usize)>,
+    /// The account roots of the Beancount ledger, when there is one.
+    roots: Option<AccountRoots>,
 }
 
 impl Ledger {
+    /// The names of the five account roots (`Assets`, `Liabilities`, `Equity`, `Income`, `Expenses`
+    /// unless the file renames them), so a caller can tell which root of an account is which.
+    ///
+    /// Beancount: the names the root file (the first Beancount file of `files`) ends with, as
+    /// `option "name_assets" "Actifs"` and the four like it set them; the ledger's, whatever the
+    /// other files say, though each file's accounts are checked against its own names
+    /// (spec/beancount/root-names.md). They are read from the text, so they are there even when the
+    /// ledger has findings. The only name option left out is one with a backslash in the value
+    /// (ledgermill refuses it and cannot read the name); the other refused ones, a name two roots hold at
+    /// once or one that starts with a capital outside ASCII, are counted as the reference sets them. hledger has no roots: `None`, and so for a set of no file. A set of both ledgers
+    /// gives the Beancount ledger's.
+    pub fn roots(&self) -> Option<&AccountRoots> {
+        self.roots.as_ref()
+    }
+
     /// Transactions in the order the reference tool prints them: by date, then source order.
     ///
     /// A set of several ledgers (see [`load`]): by date, then the position in `files` of the
@@ -201,6 +218,7 @@ fn beancount_ledger(loaded: beancount::Loaded) -> Ledger {
         transactions: loaded.transactions,
         findings: loaded.findings,
         price_list: loaded.prices,
+        roots: Some(loaded.roots),
         beancount: true,
         ..Ledger::default()
     }
@@ -298,6 +316,7 @@ fn merge_ledgers(files: &[SourceFile], mut parts: Vec<(usize, Ledger)>) -> Ledge
         postings,
         findings: findings.into_iter().map(|(_, f)| f).collect(),
         price_list,
+        roots: parts.iter().find_map(|(_, ledger)| ledger.roots.clone()),
         parts: parts.into_iter().map(|(_, ledger)| ledger).collect(),
         origin,
         ..Ledger::default()

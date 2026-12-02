@@ -54,9 +54,9 @@ a price for every transaction of every file, on the transaction's own file and l
 adds none (`implicit-a`, `implicit-b`). `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the
-manifest for the whole ledger and ignores those of the others. (A file read as an included file is parsed with its own
-options, the account names of `name_assets` among them: `include-rename`. ledgermill refuses every option of that
-kind, in any file, so that cannot show.)
+manifest for the whole ledger and ignores those of the others. (The names of the account roots are the exception: a file
+is read with its own `name_assets` and the like, whether it is the root or not, and the ledger's names are the root's:
+`include-rename`, root-names.md.)
 
 **Files that hold nothing.** An empty file, or one with only options that ledgermill reads (`options-only`: `title`,
 `operating_currency`), adds no entry and no error, as the root or as an included file (`a`, `empty`, `b` and the other

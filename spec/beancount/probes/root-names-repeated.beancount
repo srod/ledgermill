@@ -1,0 +1,12 @@
+; An option given twice with different values: each account is checked against the name in
+; force on its own line, so the first name works above the second option and the second below.
+option "name_assets" "Actifs"
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Equity:Opening
+
+option "name_assets" "Biens"
+2026-01-01 open Biens:Banque EUR
+
+2026-01-02 * "after the second option"
+  Biens:Banque   10 EUR
+  Equity:Opening

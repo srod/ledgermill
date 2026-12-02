@@ -120,6 +120,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |
+| [root-names](beancount/root-names.md) | `option "name_assets"` and the other four: which account names are roots, the option read in place, bad values, two roots with one name, several files; `Ledger::roots()` |
 | [refused](beancount/refused.md) | what ledgermill refuses, and what the reference says |
 | [several-files](beancount/several-files.md) | several Beancount files, or hledger and Beancount, in one `load`: the Beancount files are one ledger (root, options, order of the walk), the merge order, summed holdings |
 | [price-table](beancount/price-table.md) | the `prices` table: the `price` directives by date, the numbers as parsed |
@@ -217,7 +218,9 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 - `include`: refused before the parser runs;
 - `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts` and `beancount.plugins.implicit_prices`, which are built
   ([auto-accounts](beancount/auto-accounts.md), [implicit-prices](beancount/implicit-prices.md)), and either of them given a configuration string; refused before the parser runs;
-- `option` (`details.name`): any option outside the harmless list (options-and-directives);
+- `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
+  `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
+  starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
 - `number-expression` (arithmetic the parser cannot read: a sign in front of a sign, or a `~` tolerance that is a sum, without parentheses; the rest of arithmetic is read, [number-expressions](beancount/number-expressions.md)) and `number-too-large` (more than 22 characters);
 - `inferred-price` (a price to work out next to a cost, or with zero units), `inferred-cost` (a
   cost to work out next to a reduction with an open cost, or with zero units and nothing to pay),
@@ -288,7 +291,9 @@ All are errors, on the line check-errors.md gives for each:
 - `unused-pad`: `details.account`, `details.source`; on the pad's line.
 - `pad-with-cost`: `details.account`, `details.currency`; on the balance's line. The padding is still made.
 - `duplicate-commodity`: `details.currency`.
-- `invalid-account-name`: `details.account`.
+- `invalid-account-name`: `details.account`. A root is `Assets`, `Liabilities`, `Equity`, `Income` or `Expenses` unless the
+  file renames it with `name_assets` and the like; the message names the roots in force on the line
+  ([root-names](beancount/root-names.md)). A value of those options that is not a name (see root-names) is a `parse-error` on its line.
 - `unbalanced-push`: `details.kind` (`tag` or `metadata`), `details.name`, `details.reason`
   (`pop-without-push`, or `push-not-popped` on line 0).
 - `duplicate-metadata`: `details.key`, `details.scope` (`entry` or `posting`), on the transaction's header line.
@@ -309,6 +314,12 @@ what bean-query lists for the errors of the checks (accounts, currencies, duplic
 unbalanced transactions); a transaction rejected by booking is left out, as there. A file with a parse-level error
 (syntax, a bad account root, a tag or metadata mistake) has no transaction at all, although bean-query lists some of
 them: the parser we build on gives up on the whole file. Any `unsupported-syntax` leaves the list empty.
+
+#### Account roots
+
+`Ledger::roots()` gives the five root names of a Beancount ledger, those the root file ends with ([root-names](beancount/root-names.md)):
+`{assets, liabilities, equity, income, expenses}`, whether or not the file renames any, and `None` (`null` in the wasm binding) for an
+hledger ledger. A set of both ledgers gives the Beancount ledger's.
 
 #### Prices and valuation
 

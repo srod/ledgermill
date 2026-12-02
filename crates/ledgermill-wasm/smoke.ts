@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { format, initSync, load } from "../../pkg/ledgermill_wasm.js";
-import type { Finding } from "./types.d.ts";
+import type { AccountRoots, Finding } from "./types.d.ts";
 
 const root = join(import.meta.dir, "../..");
 initSync({ module: readFileSync(join(root, "pkg/ledgermill_wasm_bg.wasm")) });
@@ -17,6 +17,7 @@ try {
   const transactions = JSON.parse(ledger.transactions());
   const postings = JSON.parse(ledger.postings());
   const prices = JSON.parse(ledger.prices());
+  const roots: AccountRoots | null = JSON.parse(ledger.roots());
   const findings = JSON.parse(ledger.check());
   const atCost = JSON.parse(ledger.atCost());
   const valued = JSON.parse(ledger.value("2026-10-25", "EUR"));
@@ -43,6 +44,7 @@ try {
         transactions: transactions.length,
         postings: postings.length,
         prices: prices.length,
+        roots,
         findings,
         atCost: atCost.length,
         valued: valued.length,

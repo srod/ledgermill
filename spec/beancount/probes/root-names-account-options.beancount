@@ -1,0 +1,13 @@
+; The account_* options name an account under a root with no relation to the root's name: the
+; values are checked as account parts, and the same whether or not the roots are renamed.
+option "name_equity" "Capitaux-Propres"
+option "name_income" "Revenus"
+option "account_rounding" "Arrondi"
+option "account_previous_balances" "Ouverture"
+option "account_previous_earnings" "Equity:Anciens"
+option "account_current_earnings" "Courants"
+option "account_unrealized_gains" "Revenus:Latents"
+
+2026-01-01 open Capitaux-Propres:Arrondi
+2026-01-01 open Capitaux-Propres:Ouverture
+2026-01-01 open Revenus:Latents

@@ -47,6 +47,13 @@ impl Ledger {
         Ok(serde_json::to_string(&self.0.prices())?)
     }
 
+    /// JSON object `{ "assets", "liabilities", "equity", "income", "expenses" }`: the names of the
+    /// account roots of a Beancount ledger, which a file may rename; `null` for an hledger ledger
+    /// (`Ledger::roots`).
+    pub fn roots(&self) -> Result<String, JsError> {
+        Ok(serde_json::to_string(&self.0.roots())?)
+    }
+
     /// JSON array of findings.
     pub fn check(&self) -> Result<String, JsError> {
         Ok(serde_json::to_string(&self.0.check())?)

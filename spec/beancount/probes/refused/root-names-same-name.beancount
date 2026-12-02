@@ -1,0 +1,10 @@
+; Two roots with one name: the reference accepts it, and the name is a root for both.
+option "name_assets" "Biens"
+option "name_liabilities" "Biens"
+
+2026-01-01 open Biens:Banque EUR
+2026-01-01 open Biens:Carte EUR
+
+2026-01-02 * "one name, two roots"
+  Biens:Banque   10 EUR
+  Biens:Carte   -10 EUR

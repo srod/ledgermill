@@ -1,0 +1,11 @@
+; Each root takes the other's default name: no name is in use twice at the end, but after the
+; first option `Liabilities` is the name of two roots, until the second option gives one up.
+option "name_assets" "Liabilities"
+option "name_liabilities" "Assets"
+
+2026-01-01 open Liabilities:Banque EUR
+2026-01-01 open Assets:Carte EUR
+
+2026-01-02 * "swapped"
+  Liabilities:Banque   10 EUR
+  Assets:Carte        -10 EUR

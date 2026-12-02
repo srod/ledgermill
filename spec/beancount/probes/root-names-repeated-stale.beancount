@@ -1,0 +1,5 @@
+; The first name stops working once the option is given again.
+option "name_assets" "Actifs"
+option "name_assets" "Biens"
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Biens:Banque EUR

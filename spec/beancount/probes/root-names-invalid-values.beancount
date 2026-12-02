@@ -1,0 +1,6 @@
+; Values that are not root names: each is an error on its own line, and the root keeps its name.
+option "name_assets" "actifs"
+option "name_liabilities" "2Passifs"
+option "name_equity" "Capitaux_Propres"
+option "name_income" ""
+option "name_expenses" "Les Depenses"

@@ -98,7 +98,7 @@ const severalSets: string[][] = [
   ["d.journal", "b.beancount", "c.journal", "a.beancount"],
   ["a.beancount", "c.journal", "b.beancount", "d.journal"],
   ["d.journal", "c.journal", "a.beancount"],
-  // Both files open the same accounts: a duplicate open in the second file (a root renamed by an option is refused: `rename-a` is not here).
+  // Both files open the same accounts: a duplicate open in the second file.
   ["open-a.beancount", "open-b.beancount"],
   ["open-b.beancount", "open-a.beancount"],
   ["open-a.beancount", "open-b.beancount", "c.journal"],
@@ -124,6 +124,15 @@ const severalSets: string[][] = [
   ["implicit-a.beancount", "implicit-b.beancount"],
   ["implicit-b.beancount", "implicit-a.beancount"],
   ["implicit-a.beancount", "c.journal", "implicit-b.beancount"],
+  // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
+  ["root-actifs.beancount", "uses-assets.beancount"],
+  ["uses-assets.beancount", "root-actifs.beancount"],
+  ["root-actifs.beancount", "renames-biens.beancount"],
+  ["renames-biens.beancount", "root-actifs.beancount"],
+  ["root-plain.beancount", "renames-biens.beancount"],
+  ["root-actifs.beancount", "uses-actifs.beancount"],
+  ["root-plain.beancount", "uses-actifs.beancount"],
+  ["root-actifs.beancount", "uses-assets.beancount", "c.journal"],
   // A ledger the reference rejects: the first error is that of the file first in the manifest.
   ["unbalanced.beancount", "unbalanced.journal"],
   ["unbalanced.journal", "unbalanced.beancount"],

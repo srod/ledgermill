@@ -314,7 +314,8 @@ fn entry_start(text: &str, starts: &[usize], line: u32, entries: &OnceCell<Entri
 }
 
 /// Read one file's text. `text` has no `include` line (the caller refuses those first).
-pub(super) fn read(text: &str) -> Result<Read, Vec<ParseIssue>> {
+/// `bad_root_names` are the lines of a `name_*` option whose value is not a root name.
+pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<ParseIssue>> {
     // Offsets from the parser refer to the rewritten text, so lines are counted in it too.
     let rewritten = super::text::normalize(text);
     let (normalized, found, negative_tolerance) = (
@@ -355,6 +356,11 @@ pub(super) fn read(text: &str) -> Result<Read, Vec<ParseIssue>> {
         .chain(stray.reported.iter().map(|&line| ParseIssue {
             line,
             reason: "an indented line after a blank line or a comment".into(),
+            kind: IssueKind::Syntax,
+        }))
+        .chain(bad_root_names.iter().map(|&line| ParseIssue {
+            line,
+            reason: "the value of a name_* option is not an account root name".into(),
             kind: IssueKind::Syntax,
         }))
         .collect();

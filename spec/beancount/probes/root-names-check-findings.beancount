@@ -1,0 +1,19 @@
+; The checks of check-errors.md and their order, with the roots renamed.
+option "name_assets" "Actifs"
+option "name_expenses" "Depenses"
+
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Actifs:Banque EUR
+2026-01-01 open Depenses:Courses USD
+2026-01-01 open Equity:Opening
+
+2026-01-02 pad Actifs:Banque Equity:Opening
+2026-01-03 pad Actifs:Banque Equity:Opening
+2026-01-04 balance Actifs:Banque 100 EUR
+2026-01-05 balance Actifs:Banque 100 EUR
+
+2026-01-06 * "an account nobody opened, and a currency it does not take"
+  Depenses:Courses  5 EUR
+  Actifs:Caisse    -5 EUR
+
+2026-01-07 balance Actifs:Banque 7 EUR
