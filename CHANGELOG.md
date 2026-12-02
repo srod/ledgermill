@@ -23,7 +23,7 @@ All notable changes to ledgermill are written here. The format follows
 ### Added
 
 - Beancount: `plugin "beancount.plugins.sellgains"` is built. A transaction with a posting that has a cost and a price is
-  checked: minus units times price over those postings, against the weights of the postings with no cost under the
+  checked: minus units times the absolute price over those postings, against the weights of the postings with no cost under the
   Assets, Liabilities, Equity or Expenses root (as named at the end of the file). A currency that differs by more
   than one unit of the last place of the coarsest amount written in it (an amount booking worked out does not count)
   makes one `proceeds-mismatch` finding on the header of the transaction, with `details.expected`, `details.proceeds`
