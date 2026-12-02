@@ -259,7 +259,7 @@ the line of the copy just before it and `details.previous_file` its file. One fi
 the booking and `document` findings and before the pad step ([noduplicates](beancount/noduplicates.md), [check-order](beancount/check-order.md)).
 
 `proceeds-mismatch` (error): `plugin "beancount.plugins.sellgains"` is read and a transaction with a posting that has a cost and a price brings in
-or pays out more or less than the prices say, by more than one unit of the last place of the coarsest amount written in a currency. The finding is on the
+or pays out more or less than the prices say, by more than one unit of the last place of the coarsest amount written in a currency (the limit is zero when no amount in it has a decimal place, so any difference is reported). The finding is on the
 transaction's header line, in its file; `details.expected`, `details.proceeds` and `details.difference` are each a list of `{commodity, quantity}`
 (expected minus proceeds for the difference; a zero is left out). One finding per transaction and per plugin line. With several plugins the findings come out in the
 order of the `plugin` lines, after the booking and `document` findings and before the pad step ([sellgains](beancount/sellgains.md),
