@@ -63,7 +63,21 @@ reports a `parse-error` on the first line of each run of them ("How many errors"
 parse error. `bean-check` drops a stray line whole, so `check()` reports nothing else about it either: an
 account with an unknown root on it is no `invalid-account-name`.
 
-A quote in such a comment starts no string (`* "odd`, `! "odd`, `; "odd`), so the lines after it are read as usual.
+A quote in such a comment starts no string (`* "odd`, `! "odd`, `; "odd`), so the lines after it are read as usual. This holds for every
+scan `check()` makes of the text, not only the one for stray lines: a bare `P` flag, a `{{ total }}` cost, arithmetic, a number glued to its
+currency and a one-letter currency glued to `}` are read the same after `* say "hi`, `# say "hi` or `! say "hi` as without it
+(`probes/margin-comment-quote.beancount` is accepted by `bean-check`; in `probes/margin-comment-quote-errors.beancount` it reports
+`:6: Invalid token: 'X}'`, `:13: syntax error, unexpected ASTERISK` and `:20: syntax error, unexpected INDENT`, the same three lines `check()` reports).
+
+One of `!`, `&`, `?`, `%` or `:` alone on its line (as `*` and `#` already are) is not a comment but a syntax error:
+`syntax error, unexpected FLAG` for the first four, `unexpected COLON` for `:`
+(`probes/margin-lines-lone-flag.beancount`: errors on lines 2, 4, 6, 8 and 10, one per lone character; the comment lines after them
+(`! with text`, `&x`, a tab after `?`, `%x`, `:x`) are quiet). A `\r` after it is a character: `!\r\n` is a comment, in a file with CRLF line ends too.
+Such a line counts like a stray line in what follows: `bean-check` reports it only when it has read three tokens since its last
+error, then restarts the count at two. An indented line right after it, or after one blank line, is not reported; after two blank
+or comment lines it is. A lone `!` after a stray line, or after another lone character with at most one blank or comment between, is
+quiet. The same holds for a lone `*` and for `#` and a tag (`probes/margin-lines-lone-char-counts.beancount`: errors on lines 2, 5,
+9, 12, 14, 17, 21, 24, 27, 30, 34 and 37 and no other). With `bean-check 3.2.3`, `check()` reports the same lines.
 
 How many errors: `bean-check` reports a stray line only when it has read three tokens since its last
 error, stray or not. A stray line counts for two, a blank line, a line of blanks or a margin comment for

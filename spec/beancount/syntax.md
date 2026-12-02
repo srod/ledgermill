@@ -87,7 +87,8 @@ spec/beancount/show.sh spec/beancount/probes/margin-lines-errors.beancount
 **Margin lines.** A line that starts in column 0 with `*` followed by any character (an org-mode heading, `*no-space`,
 `** deeper`, `*;x`), or with `#` followed by anything that cannot start a tag name (`# x`, `#! x`, `##  x`), is a
 comment and is skipped. A `*` or `#` alone on a line, and `#` followed by a tag character (`#tag`, `#_a`), is a
-syntax error instead (`unexpected ASTERISK`, `unexpected HASH`, `unexpected TAG`). Inside a string that spans
+syntax error instead (`unexpected ASTERISK`, `unexpected HASH`, `unexpected TAG`); so is one of `!&?%` (`unexpected FLAG`)
+or `:` (`unexpected COLON`) alone, while any character after it, a `\r` too, makes it a comment (format.md, "What ends an entry"). Inside a string that spans
 lines, a line starting with `*` or `#` is part of the string (`margin-lines`). A `;` comment may follow either.
 
 `show.sh` prints one row per posting: `id` (the first 6 characters of its transaction's id), account, posting flag, number, currency, cost number, cost currency, cost date, cost label, price number, price currency, line (here without the file name). A transaction row is `id,type,line,date,flag,payee,narration`.

@@ -413,3 +413,61 @@ fn after_a_byte_order_mark_stray_lines_are_reported_from_the_next_entry_on() {
         vec![1, 5]
     );
 }
+
+/// A lone `!`, `&`, `?`, `%` or `:` at the margin is a syntax error, as a lone `*` or `#` is; with
+/// any character after it (`&x`, `?` and a tab) it is a comment.
+#[test]
+fn a_lone_flag_or_colon_at_the_margin_is_a_parse_error() {
+    assert_eq!(
+        parse_error_lines(&probe("margin-lines-lone-flag")),
+        vec![2, 4, 6, 8, 10]
+    );
+}
+
+/// The lone character counts like a stray line for what comes after it: an indented line right
+/// after it, or after one blank line, is not reported again, and a lone character is not reported
+/// right after a stray line or an earlier error of its own (bean-check on the same probe).
+#[test]
+fn a_lone_margin_character_counts_like_a_stray_line_for_the_errors_after_it() {
+    assert_eq!(
+        parse_error_lines(&probe("margin-lines-lone-char-counts")),
+        vec![2, 5, 9, 12, 14, 17, 21, 24, 27, 30, 34, 37]
+    );
+}
+
+#[test]
+fn a_lone_character_then_a_blank_then_an_indented_line_is_one_error() {
+    for lone in ["!", "&", "?", "%", ":", "*", "#"] {
+        let journal = format!("{OPEN}\n{lone}\n\n  name: \"x\"\n");
+        assert_eq!(parse_error_lines(&journal), vec![3], "{lone}");
+    }
+}
+
+/// A carriage return after the character is a character: bean-check reads the line as a comment.
+#[test]
+fn a_lone_margin_character_before_a_carriage_return_is_a_comment() {
+    for lone in ["!", "&", "?", "%", ":", "*", "#"] {
+        let journal = format!("2026-01-01 open Assets:Bank EUR\r\n{lone}\r\n  name: \"x\"\r\n");
+        assert_eq!(parse_error_lines(&journal), vec![3], "{lone}");
+    }
+}
+
+/// bean-check drops a lone character's line whole, as it does a stray line: the parser's own
+/// finding there (a repeated metadata key) is not reported.
+#[test]
+fn a_lone_margin_character_has_no_other_finding_of_its_own() {
+    for lone in ["!", "*"] {
+        let journal = format!("{OPEN}\n  name: \"y\"\n{lone}\n\n\n  name: \"z\"\n");
+        let codes: Vec<Value> = findings("f.beancount", &journal)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| json!([f["line"], f["code"]]))
+            .collect();
+        assert_eq!(
+            codes,
+            vec![json!([3, "parse-error"]), json!([7, "parse-error"])],
+            "{lone}"
+        );
+    }
+}

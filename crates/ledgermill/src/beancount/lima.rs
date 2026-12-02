@@ -325,11 +325,13 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
     );
     // Lines the parser reads but the reference does not, found in the text; they join the parser's
     // errors below so the first one is the first in the file, whichever found it.
-    let mut margin: Vec<ParseIssue> = super::text::margin_errors(text)
-        .into_iter()
-        .map(|line| ParseIssue {
+    let stray = super::text::stray_indent_errors(text);
+    let mut margin: Vec<ParseIssue> = stray
+        .margin
+        .iter()
+        .map(|&line| ParseIssue {
             line,
-            reason: "a lone `*` or `#`, or a tag, at the margin".into(),
+            reason: "a lone `*`, `#`, `!`, `&`, `?`, `%` or `:`, or a tag, at the margin".into(),
             kind: IssueKind::Syntax,
         })
         .chain(
@@ -343,7 +345,6 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
         )
         .collect();
     margin.sort_by_key(|i| i.line);
-    let stray = super::text::stray_indent_errors(text);
     // The parser reads these lines in some form, or objects to the same line: one error per line.
     let scanned: Vec<ParseIssue> = found
         .syntax
@@ -377,13 +378,18 @@ pub(super) fn read(text: &str, bad_root_names: &[u32]) -> Result<Read, Vec<Parse
         }
         Err(failure) => {
             let stray_silent: foldhash::HashSet<u32> = stray.silent.into_iter().collect();
-            let stray_reported: foldhash::HashSet<u32> = stray.reported.into_iter().collect();
+            let stray_reported: foldhash::HashSet<u32> = stray
+                .reported
+                .into_iter()
+                .chain(stray.margin.iter().copied())
+                .collect();
             let mut issues: Vec<ParseIssue> = failure
                 .errors
                 .iter()
                 .map(|e| issue(e.reason(), e.span(), &normalized, &starts, &entries))
-                // The reference drops a stray line whole: on one after the first of its run it says
-                // nothing, and on the first only the stray error, not what the parser read there.
+                // The reference drops a stray line (or a lone margin character) whole: on one after
+                // the first of its run it says nothing, and on the first only the stray error, not
+                // what the parser read there.
                 .filter(|i| {
                     !(stray_silent.contains(&i.line)
                         || (stray_reported.contains(&i.line)

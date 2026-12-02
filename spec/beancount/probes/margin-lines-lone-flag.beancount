@@ -1,0 +1,16 @@
+2026-01-01 open Assets:A
+!
+2026-01-02 open Assets:B
+&
+2026-01-03 open Assets:C
+?
+2026-01-04 open Assets:D
+%
+2026-01-05 open Assets:E
+:
+2026-01-06 open Assets:F
+! with text after it is a comment
+&x
+?	tab
+%x
+:x

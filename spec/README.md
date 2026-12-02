@@ -297,7 +297,7 @@ All are errors, on the line check-errors.md gives for each:
 - `unbalanced-push`: `details.kind` (`tag` or `metadata`), `details.name`, `details.reason`
   (`pop-without-push`, or `push-not-popped` on line 0).
 - `duplicate-metadata`: `details.key`, `details.scope` (`entry` or `posting`), on the transaction's header line.
-- `parse-error` (existing) also covers tokens, syntax errors, impossible dates, a lone `*` or `#` or a
+- `parse-error` (existing) also covers tokens, syntax errors, impossible dates, a lone `*`, `#`, `!`, `&`, `?`, `%` or `:` or a
   tag at the margin, and an indented line after a blank line, a margin comment or an `option`, `plugin`,
   `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line, or at the start of the file (it belongs to no
   entry; one error for a run of them, on its first line); `booking-error` and `unbalanced-transaction` stay
