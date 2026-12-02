@@ -272,6 +272,38 @@ pub enum Severity {
     Warning,
 }
 
+/// The names of the five account roots of a Beancount ledger: the first part of every account name.
+///
+/// A file can rename them with `option "name_assets" "Actifs"` and the four like it
+/// (spec/beancount/root-names.md); the default names are `Assets`, `Liabilities`, `Equity`, `Income`
+/// and `Expenses`. What `Ledger::roots` gives: use it to tell which root of an account is which.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountRoots {
+    /// The root of the accounts that hold what you own (`Assets` by default).
+    pub assets: String,
+    /// The root of the accounts for what you owe (`Liabilities` by default).
+    pub liabilities: String,
+    /// The root of the accounts for opening balances and net worth (`Equity` by default).
+    pub equity: String,
+    /// The root of the accounts that earn (`Income` by default).
+    pub income: String,
+    /// The root of the accounts that spend (`Expenses` by default).
+    pub expenses: String,
+}
+
+impl Default for AccountRoots {
+    /// The names no option has changed.
+    fn default() -> Self {
+        Self {
+            assets: "Assets".into(),
+            liabilities: "Liabilities".into(),
+            equity: "Equity".into(),
+            income: "Income".into(),
+            expenses: "Expenses".into(),
+        }
+    }
+}
+
 /// A problem found in a ledger, or something ledgermill read and set aside: what `Ledger::check`
 /// lists. The `code` is stable; `spec/README.md` lists the codes and their `details`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -18,6 +18,7 @@ mod implicit_prices;
 mod lima;
 mod plain;
 mod pydec;
+mod roots;
 mod text;
 mod value;
 
@@ -25,8 +26,8 @@ pub(crate) use align::realign;
 pub(crate) use value::{at_cost, both_ways_refusal, holdings, value};
 
 use crate::model::{
-    Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, PriceDirective, Quantity,
-    Severity, Source, SourceFile, Status, Transaction,
+    AccountRoots, Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, PriceDirective,
+    Quantity, Severity, Source, SourceFile, Status, Transaction,
 };
 use foldhash::{HashMap, HashSet};
 use plain::{BookFailure, Day, IssueKind, Item, Method, ParseIssue};
@@ -39,6 +40,8 @@ pub(crate) fn is_beancount(name: &str) -> bool {
 }
 
 pub(crate) struct Loaded {
+    /// The names of the account roots the root file ends with.
+    pub roots: AccountRoots,
     /// The lines `format` may rewrite (see [`amount_lines`]); only filled when asked for.
     pub amount_lines: Option<HashSet<u32>>,
     /// By date, then the position of the file in the set, then source line.
@@ -105,37 +108,41 @@ fn refusal_message(construct: &str) -> &'static str {
 
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
 /// their own (spec/README.md).
-fn parse_finding(file: &str, issue: ParseIssue) -> Finding {
-    let (code, details, message) = match issue.kind {
+fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding {
+    let (code, details, message): (_, _, std::borrow::Cow<str>) = match issue.kind {
         IssueKind::Syntax => (
             "parse-error",
             json!({ "reason": issue.reason }),
-            "Beancount does not accept this.",
+            "Beancount does not accept this.".into(),
         ),
         IssueKind::InvalidAccount(account) => (
             "invalid-account-name",
             json!({ "account": account }),
-            "The first part of an account name must be Assets, Liabilities, Equity, Income or Expenses.",
+            format!(
+                "The first part of an account name must be {}.",
+                roots.on(issue.line).describe()
+            )
+            .into(),
         ),
         IssueKind::PopWithoutPush { metadata, name } => (
             "unbalanced-push",
             json!({ "kind": push_kind(metadata), "name": name, "reason": "pop-without-push" }),
-            "This pops a tag or metadata key that was not pushed.",
+            "This pops a tag or metadata key that was not pushed.".into(),
         ),
         IssueKind::PushNotPopped { metadata, name } => (
             "unbalanced-push",
             json!({ "kind": push_kind(metadata), "name": name, "reason": "push-not-popped" }),
-            "This tag or metadata key is pushed and never popped.",
+            "This tag or metadata key is pushed and never popped.".into(),
         ),
         IssueKind::DivisionByZero => (
             "division-by-zero",
             json!({}),
-            "A number is divided by zero. The entry is left out.",
+            "A number is divided by zero. The entry is left out.".into(),
         ),
         IssueKind::DuplicateMetadata { key, posting } => (
             "duplicate-metadata",
             json!({ "key": key, "scope": if posting { "posting" } else { "entry" } }),
-            "The same metadata key is given twice.",
+            "The same metadata key is given twice.".into(),
         ),
     };
     finding(file, issue.line, code, details, message)
@@ -268,8 +275,9 @@ fn flatten<'a>(
 }
 
 /// A ledger that lists nothing and only says what was found.
-fn nothing_but(findings: Vec<Finding>) -> Loaded {
+fn nothing_but(findings: Vec<Finding>, roots: AccountRoots) -> Loaded {
     Loaded {
+        roots,
         amount_lines: None,
         transactions: Vec::new(),
         postings: Vec::new(),
@@ -297,11 +305,16 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // few numbers would stop it. A refusal in any file refuses the ledger: what the other files
     // would give next to it is not the answer.
     let mut root_plugins = (false, 0);
+    let mut root_names = AccountRoots::default();
+    // Each file is read with its own names for the roots, and the ledger's are the root file's.
+    let mut file_roots = Vec::with_capacity(files.len());
     for (at, file) in files.iter().enumerate() {
         let prescan = text::prescan(&file.content);
         if at == 0 {
             root_plugins = (prescan.auto_accounts, prescan.implicit_prices);
+            root_names = prescan.roots.finished();
         }
+        file_roots.push((prescan.roots, prescan.bad_root_names));
         for refusal in prescan.refusals {
             let extra = match &refusal.name {
                 Some(name) => json!({ "name": name }),
@@ -317,31 +330,33 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         }
     }
     if !findings.is_empty() {
-        return nothing_but(findings);
+        return nothing_but(findings, root_names);
     }
     let (auto_accounts_asked, implicit_runs) = root_plugins;
 
     let mut reads = Vec::with_capacity(files.len());
-    for file in files {
-        match lima::read(&file.content) {
+    for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
+        match lima::read(&file.content, bad_names) {
             Ok(read) => reads.push(read),
-            Err(issues) => {
-                findings.extend(issues.into_iter().map(|i| parse_finding(&file.name, i)))
-            }
+            Err(issues) => findings.extend(
+                issues
+                    .into_iter()
+                    .map(|i| parse_finding(&file.name, i, roots)),
+            ),
         }
     }
     if !findings.is_empty() {
-        return nothing_but(findings);
+        return nothing_but(findings, root_names);
     }
 
     // Entries left out for a division by zero are reported first, as the reference reports
     // what it cannot read before it checks anything.
-    for (file, read) in files.iter().zip(&reads) {
+    for ((file, read), (roots, _)) in files.iter().zip(&reads).zip(&file_roots) {
         findings.extend(
             read.errors
                 .iter()
                 .cloned()
-                .map(|issue| parse_finding(&file.name, issue)),
+                .map(|issue| parse_finding(&file.name, issue, roots)),
         );
     }
 
@@ -536,7 +551,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         // This finding order is ledgermill's own: the reference is not compared on refused sets.
         let ranks = ranks(files);
         findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
-        return nothing_but(findings);
+        return nothing_but(findings, root_names);
     }
     let items: Vec<&[Item]> = reads.iter().map(|read| read.items.as_slice()).collect();
     // The checks must see the `open` directives the plugin adds.
@@ -586,7 +601,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     refusal_message("implicit-prices-limit"),
                 ));
                 findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
-                return nothing_but(findings);
+                return nothing_but(findings, root_names);
             }
         },
     };
@@ -622,6 +637,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         (&a.date, a_rank, a.source.line).cmp(&(&b.date, b_rank, b.source.line))
     });
     Loaded {
+        roots: root_names,
         amount_lines,
         transactions,
         postings,

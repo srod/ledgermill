@@ -16,7 +16,8 @@ figures are those of the same ledger with the default names.
 **Which names are roots.** Below the option, an account must start with one of the five names in force. A
 root that is renamed stops being one under its old name: `Assets:Banque` is an error once `name_assets` says `Actifs`
 (`Invalid account name: Assets:Banque`, on the line of every use: `open`, a posting, a `balance`, a `pad`; as in
-check-errors.md the transaction stays in bean-query's list). The roots that are not renamed keep
+check-errors.md the transaction stays in bean-query's list; ledgermill reports the first bad account of an entry, as
+check-errors.md says the parser stops there, and no transaction). The roots that are not renamed keep
 their names (`root-names-english`, `root-names-old-name`). The error is the one of step 1 of check-order.md, found
 while the file is read; there is no check of the names afterwards.
 

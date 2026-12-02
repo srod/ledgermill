@@ -3,6 +3,7 @@
 //! expressions would make it panic).
 
 use super::expr::{self, Expressions};
+use super::roots::{self, Roots};
 use super::{auto_accounts, implicit_prices};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -28,7 +29,8 @@ pub(super) struct Refusal {
 }
 
 /// Options checked to change nothing transactions or postings show
-/// (spec/beancount/options-and-directives.md); `booking_method` is read from the parser.
+/// (spec/beancount/options-and-directives.md); `booking_method` is read from the parser. The
+/// `name_*` options are not here: `roots.rs` reads them, and a repeat of one is not dropped.
 const HARMLESS_OPTIONS: &[&str] = &[
     "title",
     "operating_currency",
@@ -201,7 +203,7 @@ enum PluginLine<'a> {
 /// The text of a string whose opening quote is already cut off, as written (escapes are not
 /// read: a backslash makes the next character part of the string, so `\"` does not end it), and
 /// what follows the closing quote.
-fn string_at(rest: &str) -> Option<(&str, &str)> {
+pub(super) fn string_at(rest: &str) -> Option<(&str, &str)> {
     let mut chars = rest.char_indices();
     while let Some((at, c)) = chars.next() {
         match c {
@@ -216,7 +218,7 @@ fn string_at(rest: &str) -> Option<(&str, &str)> {
 }
 
 /// Whether only blanks and a `;` comment are left on the line.
-fn nothing_more(rest: &str) -> bool {
+pub(super) fn nothing_more(rest: &str) -> bool {
     let rest = rest.trim_start_matches([' ', '\t']);
     rest.is_empty() || rest.starts_with([';', '\n', '\r'])
 }
@@ -254,12 +256,17 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
     }
 }
 
-/// What `prescan` found: the lines to refuse, whether the `auto_accounts` plugin is asked for and
-/// how many `plugin` lines name `implicit_prices` (each one runs it).
+/// What `prescan` found: the lines to refuse, whether the `auto_accounts` plugin is asked for,
+/// how many `plugin` lines name `implicit_prices` (each one runs it), and what the `name_*`
+/// options did.
 pub(super) struct Prescan {
     pub refusals: Vec<Refusal>,
     pub auto_accounts: bool,
     pub implicit_prices: usize,
+    /// The names of the account roots, line by line.
+    pub roots: Roots,
+    /// The lines of a `name_*` option whose value is not a root name: errors, as in the reference.
+    pub bad_root_names: Vec<u32>,
 }
 
 /// Lines to refuse, found without the parser.
@@ -267,6 +274,8 @@ pub(super) fn prescan(text: &str) -> Prescan {
     let mut out = Vec::new();
     let mut wanted = false;
     let mut implicit_runs = 0usize;
+    let mut roots = Roots::new();
+    let mut bad_root_names = Vec::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut offset = 0;
     let mut in_string = false;
@@ -315,6 +324,11 @@ pub(super) fn prescan(text: &str) -> Prescan {
         } else if !was_in_string && starts_with_keyword(raw, "option") {
             match option_name(raw) {
                 Some(name) if HARMLESS_OPTIONS.contains(&name.as_str()) => {}
+                Some(name) if roots::is_option(&name) => match roots.option(line, raw) {
+                    roots::Outcome::Fine => {}
+                    roots::Outcome::NotAName => bad_root_names.push(line),
+                    roots::Outcome::Unsupported => out.push(refuse("option", Some(name))),
+                },
                 name => out.push(refuse("option", name)),
             }
         } else if plainly_fine(raw) || (was_in_string && in_string && !raw.contains('"')) {
@@ -341,6 +355,8 @@ pub(super) fn prescan(text: &str) -> Prescan {
         refusals: out,
         auto_accounts: wanted,
         implicit_prices: implicit_runs,
+        roots,
+        bad_root_names,
     }
 }
 
