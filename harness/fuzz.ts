@@ -782,7 +782,7 @@ function beanJournal(): { text: string; used: string[] } {
 }
 
 // ───────────── Beancount built-in plugins ─────────────
-// Each journal switches `implicit_prices`, `auto_accounts`, `noduplicates` and `sellgains` on now and then. Only these module names, never a configuration
+// Each journal switches `implicit_prices`, `auto_accounts`, `noduplicates`, `sellgains` and `check_commodity` on now and then. Only these module names, never a configuration
 // string (the reference fails to apply the plugin with one, and ledgermill refuses it) and never another plugin. Its own stream,
 // so that the journals a seed gives stay the same apart from these lines.
 const rg = rng(seed ^ 0x7a3b19d5);
@@ -795,6 +795,7 @@ const SELL_GAINS = 'plugin "beancount.plugins.sellgains"';
 const CHECK_COMMODITY = 'plugin "beancount.plugins.check_commodity"';
 // Its own stream too: which currencies get a `commodity` directive.
 const rk = rng(seed ^ 0x5c1e0f93);
+const kint = (n: number) => Math.floor(rk() * n);
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {
   journals: 0,
@@ -822,11 +823,11 @@ let previousJournal = "";
 /** The currencies with a `commodity` directive in the journals of this set (a second one is an error of its own, which these journals avoid). */
 const declared = new Set<string>();
 
-/** `line` before a random top-level line of `text`: never between a transaction's header and its postings. */
-function insertTopLevel(text: string, line: string): string {
+/** `line` before a random top-level line of `text` (drawn with `int`): never between a transaction's header and its postings. */
+function insertTopLevel(text: string, line: string, int: (n: number) => number = gint): string {
   const lines = text.split("\n");
   const spots = Array.from({ length: lines.length }, (_, i) => i).filter((i) => !/^\s+\S/.test(lines[i] ?? ""));
-  lines.splice(spots[gint(spots.length)] ?? 0, 0, line);
+  lines.splice(spots[int(spots.length)] ?? 0, 0, line);
   return lines.join("\n");
 }
 
@@ -874,11 +875,11 @@ function withCommodities(text: string, used: string[]): { text: string; undeclar
   const roll = rk();
   const chanceOf = [1, 0, 0.6][roll < 0.2 ? 0 : roll < 0.4 ? 1 : 2] ?? 0.6;
   let out = text;
-  for (const c of used) {
+  for (const c of uses) {
     if (declared.has(c) || rk() >= chanceOf) continue;
     declared.add(c);
     pluginRuns.commodityDirectives++;
-    out = insertTopLevel(out, `2026-01-0${1 + Math.floor(rk() * 6)} commodity ${c}`);
+    out = insertTopLevel(out, `2026-01-0${1 + kint(6)} commodity ${c}`, kint);
   }
   return { text: out, undeclared: uses.filter((c) => !declared.has(c)).length };
 }
