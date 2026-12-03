@@ -841,8 +841,8 @@ let lastSales: SaleClass[] = [];
 let previousJournal = "";
 /** The currencies with a `commodity` directive in the journals of this set (a second one is an error of its own, which these journals avoid). */
 const declared = new Set<string>();
-/** The `day|from|to` of the same-day price groups of the previous file of this set, so that a group of the next file can meet one across files. */
-let lastGroups: string[] = [];
+/** The day and pair of the same-day price groups of the previous file of this set, so that a group of the next file can meet one across files. */
+let lastGroups: { day: string; from: string; to: string }[] = [];
 
 /** `line` before a random top-level line of `text` (drawn with `int`): never between a transaction's header and its postings. */
 function insertTopLevel(text: string, line: string, int: (n: number) => number = gint): string {
@@ -944,7 +944,7 @@ function implicitCandidates(text: string): { day: string; from: string; to: stri
 function withPriceGroups(text: string, used: string[]): { text: string; groups: number } {
   if (!uchance(0.6)) return { text, groups: 0 };
   const implicit = implicitCandidates(text);
-  const here: string[] = [];
+  const here: { day: string; from: string; to: string }[] = [];
   let out = text;
   const n = 1 + uint(3);
   for (let g = 0; g < n; g++) {
@@ -961,7 +961,7 @@ function withPriceGroups(text: string, used: string[]): { text: string; groups: 
     } else {
       const previous = multi && roll === 1 ? lastGroups : [];
       if (previous.length > 0) {
-        [day, from, to] = upick(previous).split("|") as [string, string, string];
+        ({ day, from, to } = upick(previous));
         pluginRuns.groupsOnPreviousFile++;
       }
       const first = upick(RATE_FAMILIES);
@@ -972,7 +972,7 @@ function withPriceGroups(text: string, used: string[]): { text: string; groups: 
       else if (new Set(rates).size > 1) pluginRuns.groupsScaleOnly++;
     }
     pluginRuns.groups++;
-    here.push(`${day}|${from}|${to}`);
+    here.push({ day, from, to });
     for (const rate of rates) out = insertTopLevel(out, `${day} price ${from} ${rate} ${to}`, uint);
   }
   lastGroups = here;
