@@ -36,8 +36,8 @@ All notable changes to ledgermill are written here. The format follows
   root or in an included file.
 - Beancount: `plugin "beancount.plugins.check_commodity"` is built. A currency used in the units, price or cost of a
   posting, a `balance`, the currencies an `open` allows or either side of a `price`, and declared by no `commodity`
-  directive in any file, is reported once as `missing-commodity` (`details.commodity`, `details.account`: the first
-  account that uses it in the reference's order, null when only `price` directives do), on `<check_commodity>`, line 0,
+  directive in any file, is reported once as `missing-commodity` (`details.commodity`, `details.account`: the
+  smallest account name that uses it, by code point, null when only `price` directives do), on `<check_commodity>`, line 0,
   as in the reference, after the booking and `document` findings and before the pad step. Each `plugin` line of the
   root file runs it once more, nothing is dropped, a configuration string stays refused by name, and more than 256
   lines or 1,000,000 errors is refused as `check-commodity-limit`. See `spec/beancount/check-commodity.md`.
