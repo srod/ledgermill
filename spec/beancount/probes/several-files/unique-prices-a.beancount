@@ -1,4 +1,4 @@
-; The root of a set: the plugin line and a price on 2026-01-02 at line 8. The other files write one the same day.
+; The root of a set: the plugin line and a price on 2026-01-02 at line 7. The other files write one the same day.
 plugin "beancount.plugins.unique_prices"
 
 2026-01-01 open Assets:A
