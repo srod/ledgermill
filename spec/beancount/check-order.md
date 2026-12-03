@@ -41,9 +41,11 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    of another file of a set does not count; a configuration string on it makes the plugin fail to apply, so the step
    does not run; each such line runs the step once more): `Duplicate entry`, walking the entries of the booked list
    (noduplicates.md: nothing a pad adds is in it yet).
+   **The same place holds the step of `plugin "beancount.plugins.check_commodity"`**: `Missing Commodity directive`, on `<check_commodity>`:0, one per currency in the order
+   check-commodity.md gives; it reads the booked list, so a transaction that failed to book is not in it (`check-commodity-order`, `check-commodity-plugins-first`, `-middle`, `-last`).
    **The same place holds the step of `plugin "beancount.plugins.sellgains"`**: `Invalid price vs. proceeds/gains`, walking the booked
    transactions (sellgains.md). **Plugin errors follow the order of the `plugin` lines**: each line is a run at the point where it is
-   written, so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
+   written (`check_commodity` too), so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
    round (`sellgains-plugins`, `sellgains-plugins-reversed`); a line written twice runs twice, in place (`sellgains-twice`).
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).

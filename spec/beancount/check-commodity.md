@@ -143,7 +143,7 @@ copy of a failure as for `noduplicates`; the reason is that the string cannot be
   account is skipped. A price directive is never skipped, whatever the keys. The dialect of those expressions (classes,
   look-around, escapes, flags) is Python's, which the engine does not have and which no probe can bound.
 
-The probes are in `probes/refused/` (not run by the harness). If a later task builds it, it needs a Python literal reader
+The probes are in `probes/refused/` (the harness only formats them). Reading the string would need a Python literal reader
 and the `re` dialect first.
 
 ## Probe
@@ -179,8 +179,7 @@ check-errors.md):
 - `probes/several-files/check-commodity-a.beancount` (the root), `-b`, `-c` (also with the line).
 
 Refused, `probes/refused/` (the harness only formats them): `check-commodity-config-none`, `-empty-string`, `-empty-dict`,
-`-skip`, `-anchored`, `-duplicate-key`, `-skip-all`, `-list`, `-text`, `-value-list`, `-value-number`; (the older `plugin-check-commodity.beancount`, the line and nothing to report, was removed: the line is not refused
-any more).
+`-skip`, `-anchored`, `-duplicate-key`, `-skip-all`, `-list`, `-text`, `-value-list`, `-value-number`.
 
 Command (`show-check-commodity.sh` runs everything through `run-ref.sh`: a Python traceback is replaced by a marker, and
 the two entries a duplicate prints are cut):
