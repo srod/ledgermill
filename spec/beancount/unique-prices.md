@@ -2,7 +2,7 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-03.
 
-Status: engine built (`tests/beancount_unique_prices.rs`); the harness and the docs follow. This note settles which price
+Status: built (`tests/beancount_unique_prices.rs`; the harness compares the probes and the sets, and the fuzzer switches the plugin on). This note settles which price
 entries the plugin compares, when two of them disagree, how many errors it makes, which entry each points at, what it
 changes (nothing), how `implicit_prices` lines written around it change what it sees, and where its errors stand among
 the others. ledgermill's finding is `disagreeing-prices` (an error); a configuration string stays refused by name
@@ -200,6 +200,7 @@ blamed entry's, a real file of the journal. No limit on the number of errors sho
 - `unique-prices-blamed.beancount`: which entry the error points at, for rates written `1 2 1 2`, `1 1 1 2`, `1 2 2 1`, `2 1 1 3`, `1.0 1.00 2`, `1 2 2 2 1 1`, `1 2 3 3`.
 - `unique-prices-blamed-order.beancount`: two groups whose errors point at lines in the opposite order of their first entries.
 - `unique-prices-groups.beancount`: the order of the errors: groups written whole, interleaved, nested, in two quote currencies, with an agreeing pair between.
+- `unique-prices-places-short.beancount`: the same file without the 28- and 32-place pairs, which ledgermill refuses; one error (`-1` against `1`).
 - `unique-prices-metadata.beancount`: metadata under a directive.
 - `unique-prices-implicit.beancount`, `-implicit-reversed.beancount`, `-implicit-off.beancount`: the same journal with
   `unique_prices` first and then `implicit_prices`, with the lines swapped, and with `unique_prices` alone;
@@ -485,8 +486,10 @@ What the plugin does, from the rules above and nothing else:
 - the order of the entries of one transaction when `implicit_prices` runs twice before the line (`10, 11, 10, 11`, as the prices
   table lists them, rather than `10, 10, 11, 11`) is **unprobed**; it can only change which entry of such a group is pointed at.
 
-Still to do, with the harness: `syntax.md`, `check-verdicts.md` (whose counts cover `probes/`: the journals here are new
-probes of that corpus, and `bean-check` rejects most of them) and the sets above in `severalSets` of `harness/compare.ts`.
+The harness compares every probe here with `bean-check` and `bean-query` (the first error, and the prices, cost and value reads of those that give lists),
+the sets above in `severalSets` of `harness/compare.ts`, and the fuzzer writes same-day price groups that agree, agree at other places or disagree, with the line
+before or after an `implicit_prices` line. `unique-prices-places.beancount` is a skip there (`number-too-large`, an expected one); its copy without the 28- and 32-place
+pairs, `unique-prices-places-short.beancount`, is compared instead.
 
 ## Not settled
 

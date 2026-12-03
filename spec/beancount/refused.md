@@ -39,6 +39,7 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `plugin-escaped-name` | accepts, the plugin runs: `\o` in the module name is `o` (auto-accounts.md) | `plugin` (`details.name`, as written) |
 | `plugin-escaped-control` | rejects: `\n` in the module name is a line feed, `<load>:0: Error importing` | `plugin` (`details.name`, as written) |
 | `check-commodity-config-*` | `check_commodity` accepts a string (a Python literal of regular expressions) or fails to apply it, by what the string says; ledgermill refuses any (check-commodity.md) | `plugin` (`details.name`) |
+| `unique-prices-config-*` | rejects: the plugin takes no configuration string (text, `""`, a dict, a number, a list), `<load>:0: Error applying plugin`, and no disagreement is reported (unique-prices.md) | `plugin` (`details.name`) |
 | `sellgains-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and nothing is said about the sale | `plugin` (`details.name`) |
 
 The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them

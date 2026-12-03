@@ -43,9 +43,12 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    (noduplicates.md: nothing a pad adds is in it yet).
    **The same place holds the step of `plugin "beancount.plugins.check_commodity"`**: `Missing Commodity directive`, on `<check_commodity>`:0, one per currency in the order
    check-commodity.md gives; it reads the booked list, so a transaction that failed to book is not in it (`check-commodity-order`, `check-commodity-plugins-first`, `-middle`, `-last`).
+   **The same place holds the step of `plugin "beancount.plugins.unique_prices"`**: `Disagreeing price entries`, one per group of price entries (a day, a commodity and a quote currency) whose rates differ in value, in the order of the groups' first entries, on the
+   file and line of the last entry that has the first entry's rate (unique-prices.md; `unique-prices-order`, `unique-prices-plugins-first`, `-middle`, `-last`). It reads the price entries as they stand at its own line, so the entries an
+   `implicit_prices` line adds are seen only when that line is written before it (`unique-prices-implicit`, `-implicit-reversed`).
    **The same place holds the step of `plugin "beancount.plugins.sellgains"`**: `Invalid price vs. proceeds/gains`, walking the booked
    transactions (sellgains.md). **Plugin errors follow the order of the `plugin` lines**: each line is a run at the point where it is
-   written (`check_commodity` too), so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
+   written (`check_commodity` and `unique_prices` too), so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
    round (`sellgains-plugins`, `sellgains-plugins-reversed`); a line written twice runs twice, in place (`sellgains-twice`).
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
