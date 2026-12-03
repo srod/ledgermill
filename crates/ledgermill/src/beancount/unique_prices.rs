@@ -5,9 +5,13 @@
 //! the last entry whose rate equals the group's first entry's. Nothing is changed: the entries are
 //! only looked at.
 
+use super::implicit_prices;
 use super::plain::{Day, Item};
+use super::plugins::{self, Plugin};
 use super::pydec::Num;
+use crate::model::{Finding, SourceFile};
 use foldhash::HashMap;
+use serde_json::{Value, json};
 use std::cmp::Ordering;
 
 /// The module name that turns the plugin on.
@@ -24,21 +28,76 @@ struct Entry<'a> {
 }
 
 /// A group of entries of one day, commodity and quote currency that do not all have one rate.
-pub(super) struct Disagreement<'a> {
+struct Disagreement<'a> {
     /// The file (index in load order) and line of the entry the error points at.
-    pub file: usize,
-    pub line: u32,
-    pub date: Day,
-    pub currency: &'a str,
-    pub quote: &'a str,
+    file: usize,
+    line: u32,
+    date: Day,
+    currency: &'a str,
+    quote: &'a str,
     /// Every entry of the group in walk order: file, line and rate.
-    pub entries: Vec<(usize, u32, &'a Num)>,
+    entries: Vec<(usize, u32, &'a Num)>,
+}
+
+/// What the findings of every `unique_prices` line of `root_plugins` are, by the number of
+/// `implicit_prices` lines written before the line: a run sees the entries of those runs and no
+/// others. The `Err` is the `construct` of the refusal when a limit is passed.
+pub(super) fn findings_by_run(
+    root_plugins: &[Plugin],
+    items: &[&[Item]],
+    implicit: Option<&implicit_prices::Run>,
+    files: &[&SourceFile],
+) -> Result<HashMap<usize, Vec<Finding>>, &'static str> {
+    let lines = plugins::lines_of(root_plugins, Plugin::UniquePrices);
+    let per_run = plugins::MAX_FINDINGS.checked_div(lines).unwrap_or(0);
+    let name_of = |file: usize| files.get(file).map_or("", |f| f.name.as_str());
+    let mut by_run: HashMap<usize, Vec<Finding>> = HashMap::default();
+    let mut before = 0;
+    for plugin in root_plugins {
+        match plugin {
+            Plugin::ImplicitPrices => before += 1,
+            Plugin::UniquePrices if !by_run.contains_key(&before) => {
+                if implicit.is_some_and(|run| !run.fits(before)) {
+                    return Err("implicit-prices-limit");
+                }
+                let added = implicit.into_iter().flat_map(|run| run.runs(before));
+                let found = find(items, added, per_run).ok_or("unique-prices-limit")?;
+                let found = found.iter().map(|d| {
+                    let entries: Vec<Value> = d
+                        .entries
+                        .iter()
+                        .map(|&(file, line, rate)| {
+                            json!({ "file": name_of(file), "line": line, "rate": rate.to_string() })
+                        })
+                        .collect();
+                    super::finding(
+                        name_of(d.file),
+                        d.line,
+                        "disagreeing-prices",
+                        json!({
+                            "commodity": d.currency,
+                            "currency": d.quote,
+                            "date": d.date.to_string(),
+                            "entries": entries,
+                        }),
+                        format!(
+                            "The price entries of {} in {} on {} disagree.",
+                            d.currency, d.quote, d.date
+                        ),
+                    )
+                });
+                by_run.insert(before, found.collect());
+            }
+            _ => {}
+        }
+    }
+    Ok(by_run)
 }
 
 /// The groups that disagree among the `price` entries of `items` (one list per file, in load
 /// order) and `added` (the entries `implicit_prices` runs made, each with its file), in the order
 /// of each group's first entry. `None` when more than `limit` of them are found.
-pub(super) fn find<'a>(
+fn find<'a>(
     items: &[&'a [Item]],
     added: impl Iterator<Item = &'a (usize, Item)>,
     limit: usize,

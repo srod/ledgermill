@@ -476,12 +476,14 @@ What the plugin does, from the rules above and nothing else:
 - report, per group that disagrees, **one finding on the file and line of the last entry that has the first entry's rate**, in
   the order of the groups' first entries (not of those lines). A proposed `check()` code: `disagreeing-prices` (error), with `details.commodity`,
   `details.currency` (the quote), `details.date` and `details.entries` (for each entry of the group in order: its file, line
-  and rate as written). The message is the reference's text, "Disagreeing price entries";
+  and rate as written). The message is ledgermill's own, naming the pair and the day ("The price entries of BTC in EUR on 2026-01-02 disagree."), not the reference's;
 - change nothing else: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
   journal without the line;
 - cap the lines and the findings as the other plugins do (a proposed `unique-prices-limit`: more than 256 lines or more than
   1,000,000 findings, refused);
-- a parse error stops the checks, as for `noduplicates` and `check_commodity`: ledgermill reports the parser's errors only.
+- a parse error stops the checks, as for `noduplicates` and `check_commodity`: ledgermill reports the parser's errors only;
+- the order of the entries of one transaction when `implicit_prices` runs twice before the line (`10, 11, 10, 11`, as the prices
+  table lists them, rather than `10, 10, 11, 11`) is **unprobed**; it can only change which entry of such a group is pointed at.
 
 Still to do, with the harness: `syntax.md`, `check-verdicts.md` (whose counts cover `probes/`: the journals here are new
 probes of that corpus, and `bean-check` rejects most of them) and the sets above in `severalSets` of `harness/compare.ts`.

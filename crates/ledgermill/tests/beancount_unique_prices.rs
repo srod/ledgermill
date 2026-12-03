@@ -14,8 +14,16 @@ use support::*;
 /// group as `date commodity rate quote @line`.
 fn said(f: &Finding) -> String {
     assert_eq!(f.severity, Severity::Error);
-    assert_eq!(f.message, "Disagreeing price entries");
     let d = &f.details;
+    assert_eq!(
+        f.message,
+        format!(
+            "The price entries of {} in {} on {} disagree.",
+            d["commodity"].as_str().unwrap(),
+            d["currency"].as_str().unwrap(),
+            d["date"].as_str().unwrap()
+        )
+    );
     let entries: Vec<String> = d["entries"]
         .as_array()
         .unwrap()
@@ -31,11 +39,11 @@ fn said(f: &Finding) -> String {
             )
         })
         .collect();
+    // The line the reference prints, whose message is not ledgermill's.
     format!(
-        "{}:{}: {} [{}]",
+        "{}:{}: Disagreeing price entries [{}]",
         f.file,
         f.line,
-        f.message,
         entries.join("; ")
     )
 }
