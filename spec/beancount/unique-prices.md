@@ -2,12 +2,15 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-03.
 
-Status: **to build**. This note settles which price entries the plugin compares, when two of them disagree, how many
-errors it makes, which entry each points at, what it changes (nothing), how `implicit_prices` lines written around it
-change what it sees, and where its errors stand among the others. Nothing of it is in ledgermill yet: today a `plugin`
-line naming any module but `auto_accounts`, `check_commodity`, `implicit_prices`, `noduplicates` and `sellgains` is
-refused by name (`unsupported-syntax`, `details.construct = "plugin"`, auto-accounts.md, refused.md), so a journal with
-this line lists no transaction and the harness shows SKIP.
+Status: engine built (`tests/beancount_unique_prices.rs`); the harness and the docs follow. This note settles which price
+entries the plugin compares, when two of them disagree, how many errors it makes, which entry each points at, what it
+changes (nothing), how `implicit_prices` lines written around it change what it sees, and where its errors stand among
+the others. ledgermill's finding is `disagreeing-prices` (an error); a configuration string stays refused by name
+(`unsupported-syntax`, `details.construct = "plugin"`, auto-accounts.md, refused.md).
+
+One limit of ledgermill, not of the plugin: a number of more than 22 characters is refused whole (number-expressions.md),
+so the 28- and 32-place pairs of `unique-prices-places.beancount` make ledgermill refuse that journal (`number-too-large`)
+where the reference reports them.
 
 ## Rule
 
@@ -459,12 +462,10 @@ From the rules above, in this order:
 
 ## What ledgermill will do
 
-**To build.** Today the line is refused like any module but the five that are built: `unsupported-syntax`,
-`details.construct = "plugin"`, `details.name` the module as written, no transaction listed, the harness SKIP
-(auto-accounts.md, refused.md). A module name with a backslash stays refused the same way, and so does a configuration
-string on this module.
+**Built.** A module name with a backslash stays refused (`unsupported-syntax`, `details.construct = "plugin"`, auto-accounts.md,
+refused.md), and so does a configuration string on this module.
 
-What the built plugin needs, from the rules above and nothing else:
+What the plugin does, from the rules above and nothing else:
 
 - read the line (a configuration string is still refused), run the check **once per line**, only for the lines of the root
   file of a set, in place among the other plugin lines;
@@ -475,16 +476,15 @@ What the built plugin needs, from the rules above and nothing else:
 - report, per group that disagrees, **one finding on the file and line of the last entry that has the first entry's rate**, in
   the order of the groups' first entries (not of those lines). A proposed `check()` code: `disagreeing-prices` (error), with `details.commodity`,
   `details.currency` (the quote), `details.date` and `details.entries` (for each entry of the group in order: its file, line
-  and rate as written). The wording of the reference's message ("Disagreeing price entries") is not needed beyond that;
+  and rate as written). The message is the reference's text, "Disagreeing price entries";
 - change nothing else: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
   journal without the line;
 - cap the lines and the findings as the other plugins do (a proposed `unique-prices-limit`: more than 256 lines or more than
   1,000,000 findings, refused);
 - a parse error stops the checks, as for `noduplicates` and `check_commodity`: ledgermill reports the parser's errors only.
 
-The worker that adds it also updates `spec/README.md`'s finding list, `syntax.md` and `refused.md`, regenerates
-`check-verdicts.md` (whose counts cover `probes/`: the journals here are new probes of that corpus, and `bean-check` rejects
-most of them) and adds the sets above to `severalSets` in `harness/compare.ts`.
+Still to do, with the harness: `syntax.md`, `check-verdicts.md` (whose counts cover `probes/`: the journals here are new
+probes of that corpus, and `bean-check` rejects most of them) and the sets above in `severalSets` of `harness/compare.ts`.
 
 ## Not settled
 

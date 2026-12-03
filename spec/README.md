@@ -124,7 +124,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
 | [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"`: which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
-| [unique-prices](beancount/unique-prices.md) | `plugin "beancount.plugins.unique_prices"` (to build): when two price entries of a pair on one day disagree (equal in value, not in places), one error per group and the entry it points at, what `implicit_prices` lines before and after it change, that nothing is dropped from `prices()` and `value()`, where the error stands, several files, the configuration string (refused) |
+| [unique-prices](beancount/unique-prices.md) | `plugin "beancount.plugins.unique_prices"`: when two price entries of a pair on one day disagree (equal in value, not in places), one error per group and the entry it points at, what `implicit_prices` lines before and after it change, that nothing is dropped from `prices()` and `value()`, where the error stands, several files, the configuration string (refused) |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |
@@ -224,8 +224,8 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 `unsupported-syntax` (error): `details.construct` is one of
 
 - `include`: refused before the parser runs;
-- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates` and `beancount.plugins.sellgains`, which are built
-  ([auto-accounts](beancount/auto-accounts.md), [check-commodity](beancount/check-commodity.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md)), and any of them given a configuration string; refused before the parser runs;
+- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices`, which are built
+  ([auto-accounts](beancount/auto-accounts.md), [check-commodity](beancount/check-commodity.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md), [unique-prices](beancount/unique-prices.md)), and any of them given a configuration string; refused before the parser runs;
 - `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
   `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
   starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
@@ -238,6 +238,7 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 - `check-commodity-limit`: more than 256 `check_commodity` plugin lines, or more than 1,000,000 errors from them;
 - `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
 - `sellgains-limit`: more than 256 `sellgains` plugin lines, or more than 1,000,000 errors from them;
+- `unique-prices-limit`: more than 256 `unique_prices` plugin lines, or more than 1,000,000 errors from them;
 - `average-booking` (`details.account`): an account booked with AVERAGE;
 - `holdings-sum` (`holdings()` of several ledgers only; not expected): a quantity two ledgers print
   for one holding could not be read back to be added.
@@ -250,6 +251,9 @@ the plugin ([auto-accounts](beancount/auto-accounts.md)).
 
 `plugin "beancount.plugins.check_commodity"` is read and adds `missing-commodity` findings only ([check-commodity](beancount/check-commodity.md)); with a configuration string it is refused
 (`refused/check-commodity-config-*`: the reference accepts one, but it is a Python literal of regular expressions, which cannot be settled by probes).
+
+`plugin "beancount.plugins.unique_prices"` is read and adds `disagreeing-prices` findings only ([unique-prices](beancount/unique-prices.md)); with a configuration string it is refused
+(`refused/unique-prices-config-*`: the reference fails to apply the plugin).
 
 `plugin "beancount.plugins.noduplicates"` is read and adds `duplicate-entry` findings only ([noduplicates](beancount/noduplicates.md)); with a configuration string it is refused
 like the other two (`refused/noduplicates-config`: the reference fails to apply it).
@@ -271,6 +275,12 @@ that no `commodity` directive declares. One finding per currency and per plugin 
 `price` directives use); `details.commodity` is the currency. The finding is on `<check_commodity>`, line 0, as in the reference, whichever file the use is in. With several plugins the
 findings come out in the order of the `plugin` lines, after the booking and `document` findings and before the pad step ([check-commodity](beancount/check-commodity.md),
 [check-order](beancount/check-order.md)).
+
+`disagreeing-prices` (error): `plugin "beancount.plugins.unique_prices"` is read and the `price` entries of one day, commodity and quote currency do not all have one rate (equal in value, not in places).
+One finding per such group and per plugin line, on the last entry of the group that has the group's first entry's rate; `details` holds `commodity`, `currency` (the quote), `date` and `entries`
+(each entry of the group in order: `file`, `line`, `rate` as written). The entries are the `price` directives of every file and those of the `implicit_prices` lines written before the plugin line.
+The findings come in the order of each group's first entry, and with several plugins in the order of the `plugin` lines, after the booking and `document` findings and before the pad step
+([unique-prices](beancount/unique-prices.md), [check-order](beancount/check-order.md)).
 
 `proceeds-mismatch` (error): `plugin "beancount.plugins.sellgains"` is read and a transaction with a posting that has a cost and a price brings in
 or pays out more or less than the prices say, by more than one unit of the last place of the coarsest amount written in a currency (the limit is zero when no amount in it has a decimal place, so any difference is reported). The finding is on the
