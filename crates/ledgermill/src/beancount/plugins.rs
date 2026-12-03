@@ -1,7 +1,9 @@
 //! The built-in plugins a `plugin` line can name: the one table of them, so that a new plugin adds
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
-use super::{auto_accounts, check_commodity, implicit_prices, noduplicates, sellgains};
+use super::{
+    auto_accounts, check_commodity, implicit_prices, noduplicates, sellgains, unique_prices,
+};
 
 /// Upper bound on the errors one plugin reports over all its runs, so a file repeating the plugin
 /// line cannot exhaust memory.
@@ -15,6 +17,7 @@ pub(super) enum Plugin {
     ImplicitPrices,
     NoDuplicates,
     SellGains,
+    UniquePrices,
 }
 
 /// How many `plugin` lines naming one module are read before the ledger is refused, so that
@@ -80,6 +83,16 @@ pub(super) const SUPPORTED: &[Supported] = &[
             lines: 256,
             construct: "sellgains-limit",
             message: "Repeating sellgains produces too many errors to handle.",
+        }),
+    },
+    Supported {
+        module: unique_prices::MODULE,
+        plugin: Plugin::UniquePrices,
+        once: false,
+        limit: Some(Limit {
+            lines: 256,
+            construct: "unique-prices-limit",
+            message: "Repeating unique_prices produces too many errors to handle.",
         }),
     },
 ];

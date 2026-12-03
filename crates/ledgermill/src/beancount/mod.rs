@@ -24,6 +24,7 @@ mod pydec;
 mod roots;
 mod sellgains;
 mod text;
+mod unique_prices;
 mod value;
 
 pub(crate) use align::realign;
@@ -379,6 +380,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
     let sale_runs = plugins::lines_of(&root_plugins, Plugin::SellGains);
     let commodity_runs = plugins::lines_of(&root_plugins, Plugin::CheckCommodity);
+    let unique_runs = plugins::lines_of(&root_plugins, Plugin::UniquePrices);
 
     let mut reads = Vec::with_capacity(files.len());
     for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
@@ -757,12 +759,66 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             })
             .collect();
     }
+    // A `unique_prices` run sees the entries of the `implicit_prices` runs written before its line,
+    // so what it reports depends on how many came first.
+    let mut price_findings: HashMap<usize, Vec<Finding>> = HashMap::default();
+    let mut implicit_before = 0;
+    for plugin in &root_plugins {
+        match plugin {
+            Plugin::ImplicitPrices => implicit_before += 1,
+            Plugin::UniquePrices if !price_findings.contains_key(&implicit_before) => {
+                if implicit
+                    .as_ref()
+                    .is_some_and(|run| !run.fits(implicit_before))
+                {
+                    return too_many(files, findings, "implicit-prices-limit", root_names);
+                }
+                let per_run = plugins::MAX_FINDINGS.checked_div(unique_runs).unwrap_or(0);
+                let added = implicit.iter().flat_map(|run| run.runs(implicit_before));
+                let Some(found) = unique_prices::find(&items, added, per_run) else {
+                    return too_many(files, findings, "unique-prices-limit", root_names);
+                };
+                let found = found.iter().map(|d| {
+                    let entries: Vec<Value> = d
+                        .entries
+                        .iter()
+                        .map(|&(file, line, rate)| {
+                            json!({ "file": name_of(check::At { file, line }), "line": line, "rate": rate.to_string() })
+                        })
+                        .collect();
+                    finding(
+                        name_of(check::At { file: d.file, line: d.line }),
+                        d.line,
+                        "disagreeing-prices",
+                        json!({
+                            "commodity": d.currency,
+                            "currency": d.quote,
+                            "date": d.date.to_string(),
+                            "entries": entries,
+                        }),
+                        "Disagreeing price entries",
+                    )
+                });
+                price_findings.insert(implicit_before, found.collect());
+            }
+            _ => {}
+        }
+    }
+    implicit_before = 0;
     for plugin in &root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
-            Plugin::AutoAccounts | Plugin::ImplicitPrices => {}
+            Plugin::UniquePrices => findings.extend(
+                price_findings
+                    .get(&implicit_before)
+                    .into_iter()
+                    .flatten()
+                    .cloned(),
+            ),
+            Plugin::ImplicitPrices => implicit_before += 1,
+            Plugin::AutoAccounts => {}
         }
     }
     findings.extend(
