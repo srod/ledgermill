@@ -758,28 +758,19 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             })
             .collect();
     }
-    // A `unique_prices` run sees the entries of the `implicit_prices` runs written before its line,
-    // so what it reports depends on how many came first.
     let price_findings =
-        match unique_prices::findings_by_run(&root_plugins, &items, implicit.as_ref(), files) {
+        match unique_prices::findings_by_line(&root_plugins, &items, implicit.as_ref(), files) {
             Ok(found) => found,
             Err(construct) => return too_many(files, findings, construct, root_names),
         };
-    let mut implicit_before = 0;
+    let mut price_lines = price_findings.into_iter();
     for plugin in &root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
-            Plugin::UniquePrices => findings.extend(
-                price_findings
-                    .get(&implicit_before)
-                    .into_iter()
-                    .flatten()
-                    .cloned(),
-            ),
-            Plugin::ImplicitPrices => implicit_before += 1,
-            Plugin::AutoAccounts => {}
+            Plugin::UniquePrices => findings.extend(price_lines.next().into_iter().flatten()),
+            Plugin::AutoAccounts | Plugin::ImplicitPrices => {}
         }
     }
     findings.extend(

@@ -517,3 +517,52 @@ fn many_plugin_lines_are_refused_before_they_multiply_the_errors() {
         json!("unique-prices-limit")
     );
 }
+
+/// `count` days' worth of commodities with two rates on one day, written as directives.
+fn two_rates(count: usize) -> String {
+    (0..count)
+        .map(|i| format!("2026-01-02 price C{i} 2 EUR\n2026-01-02 price C{i} 3 EUR\n"))
+        .collect()
+}
+
+#[test]
+fn the_budget_of_findings_is_the_total_over_all_the_lines_not_a_share_of_each() {
+    // 255 lines before `implicit_prices` see nothing wrong; the one after sees 4,000 groups, which
+    // is more than a 256th of 1,000,000 but far below the total.
+    let transactions: String = (0..4000)
+        .map(|i| {
+            format!(
+                "2026-01-02 price C{i} 2 EUR\n2026-01-02 * \"t\"\n  Assets:A  1 C{i} @ 1 EUR\n  Assets:B  -1 EUR\n"
+            )
+        })
+        .collect();
+    let journal = format!(
+        "{}plugin \"beancount.plugins.implicit_prices\"\nplugin \"beancount.plugins.unique_prices\"\n\n2026-01-01 open Assets:A\n2026-01-01 open Assets:B\n{transactions}",
+        "plugin \"beancount.plugins.unique_prices\"\n".repeat(255)
+    );
+    let found = findings("p.beancount", &journal);
+    let found = found.as_array().unwrap();
+    assert_eq!(found.len(), 4000);
+    assert!(
+        found
+            .iter()
+            .all(|f| f["code"] == json!("disagreeing-prices")),
+        "only the line after implicit_prices reports"
+    );
+}
+
+#[test]
+fn more_findings_than_the_total_over_all_the_lines_are_refused() {
+    // 256 lines of 3,907 findings are 1,000,192, which is over; 3,906 would be 999,936.
+    let journal = format!(
+        "{}{}",
+        "plugin \"beancount.plugins.unique_prices\"\n".repeat(256),
+        two_rates(3907)
+    );
+    let found = findings("p.beancount", &journal);
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(
+        found[0]["details"]["construct"],
+        json!("unique-prices-limit")
+    );
+}

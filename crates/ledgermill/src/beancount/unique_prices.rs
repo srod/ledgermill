@@ -39,59 +39,82 @@ struct Disagreement<'a> {
     entries: Vec<(usize, u32, &'a Num)>,
 }
 
-/// What the findings of every `unique_prices` line of `root_plugins` are, by the number of
-/// `implicit_prices` lines written before the line: a run sees the entries of those runs and no
-/// others. The `Err` is the `construct` of the refusal when a limit is passed.
-pub(super) fn findings_by_run(
+/// The findings of each `unique_prices` line of `root_plugins`, in the order of the lines. A line
+/// sees the entries of the `implicit_prices` lines written before it and no others, so two lines
+/// with as many of those before them report the same. All the lines together report at most
+/// [`plugins::MAX_FINDINGS`]; the `Err` is the `construct` of the refusal when a limit is passed.
+pub(super) fn findings_by_line(
     root_plugins: &[Plugin],
     items: &[&[Item]],
     implicit: Option<&implicit_prices::Run>,
     files: &[&SourceFile],
-) -> Result<HashMap<usize, Vec<Finding>>, &'static str> {
-    let lines = plugins::lines_of(root_plugins, Plugin::UniquePrices);
-    let per_run = plugins::MAX_FINDINGS.checked_div(lines).unwrap_or(0);
-    let name_of = |file: usize| files.get(file).map_or("", |f| f.name.as_str());
-    let mut by_run: HashMap<usize, Vec<Finding>> = HashMap::default();
+) -> Result<Vec<Vec<Finding>>, &'static str> {
+    // For each line, how many `implicit_prices` lines come before it.
     let mut before = 0;
+    let mut runs_before: Vec<usize> = Vec::new();
     for plugin in root_plugins {
         match plugin {
             Plugin::ImplicitPrices => before += 1,
-            Plugin::UniquePrices if !by_run.contains_key(&before) => {
-                if implicit.is_some_and(|run| !run.fits(before)) {
-                    return Err("implicit-prices-limit");
-                }
-                let added = implicit.into_iter().flat_map(|run| run.runs(before));
-                let found = find(items, added, per_run).ok_or("unique-prices-limit")?;
-                let found = found.iter().map(|d| {
-                    let entries: Vec<Value> = d
-                        .entries
-                        .iter()
-                        .map(|&(file, line, rate)| {
-                            json!({ "file": name_of(file), "line": line, "rate": rate.to_string() })
-                        })
-                        .collect();
-                    super::finding(
-                        name_of(d.file),
-                        d.line,
-                        "disagreeing-prices",
-                        json!({
-                            "commodity": d.currency,
-                            "currency": d.quote,
-                            "date": d.date.to_string(),
-                            "entries": entries,
-                        }),
-                        format!(
-                            "The price entries of {} in {} on {} disagree.",
-                            d.currency, d.quote, d.date
-                        ),
-                    )
-                });
-                by_run.insert(before, found.collect());
-            }
+            Plugin::UniquePrices => runs_before.push(before),
             _ => {}
         }
     }
-    Ok(by_run)
+    if runs_before.is_empty() {
+        return Ok(Vec::new());
+    }
+    if implicit.is_some_and(|run| !run.fits(before)) {
+        return Err("implicit-prices-limit");
+    }
+    let mut lines_left: HashMap<usize, usize> = HashMap::default();
+    for runs in &runs_before {
+        *lines_left.entry(*runs).or_default() += 1;
+    }
+    // Each distinct report is found once and paid for as many times as it is made.
+    let mut budget = plugins::MAX_FINDINGS;
+    let mut reports: HashMap<usize, Vec<Finding>> = HashMap::default();
+    for (&runs, &lines) in &lines_left {
+        let limit = budget.checked_div(lines).unwrap_or(0);
+        let added = implicit.into_iter().flat_map(|run| run.runs(runs));
+        let found = find(items, added, limit).ok_or("unique-prices-limit")?;
+        budget = budget.saturating_sub(found.len().saturating_mul(lines));
+        reports.insert(runs, found.iter().map(|d| to_finding(d, files)).collect());
+    }
+    Ok(runs_before
+        .iter()
+        .map(|runs| match lines_left.get_mut(runs) {
+            Some(left) if *left > 1 => {
+                *left -= 1;
+                reports.get(runs).cloned().unwrap_or_default()
+            }
+            _ => reports.remove(runs).unwrap_or_default(),
+        })
+        .collect())
+}
+
+fn to_finding(d: &Disagreement, files: &[&SourceFile]) -> Finding {
+    let name_of = |file: usize| files.get(file).map_or("", |f| f.name.as_str());
+    let entries: Vec<Value> = d
+        .entries
+        .iter()
+        .map(|&(file, line, rate)| {
+            json!({ "file": name_of(file), "line": line, "rate": rate.to_string() })
+        })
+        .collect();
+    super::finding(
+        name_of(d.file),
+        d.line,
+        "disagreeing-prices",
+        json!({
+            "commodity": d.currency,
+            "currency": d.quote,
+            "date": d.date.to_string(),
+            "entries": entries,
+        }),
+        format!(
+            "The price entries of {} in {} on {} disagree.",
+            d.currency, d.quote, d.date
+        ),
+    )
 }
 
 /// The groups that disagree among the `price` entries of `items` (one list per file, in load
