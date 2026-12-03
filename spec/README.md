@@ -49,6 +49,7 @@ Each note has:
 - `beancount/probes/` – the probe journals; `beancount/probes/refused/` those ledgermill refuses (not run by the harness).
   `beancount/show-implicit.sh` prints a journal's errors, prices table and the line of each price entry, a traceback hidden (the implicit-prices note uses it).
   `beancount/show-opens.sh` prints the errors and the `open` and `close` directives of a journal, those of a plugin included (the auto-accounts note uses it).
+  `beancount/show-duplicates.sh` prints the errors of a journal, a duplicate's message as the kind and line of each of its two entries, and the transactions `bean-query` lists, one file or a set of several (the noduplicates note uses it).
   `beancount/verdicts.sh` prints bean-check's verdict and first error for every journal of the corpus.
   `beancount/show-format.sh` prints what `bean-format` changes (a ruler, then the changed lines with their numbers), `beancount/format-same.sh` says whether it
   only moved whitespace and kept the ledger, and `beancount/format-model.py` is our model of it, checked against it on random journals (the format note uses all three).
@@ -117,6 +118,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [check-verdicts](beancount/check-verdicts.md) | bean-check's verdict and first error on every journal of the corpus |
 | [auto-accounts](beancount/auto-accounts.md) | `plugin "beancount.plugins.auto_accounts"`: which accounts it opens and when, what errors go away; every other plugin line refused by name |
 | [implicit-prices](beancount/implicit-prices.md) | `plugin "beancount.plugins.implicit_prices"`: which annotations and costs make price entries, duplicates, order in the prices table, effect on `value()` and `holdings()` |
+| [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |
@@ -216,8 +218,8 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 `unsupported-syntax` (error): `details.construct` is one of
 
 - `include`: refused before the parser runs;
-- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts` and `beancount.plugins.implicit_prices`, which are built
-  ([auto-accounts](beancount/auto-accounts.md), [implicit-prices](beancount/implicit-prices.md)), and either of them given a configuration string; refused before the parser runs;
+- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.implicit_prices` and `beancount.plugins.noduplicates`, which are built
+  ([auto-accounts](beancount/auto-accounts.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md)), and any of them given a configuration string; refused before the parser runs;
 - `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
   `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
   starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
@@ -227,6 +229,7 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
   `cost-partial` (`{# 5 EUR}`, `{2 # EUR}`), `cost-merge` (`{..., *}`), `number-too-precise`;
 - `implicit-prices-limit`: more than 256 `implicit_prices` plugin lines, or more than 1,000,000 price entries
   from them;
+- `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
 - `average-booking` (`details.account`): an account booked with AVERAGE;
 - `holdings-sum` (`holdings()` of several ledgers only; not expected): a quantity two ledgers print
   for one holding could not be read back to be added.
@@ -237,8 +240,16 @@ Any of them leaves the Beancount ledger (all its files) with no transaction at a
 use, so `account-not-open` (`never-opened`) and `close-without-open` do not occur for them; every other check is as without
 the plugin ([auto-accounts](beancount/auto-accounts.md)).
 
+`plugin "beancount.plugins.noduplicates"` is read and adds `duplicate-entry` findings only ([noduplicates](beancount/noduplicates.md)); with a configuration string it is refused
+like the other two (`refused/noduplicates-config`: the reference fails to apply it).
+
 `plugin "beancount.plugins.implicit_prices"` is read too and adds no finding: the price annotations and the lots a posting opens become
 `price` entries, which `prices()`, `value()` and `holdings()` use ([implicit-prices](beancount/implicit-prices.md)).
+
+`duplicate-entry` (error): `plugin "beancount.plugins.noduplicates"` is read and an entry (any kind but `price`) is equal to one
+before it in the walk; the finding is on the later copy, `details.type` is its kind (`Transaction`, `Note`, `Open`, ...), `details.previous`
+the line of the copy just before it and `details.previous_file` its file. One finding per copy after the first and per plugin line. It stands after
+the booking and `document` findings and before the pad step ([noduplicates](beancount/noduplicates.md), [check-order](beancount/check-order.md)).
 
 `parse-error` (error): the parser rejects a line (`details.reason` is its message); the
 transactions are not returned. An arithmetic expression that is not one (`(1 + )`) is one too. Some

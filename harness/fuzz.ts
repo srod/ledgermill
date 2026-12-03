@@ -14,7 +14,7 @@
 // there, with their questions. With `--beancount`: random Beancount journals (price directives among seven
 // commodities, lots, price annotations, plain units of either sign) compared against bean-check and bean-query
 // for their transactions and postings, their prices, their cost and, at several dates and commodities,
-// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice) and one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then), each at a random top-level position, never with a configuration string, and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
+// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) and three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice), each at a random top-level position, never with a configuration string; half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
 // priced in both directions at rates whose inverse is not exact (3, 7, 11, 0.3), a few one way, and plain holdings, compared
 // the same way: the evidence for "a pair priced both ways" in spec/beancount/convert-rates.md. Every case must
 // PASS or SKIP; any FAIL is printed with its journal and makes the exit code 1. The summary counts the SKIPs by what
@@ -652,7 +652,7 @@ function beanJournal(): { text: string; used: string[] } {
 }
 
 // ───────────── Beancount built-in plugins ─────────────
-// Each journal switches `implicit_prices` and `auto_accounts` on now and then. Only the two module names, never a configuration
+// Each journal switches `implicit_prices`, `auto_accounts` and `noduplicates` on now and then. Only these module names, never a configuration
 // string (the reference fails to apply the plugin with one, and ledgermill refuses it) and never another plugin. Its own stream,
 // so that the journals a seed gives stay the same apart from these lines.
 const rg = rng(seed ^ 0x7a3b19d5);
@@ -660,8 +660,22 @@ const gint = (n: number) => Math.floor(rg() * n);
 const gchance = (p: number) => rg() < p;
 const IMPLICIT_PRICES = 'plugin "beancount.plugins.implicit_prices"';
 const AUTO_ACCOUNTS = 'plugin "beancount.plugins.auto_accounts"';
+const NO_DUPLICATES = 'plugin "beancount.plugins.noduplicates"';
 /** How many Beancount journals had each plugin on, for the summary. */
-const pluginRuns = { journals: 0, implicitPrices: 0, implicitPricesTwice: 0, autoAccounts: 0, opensDropped: 0, allOpensDropped: 0 };
+const pluginRuns = {
+  journals: 0,
+  implicitPrices: 0,
+  implicitPricesTwice: 0,
+  autoAccounts: 0,
+  opensDropped: 0,
+  allOpensDropped: 0,
+  noDuplicates: 0,
+  noDuplicatesTwice: 0,
+  copies: 0,
+  copiesFromAnotherFile: 0,
+};
+/** The journal built just before, for a copy of one of its entries (a copy in another file of a set). */
+let previousJournal = "";
 
 /** `line` before a random top-level line of `text`: never between a transaction's header and its postings. */
 function insertTopLevel(text: string, line: string): string {
@@ -669,6 +683,38 @@ function insertTopLevel(text: string, line: string): string {
   const spots = Array.from({ length: lines.length }, (_, i) => i).filter((i) => !/^\s+\S/.test(lines[i] ?? ""));
   lines.splice(spots[gint(spots.length)] ?? 0, 0, line);
   return lines.join("\n");
+}
+
+/**
+ * One entry of `text` written again at a random top-level position: a whole transaction (the postings out of order now and
+ * then), a `price` (which the plugin does not report), an `open` or the `balance` line. In a set of files the entry is now and
+ * then one of the journal built before this one.
+ */
+function withCopy(text: string): string {
+  const fromOther = multi && previousJournal !== "" && gchance(0.4);
+  const source = fromOther ? previousJournal : text;
+  const lines = source.split("\n");
+  const roll = gint(20);
+  let copy: string[];
+  if (roll < 14) {
+    const starts = lines.flatMap((l, i) => (/^2026-01-0\d \* /.test(l) ? [i] : []));
+    const at = starts[gint(starts.length)];
+    if (at === undefined) return text;
+    let end = at + 1;
+    while (end < lines.length && /^\s+\S/.test(lines[end] ?? "")) end++;
+    copy = lines.slice(at, end);
+    // The postings in another order: the plugin compares them as a multiset.
+    if (gchance(0.4)) copy = [copy[0] ?? "", ...copy.slice(1).reverse()];
+  } else {
+    const kinds = roll < 17 ? / price / : roll < 19 ? /^2026-01-01 open / : /^2026-01-0\d balance /;
+    const pool = lines.filter((l) => kinds.test(l));
+    const one = pool[gint(pool.length)];
+    if (one === undefined) return text;
+    copy = [one];
+  }
+  pluginRuns.copies++;
+  if (fromOther) pluginRuns.copiesFromAnotherFile++;
+  return insertTopLevel(text, copy.join("\n"));
 }
 
 /**
@@ -703,6 +749,19 @@ function withPlugins(text: string): string {
     }
     out = insertTopLevel(out, AUTO_ACCOUNTS);
   }
+  if (gchance(0.3)) {
+    pluginRuns.noDuplicates++;
+    out = insertTopLevel(out, NO_DUPLICATES);
+    // It runs once per line: each line reports the same copies again.
+    if (gchance(0.15)) {
+      pluginRuns.noDuplicatesTwice++;
+      out = insertTopLevel(out, NO_DUPLICATES);
+    }
+  }
+  // Copies also without the plugin (nothing is reported then), and more of them with it.
+  const copies = gchance(0.5) ? 1 + gint(3) : 0;
+  for (let k = 0; k < copies; k++) out = withCopy(out);
+  previousJournal = out;
   return out;
 }
 
@@ -779,6 +838,8 @@ const MULTI_COMMODITIES = ["EUR", "USD", "XX", "YY"] as const;
 
 /** 2 to 4 files made by the generators above, one Beancount at least, in a shuffled manifest order: the names and the texts. */
 function multiSet(k: number): { name: string; text: string }[] {
+  // A copy comes from a file of this set, never from the one before it.
+  previousJournal = "";
   const n = 2 + int(3);
   const bean = Array.from({ length: n }, () => chance(0.55));
   if (!bean.includes(true)) bean[int(n)] = true;
@@ -871,7 +932,7 @@ console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " -
 if ((beancount && !bothWays) || multi) {
   const p = pluginRuns;
   console.log(
-    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all)`,
+    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file)`,
   );
 }
 if (multi) {

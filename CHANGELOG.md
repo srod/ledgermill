@@ -20,6 +20,26 @@ All notable changes to ledgermill are written here. The format follows
   An invalid token on a later line of a stray run is still not reported; the first error of the file is the same.
   See `spec/beancount/format.md` and `spec/beancount/check-errors.md`.
 
+### Added
+
+- Beancount: `plugin "beancount.plugins.noduplicates"` is built. Every entry equal to one before it in the walk of
+  the checks (any kind but `price`; metadata, comments and the order of postings, tags and links left out; numbers
+  compared as written, places included; costs and prices as booked) is reported as `duplicate-entry` on the later
+  copy, with `details.type`, `details.previous` and `details.previous_file`, after the booking and `document`
+  findings and before the pad step. Each `plugin` line runs it once more, only the root file's lines count in a set,
+  and nothing is dropped. A configuration string stays refused by name, and more than 256 lines or 1,000,000 errors is
+  refused as `noduplicates-limit`. See `spec/beancount/noduplicates.md`.
+- `fuzz.ts --beancount` and `--multi` switch `noduplicates` on now and then and write entries again (transactions,
+  prices, opens, balances; in a set, from the file before); `compare.ts` compares sets with the plugin in either file.
+
+### Changed
+
+- Beancount: a tag or link written twice on a transaction header (`#a #a`) is read once, as the reference does, instead
+  of a `parse-error`.
+- The supported plugins are one table (`plugins.rs`), which the prescan, the refusal text and `format()` read.
+- `spec/beancount/run-ref.sh` also drops the frames of a traceback whose header follows a message on the same line, and
+  `show-implicit.sh` and `show-opens.sh` run the reference through it.
+
 ## 0.3.0 – 2026-12-02
 
 ### Added

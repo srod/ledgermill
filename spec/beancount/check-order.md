@@ -34,6 +34,10 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    comes later. A transaction that fails here is dropped for everything after (balance and pad
    sums, and bean-query).
 3. **Documents**, walking the entries: `File does not exist`.
+   **Between 3 and 4, a step of its own when the root file has `plugin "beancount.plugins.noduplicates"`** (a plugin line
+   of another file of a set does not count; a configuration string on it makes the plugin fail to apply, so the step
+   does not run; each such line runs the step once more): `Duplicate entry`, walking the entries of the booked list
+   (noduplicates.md: nothing a pad adds is in it yet).
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
    The padding transactions are added here.

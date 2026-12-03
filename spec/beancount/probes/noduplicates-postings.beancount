@@ -1,0 +1,83 @@
+; The postings: their order, their number, the decimal places of an amount, an elided amount,
+; a posting flag, an amount that is equal in value but written with other places.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:C
+
+2026-01-02 * "the postings in another order"
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-02 * "the postings in another order"
+  Assets:B  -5 EUR
+  Assets:A   5 EUR
+
+2026-01-03 * "three postings"
+  Assets:A   1 EUR
+  Assets:B   2 EUR
+  Assets:C  -3 EUR
+
+2026-01-03 * "three postings"
+  Assets:C  -3 EUR
+  Assets:A   1 EUR
+  Assets:B   2 EUR
+
+2026-01-04 * "one posting"
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-04 * "one posting"
+  Assets:A   5 EUR
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+  Assets:B  -5 EUR
+
+2026-01-05 * "other places"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-05 * "other places"
+  Assets:A   5.00 EUR
+  Assets:B
+
+2026-01-06 * "elided"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-06 * "elided"
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-07 * "elided with places"
+  Assets:A   5.00 EUR
+  Assets:B
+
+2026-01-07 * "elided with places"
+  Assets:A   5.00 EUR
+  Assets:B  -5.00 EUR
+
+2026-01-08 * "elided with places"
+  Assets:A   5.00 EUR
+  Assets:B
+
+2026-01-08 * "elided with places"
+  Assets:A   5.00 EUR
+  Assets:B  -5 EUR
+
+2026-01-09 * "posting flag"
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-09 * "posting flag"
+ *Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-10 * "another account"
+  Assets:A   5 EUR
+  Assets:B  -5 EUR
+
+2026-01-10 * "another account"
+  Assets:A   5 EUR
+  Assets:C  -5 EUR

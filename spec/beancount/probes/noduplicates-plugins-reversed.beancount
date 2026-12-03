@@ -1,0 +1,12 @@
+; With auto_accounts and implicit_prices, the other way round.
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.noduplicates"
+
+2026-01-02 * "a copy"
+  Assets:X   2 BTC @ 100 EUR
+  Assets:Y
+
+2026-01-02 * "a copy"
+  Assets:X   2 BTC @ 100 EUR
+  Assets:Y

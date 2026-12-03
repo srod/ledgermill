@@ -124,6 +124,14 @@ const severalSets: string[][] = [
   ["implicit-a.beancount", "implicit-b.beancount"],
   ["implicit-b.beancount", "implicit-a.beancount"],
   ["implicit-a.beancount", "c.journal", "implicit-b.beancount"],
+  // noduplicates: the root's plugin line makes the check run over every file, a copy in another file is blamed on the
+  // later of the two in the walk, and with the line only in the second file nothing runs (spec/beancount/noduplicates.md).
+  ["noduplicates-a.beancount", "noduplicates-b.beancount"],
+  ["noduplicates-b.beancount", "noduplicates-a.beancount"],
+  ["noduplicates-a.beancount", "c.journal", "noduplicates-b.beancount"],
+  // The same date and line in two files: the file loaded later is blamed, in either order.
+  ["noduplicates-same-line-1.beancount", "noduplicates-same-line-2.beancount"],
+  ["noduplicates-same-line-2.beancount", "noduplicates-same-line-1.beancount"],
   // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
   ["root-actifs.beancount", "uses-assets.beancount"],
   ["uses-assets.beancount", "root-actifs.beancount"],

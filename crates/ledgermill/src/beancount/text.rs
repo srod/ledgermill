@@ -3,8 +3,8 @@
 //! expressions would make it panic).
 
 use super::expr::{self, Expressions};
+use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
-use super::{auto_accounts, implicit_prices};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -252,13 +252,11 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
     }
 }
 
-/// What `prescan` found: the lines to refuse, whether the `auto_accounts` plugin is asked for,
-/// how many `plugin` lines name `implicit_prices` (each one runs it), and what the `name_*`
-/// options did.
+/// What `prescan` found: the lines to refuse, the plugins asked for (one entry per `plugin` line, in
+/// line order) and what the `name_*` options did.
 pub(super) struct Prescan {
     pub refusals: Vec<Refusal>,
-    pub auto_accounts: bool,
-    pub implicit_prices: usize,
+    pub plugins: Vec<Plugin>,
     /// The names of the account roots, line by line.
     pub roots: Roots,
     /// The lines of a `name_*` option whose value is not a root name: errors, as in the reference.
@@ -268,8 +266,7 @@ pub(super) struct Prescan {
 /// Lines to refuse, found without the parser.
 pub(super) fn prescan(text: &str) -> Prescan {
     let mut out = Vec::new();
-    let mut wanted = false;
-    let mut implicit_runs = 0usize;
+    let mut asked: Vec<Plugin> = Vec::new();
     let mut roots = Roots::new();
     let mut bad_root_names = Vec::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -293,25 +290,27 @@ pub(super) fn prescan(text: &str) -> Prescan {
         if !was_in_string && starts_with_keyword(raw, "include") {
             out.push(refuse("include", None));
         } else if !was_in_string && starts_with_keyword(raw, "plugin") {
-            // Each `implicit_prices` line runs it again; `auto_accounts` runs once however often it
-            // is named. Any configuration string makes the reference fail to apply the plugin.
+            // Any configuration string makes the reference fail to apply the plugin.
             match plugin_line(from_line) {
-                PluginLine::Named {
-                    module: auto_accounts::MODULE,
-                    config: false,
-                } => wanted = true,
-                PluginLine::Named {
-                    module: implicit_prices::MODULE,
-                    config: false,
-                } => {
-                    const MAX_IMPLICIT_PLUGIN_LINES: usize = 256;
-                    implicit_runs += 1;
-                    if implicit_runs == MAX_IMPLICIT_PLUGIN_LINES + 1 {
-                        out.push(refuse("implicit-prices-limit", None));
+                PluginLine::Named { module, config } => {
+                    match plugins::named(module).filter(|_| !config) {
+                        Some(supported) => {
+                            // Past its limit the ledger is refused, so the list stops growing.
+                            let past = supported.limit.as_ref().is_some_and(|limit| {
+                                plugins::lines_of(&asked, supported.plugin) > limit.lines
+                            });
+                            if !past && !(supported.once && asked.contains(&supported.plugin)) {
+                                asked.push(supported.plugin);
+                            }
+                            if let Some(limit) = &supported.limit
+                                && !past
+                                && plugins::lines_of(&asked, supported.plugin) > limit.lines
+                            {
+                                out.push(refuse(limit.construct, None));
+                            }
+                        }
+                        None => out.push(refuse("plugin", Some(module.to_string()))),
                     }
-                }
-                PluginLine::Named { module, .. } => {
-                    out.push(refuse("plugin", Some(module.to_string())));
                 }
                 // The parser gives the syntax error, on the line the reference gives it.
                 PluginLine::Malformed => {}
@@ -350,8 +349,7 @@ pub(super) fn prescan(text: &str) -> Prescan {
     }
     Prescan {
         refusals: out,
-        auto_accounts: wanted,
-        implicit_prices: implicit_runs,
+        plugins: asked,
         roots,
         bad_root_names,
     }
@@ -538,6 +536,90 @@ fn single_braces(line: &str, mut in_string: bool) -> String {
         }
     }
     out
+}
+
+/// The header of a transaction, `note` or `document` with a tag or a link written twice: the
+/// reference reads the second as the first, the parser objects, so the second is blanked
+/// (spec/beancount/noduplicates.md). `None` when there is nothing to blank.
+fn repeated_labels_blanked(line: &str) -> Option<String> {
+    let shaped = line.get(..10).is_some_and(|date| {
+        date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+    });
+    let keyword = line.get(10..)?.split_whitespace().next()?;
+    if !shaped
+        || !line.contains(['#', '^'])
+        || [
+            "open",
+            "close",
+            "commodity",
+            "price",
+            "balance",
+            "pad",
+            "event",
+            "query",
+            "custom",
+        ]
+        .contains(&keyword)
+    {
+        return None;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    let mut blank: Vec<(usize, usize)> = Vec::new();
+    let mut in_string = false;
+    let mut token_at: Option<usize> = None;
+    let mut chars = line.char_indices().peekable();
+    let mut previous_blank = true;
+    while let Some((at, c)) = chars.next() {
+        if in_string {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => in_string = false,
+                _ => {}
+            }
+            previous_blank = false;
+            continue;
+        }
+        let ends = c.is_whitespace() || c == ';';
+        if let Some(start) = token_at
+            && ends
+        {
+            let token = line.get(start..at)?;
+            if seen.contains(&token) {
+                blank.push((start, at));
+            } else {
+                seen.push(token);
+            }
+            token_at = None;
+        }
+        if c == ';' {
+            break;
+        }
+        match c {
+            '"' => in_string = true,
+            '#' | '^' if previous_blank => token_at = Some(at),
+            _ => {}
+        }
+        previous_blank = c.is_whitespace();
+    }
+    if let Some(start) = token_at {
+        let token = line.get(start..)?;
+        if seen.contains(&token) {
+            blank.push((start, line.len()));
+        }
+    }
+    if blank.is_empty() {
+        return None;
+    }
+    let mut out = line.to_string();
+    for (start, end) in blank {
+        out.replace_range(start..end, &" ".repeat(end - start));
+    }
+    Some(out)
 }
 
 /// An indented line of two or more tags and links, `  #a ^b`: the parser reads one per line.
@@ -1055,10 +1137,7 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && starts_with_keyword(body, "plugin")
             && matches!(
                 plugin_line(body),
-                PluginLine::Named {
-                    module: auto_accounts::MODULE | implicit_prices::MODULE,
-                    config: false,
-                }
+                PluginLine::Named { module, config: false } if plugins::named(module).is_some()
             );
         if !was_in_string
             && (is_margin_comment(body)
@@ -1113,6 +1192,12 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && let Cow::Owned(dropped) = trailing_dots_dropped(&line, was_in_string)
         {
             line = Cow::Owned(dropped);
+        }
+        if !was_in_string
+            && !indented
+            && let Some(blanked) = repeated_labels_blanked(&line)
+        {
+            line = Cow::Owned(blanked);
         }
         if !was_in_string && indented && is_tag_line(&line) {
             line = Cow::Owned(format!("  ;{line}"));

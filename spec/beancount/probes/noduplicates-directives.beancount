@@ -1,0 +1,52 @@
+; Every kind of entry, written twice: open, close, pad, balance, note, event, commodity,
+; custom, document, query, a transaction, and price; and two notes that differ only by a tag.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:C
+2026-01-01 open Equity:Pad
+
+2026-01-02 close Assets:B
+2026-01-02 close Assets:B
+
+2026-01-02 pad Assets:C Equity:Pad
+2026-01-02 pad Assets:C Equity:Pad
+
+2026-01-02 note Assets:A "the same note"
+2026-01-02 note Assets:A "the same note"
+
+2026-01-02 event "place" "here"
+2026-01-02 event "place" "here"
+
+2026-01-02 balance Assets:A 0 EUR
+2026-01-02 balance Assets:A 0 EUR
+
+2026-01-03 commodity ZZZ
+2026-01-03 commodity ZZZ
+
+2026-01-03 custom "budget" "x" 1 EUR
+2026-01-03 custom "budget" "x" 1 EUR
+
+2026-01-03 document Assets:A "/nonexistent/statement.pdf"
+2026-01-03 document Assets:A "/nonexistent/statement.pdf"
+
+2026-01-03 query "q" "SELECT 1"
+2026-01-03 query "q" "SELECT 1"
+
+2026-01-03 * "a transaction"
+  Assets:A   5 EUR
+  Assets:C
+
+2026-01-03 * "a transaction"
+  Assets:A   5 EUR
+  Assets:C
+
+2026-01-03 price AAA 1 EUR
+2026-01-03 price AAA 1 EUR
+
+2026-01-04 balance Assets:C 5 EUR
+
+2026-01-04 note Assets:A "the same note" #one
+2026-01-04 note Assets:A "the same note" #two

@@ -1,0 +1,13 @@
+2026-01-01 open Assets:C
+
+2026-01-02 * "in both files"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "twice in the second file"
+  Assets:A   2 EUR
+  Assets:B
+
+2026-01-04 * "twice in the second file"
+  Assets:A   2 EUR
+  Assets:B

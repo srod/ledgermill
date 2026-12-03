@@ -1,0 +1,99 @@
+; What makes two transactions different on the header line: the flag, the payee and the
+; narration, the tags (a pushed one too) and the links. Each pair below is on one date; the second
+; copy of a pair that the plugin calls equal is the only error.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 ! "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "shop" "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "shop | coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "shop" "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "shop" "tea"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-05 * "coffee" #one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-05 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-06 * "coffee" #one #two
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-06 * "coffee" #two #one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-07 * "coffee" #one #one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-07 * "coffee" #one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-08 * "coffee" #one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-08 * "coffee" #three
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-09 * "coffee" ^one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-09 * "coffee" ^two
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-10 ! "coffee" #one ^one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-10 * "coffee" #one ^one
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-11 * "coffee" ^one ^two
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-11 * "coffee" ^two ^one
+  Assets:A   5 EUR
+  Assets:B
+
+pushtag #pushed
+
+2026-01-12 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+poptag #pushed
+
+2026-01-12 * "coffee"
+  Assets:A   5 EUR
+  Assets:B

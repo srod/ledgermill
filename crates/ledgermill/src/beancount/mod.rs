@@ -16,7 +16,9 @@ mod check;
 mod expr;
 mod implicit_prices;
 mod lima;
+mod noduplicates;
 mod plain;
+mod plugins;
 mod pydec;
 mod roots;
 mod text;
@@ -31,7 +33,9 @@ use crate::model::{
 };
 use foldhash::{HashMap, HashSet};
 use plain::{BookFailure, Day, IssueKind, Item, Method, ParseIssue};
+use plugins::Plugin;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 /// Files ending in `.beancount` or `.bean` are Beancount.
 pub(crate) fn is_beancount(name: &str) -> bool {
@@ -72,7 +76,13 @@ fn finding(
     }
 }
 
-fn unsupported(file: &str, line: u32, construct: &str, extra: Value, message: &str) -> Finding {
+fn unsupported(
+    file: &str,
+    line: u32,
+    construct: &str,
+    extra: Value,
+    message: impl Into<String>,
+) -> Finding {
     let mut details = json!({ "construct": construct });
     if let (Some(map), Some(extra)) = (details.as_object_mut(), extra.as_object()) {
         for (k, v) in extra {
@@ -82,12 +92,15 @@ fn unsupported(file: &str, line: u32, construct: &str, extra: Value, message: &s
     finding(file, line, "unsupported-syntax", details, message)
 }
 
-fn refusal_message(construct: &str) -> &'static str {
+fn refusal_message(construct: &str) -> Cow<'static, str> {
+    if construct == "plugin" {
+        return plugins::refusal_message().into();
+    }
+    if let Some(message) = plugins::limit_message(construct) {
+        return message.into();
+    }
     match construct {
         "include" => "Including other files is not supported.",
-        "plugin" => {
-            "This plugin is not supported: only beancount.plugins.auto_accounts and beancount.plugins.implicit_prices are, without a configuration string."
-        }
         "option" => "This option is not supported yet.",
         "number-expression" => {
             "This arithmetic is not supported yet: put a sign in front of a sign, or a sum after `~`, in parentheses."
@@ -99,11 +112,9 @@ fn refusal_message(construct: &str) -> &'static str {
         "inferred-cost" => "A lot cost to work out is not supported in this form.",
         "average-booking" => "AVERAGE booking is not supported.",
         "number-too-precise" => "This number needs more digits than are handled.",
-        "implicit-prices-limit" => {
-            "Repeating implicit_prices produces too many price entries to handle."
-        }
         _ => "This is not supported yet.",
     }
+    .into()
 }
 
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
@@ -304,14 +315,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // Lines refused before the parser runs: it would look for included files on disk, and a
     // few numbers would stop it. A refusal in any file refuses the ledger: what the other files
     // would give next to it is not the answer.
-    let mut root_plugins = (false, 0);
+    let mut root_plugins: Vec<Plugin> = Vec::new();
     let mut root_names = AccountRoots::default();
     // Each file is read with its own names for the roots, and the ledger's are the root file's.
     let mut file_roots = Vec::with_capacity(files.len());
     for (at, file) in files.iter().enumerate() {
         let prescan = text::prescan(&file.content);
         if at == 0 {
-            root_plugins = (prescan.auto_accounts, prescan.implicit_prices);
+            root_plugins = prescan.plugins.clone();
             root_names = prescan.roots.finished();
         }
         file_roots.push((prescan.roots, prescan.bad_root_names));
@@ -332,11 +343,13 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     if !findings.is_empty() {
         return nothing_but(findings, root_names);
     }
-    let (auto_accounts_asked, implicit_runs) = root_plugins;
+    let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
+    let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
+    let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
 
     let mut reads = Vec::with_capacity(files.len());
     for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
-        match lima::read(&file.content, bad_names) {
+        match lima::read(&file.content, bad_names, duplicate_runs > 0) {
             Ok(read) => reads.push(read),
             Err(issues) => findings.extend(
                 issues
@@ -382,6 +395,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let mut refused = false;
     // The entries the `implicit_prices` plugin adds, when a `plugin` line asks for it.
     let mut implicit = (implicit_runs > 0).then(implicit_prices::Run::default);
+    // What the `noduplicates` plugin compares: the booked transactions here, the other entries as
+    // read.
+    let mut compared: Vec<noduplicates::Seen> = Vec::new();
 
     // Booking sees the entries of all the files as one list, by date and then line (a line shared
     // by two files in file order, as the sort is stable), which is the order of one file as read.
@@ -509,6 +525,17 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                         if let Some(run) = implicit.as_mut() {
                             run.transaction(index, tx.date, tx.line, &booked.postings);
                         }
+                        if duplicate_runs > 0 {
+                            compared.push(noduplicates::Seen {
+                                file: index,
+                                print: plain::Fingerprint {
+                                    date: tx.date,
+                                    line: tx.line,
+                                    kind: "Transaction",
+                                    key: noduplicates::transaction_key(tx, &booked.postings),
+                                },
+                            });
+                        }
                         let postings = booked.postings.iter().map(posting).collect();
                         // The checks take what the postings hold; nothing is copied for them.
                         kept.push(check::Kept {
@@ -572,6 +599,52 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         details: json!({ "construct": "document" }),
         message: "The file of a document is not looked for; a missing one is not reported.".into(),
     }));
+    if duplicate_runs > 0 {
+        compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
+            read.fingerprints
+                .iter()
+                .map(move |print| noduplicates::Seen {
+                    file,
+                    print: print.clone(),
+                })
+        }));
+        // More than MAX_FINDINGS errors over all the runs is refused, and the walk stops at that many.
+        let per_run = noduplicates::MAX_FINDINGS
+            .checked_div(duplicate_runs)
+            .unwrap_or(0);
+        let Some(duplicates) = noduplicates::find(compared, per_run) else {
+            let root_name = files.first().map_or("", |f| f.name.as_str());
+            findings.push(unsupported(
+                root_name,
+                0,
+                "noduplicates-limit",
+                json!({}),
+                refusal_message("noduplicates-limit"),
+            ));
+            let ranks = ranks(files);
+            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+            return nothing_but(findings, root_names);
+        };
+        // Each `plugin` line is a run of its own, and reports the same copies again.
+        for _ in 0..duplicate_runs {
+            findings.extend(duplicates.iter().map(|d| {
+                finding(
+                    name_of(check::At {
+                        file: d.file,
+                        line: d.line,
+                    }),
+                    d.line,
+                    "duplicate-entry",
+                    json!({
+                        "type": d.kind,
+                        "previous": d.previous_line,
+                        "previous_file": files.get(d.previous_file).map_or("", |f| f.name.as_str()),
+                    }),
+                    "This entry is the same as an earlier one.",
+                )
+            }));
+        }
+    }
     findings.extend(
         checked
             .problems

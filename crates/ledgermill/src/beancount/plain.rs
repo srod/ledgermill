@@ -68,7 +68,24 @@ pub(super) struct RawTransaction {
     pub flag: char,
     pub payee: Option<String>,
     pub narration: Option<String>,
+    /// How many strings the header has (0, 1 or 2): an empty payee reads as none, and a plugin that
+    /// compares entries tells it from a missing one. Read only when such a plugin is on.
+    pub header_strings: usize,
+    /// The tags, pushed ones included, as a sorted set; read only when a plugin compares entries.
+    pub tags: Vec<String>,
+    /// The links, as a sorted set; read only when a plugin compares entries.
+    pub links: Vec<String>,
     pub postings: Vec<RawPosting>,
+}
+
+/// What a plugin that compares entries needs of one that is not a transaction (`price` excepted):
+/// its kind as the reference names it, and its fields as a string (spec/beancount/noduplicates.md).
+#[derive(Debug, Clone)]
+pub(super) struct Fingerprint {
+    pub date: Day,
+    pub line: u32,
+    pub kind: &'static str,
+    pub key: String,
 }
 
 /// A directive that matters to transactions, in the order the reference tool processes them.
@@ -162,6 +179,9 @@ pub(super) struct Read {
     pub errors: Vec<ParseIssue>,
     /// The lines of the postings, `balance` and `price` of those entries.
     pub left_out: Vec<u32>,
+    /// The fingerprints of every directive but `price`, when asked for; transactions are left to
+    /// the caller, which has them booked.
+    pub fingerprints: Vec<Fingerprint>,
 }
 
 /// What the parser objected to.

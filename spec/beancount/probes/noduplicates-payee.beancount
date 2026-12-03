@@ -1,0 +1,30 @@
+; An empty payee is not no payee: `* "" "coffee"` and `* "coffee"` are different transactions, and
+; two with an empty payee are the same one.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "" "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-02 * "coffee"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "" "tea"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-03 * "" "tea"
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * "" ""
+  Assets:A   5 EUR
+  Assets:B
+
+2026-01-04 * ""
+  Assets:A   5 EUR
+  Assets:B
