@@ -1,0 +1,10 @@
+; The same journal, the plugin lines the other way round: the findings are the same. The file writes no `open` (auto_accounts adds them).
+; The prices the plugin adds are price entries over currencies the postings already name, so they change nothing.
+plugin "beancount.plugins.check_commodity"
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.auto_accounts"
+
+2026-01-02 * "a price and a cost"
+  Assets:X   2 BTC @ 100 USD
+  Assets:Y   1 ETH {5 DAI}
+  Assets:Z

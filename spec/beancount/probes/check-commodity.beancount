@@ -1,0 +1,22 @@
+; Which currencies the plugin reports: EUR is declared, the others are not.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 commodity EUR
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "units in USD, twice"
+  Assets:A   5 USD
+  Assets:B  -5 USD
+
+2026-01-03 * "units in USD again, and GBP"
+  Assets:A   5 USD
+  Assets:B  -5 USD
+
+2026-01-04 * "GBP"
+  Assets:A   2 GBP
+  Assets:B  -2 GBP
+
+2026-01-05 * "EUR is declared"
+  Assets:A   1 EUR
+  Assets:B  -1 EUR

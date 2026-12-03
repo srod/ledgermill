@@ -1,0 +1,9 @@
+; The pad step runs after the plugins, so the padding transaction is not seen: the finding names the account of the
+; balance, not the source account of the pad, although that one sorts first (Assets:S < Liabilities:T).
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:S
+2026-01-01 open Liabilities:T
+
+2026-01-02 pad Liabilities:T Assets:S
+2026-01-03 balance Liabilities:T  -7 PDB

@@ -1,0 +1,39 @@
+; Places a currency can be written that the plugin does not read, and a declaration on another date.
+option "operating_currency" "OPC"
+option "conversion_currency" "CNV"
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Pad
+2026-01-01 open Equity:Opening
+2026-01-01 open Assets:Meta
+  kind: 3 OMT
+2026-01-01 commodity DEC
+  kind: 3 CMT
+
+; Declared after its use (date), written before it in the file.
+2026-03-01 commodity LATE
+; Declared on the day of its use.
+2026-01-03 commodity SAME
+
+2026-01-02 * "LATE used before its declaration"
+  Assets:Cash   1 LATE
+  Equity:Opening
+
+2026-01-03 * "SAME used on the day of its declaration"
+  Assets:Cash   1 SAME
+  Equity:Opening
+
+2026-01-04 note Assets:Cash "a note that says 5 NTE"
+2026-01-04 event "kind" "an event that says 5 EVT"
+2026-01-04 query "q" "SELECT 5 QRY"
+2026-01-04 custom "c" 5 CUS "text" TRUE 2026-01-01 Assets:Cash
+2026-01-04 pad Assets:Pad Equity:Opening
+2026-01-05 balance Assets:Pad  7 PDB
+
+2026-01-06 * "DEC is declared"
+  Assets:Cash   1 DEC
+  Equity:Opening
+    note: 9 PMT
+
+2026-01-07 balance Assets:Cash  1.00 ~ 0.5 DEC

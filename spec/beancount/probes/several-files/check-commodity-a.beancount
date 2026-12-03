@@ -1,0 +1,15 @@
+; The root of a set: the plugin line, and the accounts. DECL has its commodity directive in the other file.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 commodity EUR
+2026-01-01 open Assets:Z
+2026-01-01 open Assets:Y
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "USD and GBP here, DECL is declared in the other file"
+  Assets:Z   1 USD
+  Assets:Y   1 DECL
+  Assets:Z   1 GBP
+  Equity:Opening  -1 USD
+  Equity:Opening  -1 DECL
+  Equity:Opening  -1 GBP

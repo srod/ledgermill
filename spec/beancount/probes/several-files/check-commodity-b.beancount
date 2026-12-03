@@ -1,0 +1,9 @@
+; No plugin line. It declares DECL (used by the root), uses GBP on an account that sorts before the root's one, and CAD.
+2026-01-01 commodity DECL
+2026-01-01 open Assets:A
+
+2026-01-03 * "GBP on Assets:A, CAD only here"
+  Assets:A   1 GBP
+  Assets:A   1 CAD
+  Equity:Opening  -1 GBP
+  Equity:Opening  -1 CAD

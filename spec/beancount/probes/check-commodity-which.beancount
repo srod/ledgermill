@@ -1,0 +1,43 @@
+; A currency used in several places: one finding, naming one account. Which account, and in what order are they listed?
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:M
+2026-01-01 open Assets:Z
+2026-01-01 open Equity:Opening
+2026-01-01 open Assets:B   XC
+2026-01-01 open Assets:Y   XD
+
+; XA: first on Assets:Z (earlier), later on Assets:A.
+2026-01-02 * "XA on Z first"
+  Assets:Z   1 XA
+  Equity:Opening
+
+2026-01-03 * "XA on A later"
+  Assets:A   1 XA
+  Equity:Opening
+
+; XB: first on Assets:A (earlier), later on Assets:Z; the second one is written first in the file.
+2026-01-05 * "XB on Z, written first but later"
+  Assets:Z   1 XB
+  Equity:Opening
+
+2026-01-04 * "XB on A, written second but earlier"
+  Assets:A   1 XB
+  Equity:Opening
+
+; XC: an open constraint on Assets:B and a posting on Assets:M (after in file order).
+2026-01-06 * "XC on M"
+  Assets:M   1 XC
+  Equity:Opening
+
+; XD: a posting on Assets:A, and an open constraint on Assets:Y declared earlier in the file.
+2026-01-07 * "XD on A"
+  Assets:A   1 XD
+  Equity:Opening
+
+; XE: the price directive, and a posting on Assets:M later.
+2026-01-08 price XE 1 EUR
+2026-01-09 * "XE on M"
+  Assets:M   1 XE
+  Equity:Opening

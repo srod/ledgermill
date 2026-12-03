@@ -1,7 +1,7 @@
 //! The built-in plugins a `plugin` line can name: the one table of them, so that a new plugin adds
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
-use super::{auto_accounts, implicit_prices, noduplicates, sellgains};
+use super::{auto_accounts, check_commodity, implicit_prices, noduplicates, sellgains};
 
 /// Upper bound on the errors one plugin reports over all its runs, so a file repeating the plugin
 /// line cannot exhaust memory.
@@ -11,6 +11,7 @@ pub(super) const MAX_FINDINGS: usize = 1_000_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Plugin {
     AutoAccounts,
+    CheckCommodity,
     ImplicitPrices,
     NoDuplicates,
     SellGains,
@@ -40,6 +41,16 @@ pub(super) const SUPPORTED: &[Supported] = &[
         plugin: Plugin::AutoAccounts,
         once: true,
         limit: None,
+    },
+    Supported {
+        module: check_commodity::MODULE,
+        plugin: Plugin::CheckCommodity,
+        once: false,
+        limit: Some(Limit {
+            lines: 256,
+            construct: "check-commodity-limit",
+            message: "Repeating check_commodity produces too many errors to handle.",
+        }),
     },
     Supported {
         module: implicit_prices::MODULE,

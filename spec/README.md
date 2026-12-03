@@ -51,6 +51,7 @@ Each note has:
   `beancount/show-opens.sh` prints the errors and the `open` and `close` directives of a journal, those of a plugin included (the auto-accounts note uses it).
   `beancount/show-duplicates.sh` prints the errors of a journal, a duplicate's message as the kind and line of each of its two entries, and the transactions `bean-query` lists, one file or a set of several (the noduplicates note uses it).
   `beancount/show-sellgains.sh` prints the errors of a journal, one line each (the transaction a copy of it is cut), and with `-d` whether the postings `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the sellgains note uses it).
+  `beancount/show-check-commodity.sh` prints the errors of a journal one line each, and with `-d` whether what `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the check-commodity note uses it).
   `beancount/verdicts.sh` prints bean-check's verdict and first error for every journal of the corpus.
   `beancount/show-format.sh` prints what `bean-format` changes (a ruler, then the changed lines with their numbers), `beancount/format-same.sh` says whether it
   only moved whitespace and kept the ledger, and `beancount/format-model.py` is our model of it, checked against it on random journals (the format note uses all three).
@@ -121,6 +122,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [implicit-prices](beancount/implicit-prices.md) | `plugin "beancount.plugins.implicit_prices"`: which annotations and costs make price entries, duplicates, order in the prices table, effect on `value()` and `holdings()` |
 | [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
+| [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"`: which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |
@@ -220,8 +222,8 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 `unsupported-syntax` (error): `details.construct` is one of
 
 - `include`: refused before the parser runs;
-- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates` and `beancount.plugins.sellgains`, which are built
-  ([auto-accounts](beancount/auto-accounts.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md)), and any of them given a configuration string; refused before the parser runs;
+- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates` and `beancount.plugins.sellgains`, which are built
+  ([auto-accounts](beancount/auto-accounts.md), [check-commodity](beancount/check-commodity.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md)), and any of them given a configuration string; refused before the parser runs;
 - `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
   `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
   starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
@@ -231,6 +233,7 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
   `cost-partial` (`{# 5 EUR}`, `{2 # EUR}`), `cost-merge` (`{..., *}`), `number-too-precise`;
 - `implicit-prices-limit`: more than 256 `implicit_prices` plugin lines, or more than 1,000,000 price entries
   from them;
+- `check-commodity-limit`: more than 256 `check_commodity` plugin lines, or more than 1,000,000 errors from them;
 - `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
 - `sellgains-limit`: more than 256 `sellgains` plugin lines, or more than 1,000,000 errors from them;
 - `average-booking` (`details.account`): an account booked with AVERAGE;
@@ -242,6 +245,9 @@ Any of them leaves the Beancount ledger (all its files) with no transaction at a
 `plugin "beancount.plugins.auto_accounts"` is read, not refused: the accounts a file uses and never opens are open from their first
 use, so `account-not-open` (`never-opened`) and `close-without-open` do not occur for them; every other check is as without
 the plugin ([auto-accounts](beancount/auto-accounts.md)).
+
+`plugin "beancount.plugins.check_commodity"` is read and adds `missing-commodity` findings only ([check-commodity](beancount/check-commodity.md)); with a configuration string it is refused
+(`refused/check-commodity-config-*`: the reference accepts one, but it is a Python literal of regular expressions, which cannot be settled by probes).
 
 `plugin "beancount.plugins.noduplicates"` is read and adds `duplicate-entry` findings only ([noduplicates](beancount/noduplicates.md)); with a configuration string it is refused
 like the other two (`refused/noduplicates-config`: the reference fails to apply it).
@@ -257,6 +263,12 @@ a price left to work out (`refused/sellgains-*`).
 before it in the walk; the finding is on the later copy, `details.type` is its kind (`Transaction`, `Note`, `Open`, ...), `details.previous`
 the line of the copy just before it and `details.previous_file` its file. One finding per copy after the first and per plugin line. It stands after
 the booking and `document` findings and before the pad step ([noduplicates](beancount/noduplicates.md), [check-order](beancount/check-order.md)).
+
+`missing-commodity` (error): `plugin "beancount.plugins.check_commodity"` is read and a currency is used (units, price, cost, `balance`, the currencies an `open` allows, both sides of a `price`)
+that no `commodity` directive declares. One finding per currency and per plugin line, naming the smallest account name that uses it, by code point (`details.account`, null for a currency only
+`price` directives use); `details.commodity` is the currency. The finding is on `<check_commodity>`, line 0, as in the reference, whichever file the use is in. With several plugins the
+findings come out in the order of the `plugin` lines, after the booking and `document` findings and before the pad step ([check-commodity](beancount/check-commodity.md),
+[check-order](beancount/check-order.md)).
 
 `proceeds-mismatch` (error): `plugin "beancount.plugins.sellgains"` is read and a transaction with a posting that has a cost and a price brings in
 or pays out more or less than the prices say, by more than one unit of the last place of the coarsest amount written in a currency (the limit is zero when no amount in it has a decimal place, so any difference is reported). The finding is on the

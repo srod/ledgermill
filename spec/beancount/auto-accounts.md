@@ -2,8 +2,8 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-11-09.
 
-Status: **built**. `auto_accounts` is the one plugin ledgermill runs. Every other `plugin` line is refused,
-with the module name in `details.name`.
+Status: **built**. This note covers `auto_accounts` and the `plugin` lines ledgermill refuses: a module that is not
+on the supported list (syntax.md) is refused, with the module name in `details.name`.
 
 ## Rule
 
@@ -26,7 +26,7 @@ with the module name in `details.name`.
   may follow the module with no blank between the two quotes (`"a""b"`).
 - `beancount.plugins.auto_accounts` with **no** configuration string is built. With one the reference fails
   to apply the plugin (an error on `<load>:0`), and ledgermill refuses it.
-- Any other module is refused: `unsupported-syntax`, `details.construct = "plugin"`,
+- Any module that is not on the supported list (syntax.md) is refused: `unsupported-syntax`, `details.construct = "plugin"`,
   `details.name` = the module as written (with or without a configuration string). The file lists no transaction.
   The reference runs the plugin, so a journal that is fine for it may be rejected or changed by it. A module
   that does not exist is an error of the reference on `<load>:0` (`plugin-unknown-module`); ledgermill cannot
@@ -92,8 +92,7 @@ Rejected by both tools (the harness compares the first error only): `probes/plug
 (`plugin beancount.plugins.auto_accounts`), `probes/plugin-number-argument.beancount` (a number after the module),
 `probes/plugin-three-strings.beancount` (a third string).
 
-Refused (`probes/refused/`, not run by the harness): `plugin-check-commodity.beancount`,
-`plugin-auto-accounts-config.beancount`, `plugin-unknown-module.beancount`,
+Refused (`probes/refused/`, not run by the harness): `plugin-auto-accounts-config.beancount`, `plugin-unknown-module.beancount`,
 `plugin-escaped-name.beancount`, `plugin-escaped-control.beancount`, `plugin-multiline-name.beancount`
 (a module name with a line feed inside the quotes), `plugin-glued-config.beancount` (`"module""config"`).
 
@@ -198,7 +197,6 @@ bean-check: auto-accounts-errors-order.beancount:11: Transaction does not balanc
 The refused ones:
 
 ```text
-plugin-check-commodity:        bean-check: (no output)   [the plugin runs; with a commodity directive it has nothing to say]
 plugin-auto-accounts-config:   bean-check: <load>:0: Error applying plugin "beancount.plugins.auto_accounts": [traceback hidden]
                                bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:B'
                                bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:A'

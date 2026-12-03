@@ -34,6 +34,16 @@ All notable changes to ledgermill are written here. The format follows
 - `fuzz.ts --beancount` and `--multi` switch `sellgains` on now and then and write lots sold or bought with a price, the
   proceeds matching, missing within the limit and beyond it; `compare.ts` compares the sets with the plugin in the
   root or in an included file.
+- Beancount: `plugin "beancount.plugins.check_commodity"` is built. A currency used in the units, price or cost of a
+  posting, a `balance`, the currencies an `open` allows or either side of a `price`, and declared by no `commodity`
+  directive in any file, is reported once as `missing-commodity` (`details.commodity`, `details.account`: the
+  smallest account name that uses it, by code point, null when only `price` directives do), on `<check_commodity>`, line 0,
+  as in the reference, after the booking and `document` findings and before the pad step. Each `plugin` line of the
+  root file runs it once more, nothing is dropped, a configuration string stays refused by name, and more than 256
+  lines or 1,000,000 errors is refused as `check-commodity-limit`. See `spec/beancount/check-commodity.md`.
+- `fuzz.ts --beancount` and `--multi` write `commodity` directives for some of the currencies a journal uses (a set declares each
+  currency once) and switch `check_commodity` on now and then, twice now and then; `compare.ts` compares sets with the plugin in the root
+  or in an included file.
 - Beancount: `plugin "beancount.plugins.noduplicates"` is built. Every entry equal to one before it in the walk of
   the checks (any kind but `price`; metadata, comments and the order of postings, tags and links left out; numbers
   compared as written, places included; costs and prices as booked) is reported as `duplicate-entry` on the later

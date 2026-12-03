@@ -1,0 +1,48 @@
+; One undeclared currency for each place a currency can be written; the account of each use differs.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 commodity EUR
+2026-01-01 open Assets:Units
+2026-01-01 open Assets:Price
+2026-01-01 open Assets:Cost
+2026-01-01 open Assets:Total
+2026-01-01 open Assets:Open  OPA,OPB
+2026-01-01 open Assets:Bal
+2026-01-01 open Assets:Other
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "units"
+  Assets:Units   1 UNI
+  Equity:Opening
+
+2026-01-02 * "price per unit"
+  Assets:Price   1 EUR @ 2 PRC
+  Equity:Opening
+
+2026-01-02 * "price total"
+  Assets:Price   1 EUR @@ 2 PRT
+  Equity:Opening
+
+2026-01-02 * "cost per unit"
+  Assets:Cost    1 EUR {2 CST}
+  Equity:Opening
+
+2026-01-02 * "cost total"
+  Assets:Total   1 EUR {{2 CSQ}}
+  Equity:Opening
+
+2026-01-03 price PRB 3 PRQ
+
+2026-01-04 balance Assets:Bal  0 BAL
+
+2026-01-05 custom "x" 1 CUS
+
+2026-01-06 * "metadata"
+  kind: 5 MET
+  Assets:Other   1 EUR
+    note: 7 PME
+  Equity:Opening
+
+2026-01-07 * "zero units"
+  Assets:Other    0 ZER
+  Equity:Opening  0 ZER

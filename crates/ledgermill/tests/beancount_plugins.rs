@@ -152,7 +152,6 @@ fn refusals(journal: &str) -> Value {
 #[test]
 fn any_other_plugin_is_refused_by_its_module_name() {
     for (name, line) in [
-        ("plugin-check-commodity", 1),
         ("plugin-auto-accounts-config", 1),
         ("plugin-implicit-prices-config", 1),
         ("plugin-unknown-module", 1),
@@ -177,10 +176,10 @@ fn any_other_plugin_is_refused_by_its_module_name() {
 
 #[test]
 fn a_refused_plugin_next_to_auto_accounts_still_refuses_the_file() {
-    let journal = "plugin \"beancount.plugins.auto_accounts\"\nplugin \"beancount.plugins.check_commodity\" ; why not\n\n2026-01-02 * \"x\"\n  Assets:A  1 EUR\n  Assets:B\n";
+    let journal = "plugin \"beancount.plugins.auto_accounts\"\nplugin \"beancount.plugins.unique_prices\" ; why not\n\n2026-01-02 * \"x\"\n  Assets:A  1 EUR\n  Assets:B\n";
     assert_eq!(
         refusals(journal),
-        json!([[2, "plugin", "beancount.plugins.check_commodity"]])
+        json!([[2, "plugin", "beancount.plugins.unique_prices"]])
     );
     assert!(
         load(&[file("p.beancount", journal)])

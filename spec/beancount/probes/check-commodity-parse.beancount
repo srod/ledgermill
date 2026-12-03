@@ -1,0 +1,15 @@
+; A parse error comes before the plugin's findings, and the plugin runs all the same on what the parser kept.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "USD has no commodity directive"
+  Assets:A   5 USD
+  Assets:B  -5 USD
+
+this line is not a directive
+
+2026-01-03 * "GBP has none either"
+  Assets:A   2 GBP
+  Assets:B  -2 GBP

@@ -1,0 +1,18 @@
+; The patterns are regular expressions: an end anchor on each keeps Assets:AB and USDX out of the skip.
+plugin "beancount.plugins.check_commodity" "{'Assets:A$': 'USD$'}"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:AB
+2026-01-01 open Assets:B
+2026-01-01 open Equity:Opening
+
+; USD is on Assets:A and Assets:B, USDX on Assets:AB and Assets:B; none has a commodity directive.
+2026-01-02 * "uses"
+  Assets:A         1 USD
+  Assets:AB        1 USDX
+  Assets:B         1 USD
+  Assets:B         1 USDX
+  Equity:Opening  -2 USD
+  Equity:Opening  -2 USDX
+
+2026-01-03 price ZZZ 1 YYY
