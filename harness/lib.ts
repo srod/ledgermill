@@ -2362,6 +2362,8 @@ export const EXPECTED_SKIPS: ReadonlySet<string> = new Set([
   "cur",
   // Beancount `document`: an ignored-syntax warning, bean-check looks at the file (spec/README.md).
   "document",
+  // A number of more than 22 characters: the 28- and 32-place rates of unique-prices-places.beancount (spec/beancount/unique-prices.md).
+  "number-too-large",
   // The set of spec/beancount/probes/several-files/ with the refused file in it: a refused file refuses its set.
   "plugin",
 ]);

@@ -146,6 +146,14 @@ const severalSets: string[][] = [
   ["check-commodity-b.beancount", "check-commodity-c.beancount", "check-commodity-a.beancount"],
   ["check-commodity-a.beancount", "check-commodity-b.beancount"],
   ["check-commodity-a.beancount", "c.journal", "check-commodity-b.beancount"],
+  // unique_prices: the root's line compares the price entries of every file (the error can point into an included file, and on a line two
+  // files share the walk puts the file loaded first before the other), a line in an included file runs nothing, and with the line only in an
+  // included file (root b, root d) nothing is reported (spec/beancount/unique-prices.md).
+  ["unique-prices-a.beancount", "unique-prices-b.beancount", "unique-prices-c.beancount"],
+  ["unique-prices-b.beancount", "unique-prices-a.beancount"],
+  ["unique-prices-a.beancount", "unique-prices-d.beancount"],
+  ["unique-prices-d.beancount", "unique-prices-a.beancount"],
+  ["unique-prices-a.beancount", "c.journal", "unique-prices-b.beancount"],
   // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
   ["root-actifs.beancount", "uses-assets.beancount"],
   ["uses-assets.beancount", "root-actifs.beancount"],
