@@ -14,7 +14,7 @@
 // there, with their questions. With `--beancount`: random Beancount journals (price directives among seven
 // commodities, lots, price annotations, plain units of either sign) compared against bean-check and bean-query
 // for their transactions and postings, their prices, their cost and, at several dates and commodities,
-// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) and three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice), each at a random top-level position, never with a configuration string; half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
+// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice) and three in ten `plugin "beancount.plugins.sellgains"` (now and then twice), each at a random top-level position, never with a configuration string; six journals in ten have lots bought and sold (or bought again) with a price next to the cost, the cash or the gain written so that the proceeds match, miss within the plugin's limit or miss beyond it (now and then a total price that does not divide or a negative price, never a price with no number, which crashes the reference); half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
 // priced in both directions at rates whose inverse is not exact (3, 7, 11, 0.3), a few one way, and plain holdings, compared
 // the same way: the evidence for "a pair priced both ways" in spec/beancount/convert-rates.md. Every case must
 // PASS or SKIP; any FAIL is printed with its journal and makes the exit code 1. The summary counts the SKIPs by what
@@ -587,6 +587,133 @@ function priceText(units: string, price: string, base: string, total: "@@" | "{{
   return close(unit, exactExpression(price));
 }
 
+// ───────────── Beancount sales at a cost with a price (sellgains) ─────────────
+// Lots bought on the first day, then sold or bought again with a price next to the cost, which is what `sellgains` looks at. The cash
+// (or the gain, when the cash is left to work out) is what the price says rounded to some places and now and then moved by a few units of
+// the last place, so that the proceeds match, miss within the limit of the plugin or miss beyond it. One posting is left out, so the
+// transaction balances whatever the figures are. Never a price with no number (`@ EUR` next to a cost crashes the reference) and never a
+// price in another currency than the cost. Its own stream, so that the journals a seed gives stay the same apart from these entries.
+const rs = rng(seed ^ 0x5e11a9b3);
+const sint = (n: number) => Math.floor(rs() * n);
+const spick = <T>(xs: readonly T[]): T => xs[sint(xs.length)] as T;
+const schance = (p: number) => rs() < p;
+const SALE_UNITS = ["1", "2", "3", "5", "10", "0.5", "2.5", "7"] as const;
+const SALE_PRICES = ["12", "12.5", "12.34", "0.8", "3", "4.5", "7.125", "3.333", "1.05"] as const;
+const SALE_COSTS = ["3", "4.5", "1.25", "10", "2.50"] as const;
+const SALE_FEES = ["0.5", "1", "0.25", "2.00", "3"] as const;
+
+/**
+ * How the proceeds of a sale stand to what its price says, by the limit the plugin allows (one unit of the last place of the coarsest
+ * amount written in the currency, none when every amount is whole): `exact`, `within` it, `beyond` it, or `rest` for a total price that
+ * does not divide (`-3 ... @@ 10 EUR`), whose per-unit price has 28 digits.
+ */
+type SaleClass = "exact" | "within" | "beyond" | "rest";
+
+/** `x` at `dp` places, rounded half away from zero. */
+function roundN(x: N, dp: number): N {
+  if (dp >= x.dp) return { v: x.v * pow10(dp - x.dp), dp };
+  const f = pow10(x.dp - dp);
+  const q = ((x.v < 0n ? -x.v : x.v) + f / 2n) / f;
+  return { v: x.v < 0n ? -q : q, dp };
+}
+const plusN = (a: N, b: N): N => {
+  const dp = Math.max(a.dp, b.dp);
+  return { v: roundN(a, dp).v + roundN(b, dp).v, dp };
+};
+const ZERO: N = { v: 0n, dp: 0 };
+
+/** Where `delta` (proceeds minus expected) falls, given the amounts written in the price's currency. */
+function classifySale(delta: N, written: readonly N[]): SaleClass {
+  if (delta.v === 0n) return "exact";
+  const places = written.map((x) => x.dp).filter((dp) => dp > 0);
+  const limit: N = places.length > 0 ? { v: 1n, dp: Math.min(...places) } : ZERO;
+  const dp = Math.max(delta.dp, limit.dp);
+  const size = roundN(delta, dp).v;
+  return (size < 0n ? -size : size) <= roundN(limit, dp).v ? "within" : "beyond";
+}
+
+/**
+ * One to two lots bought on 2026-01-01 and one to three sales of them (or purchases written with a price) on the days after, or null
+ * (four journals in ten have none): the accounts to open, the entries and how each sale stands.
+ */
+function saleBlock(used: readonly string[]): { opens: string[]; text: string; classes: SaleClass[] } | null {
+  if (!schance(0.6)) return null;
+  // `X` is read only before a space or a line end, so it is refused in a cost.
+  const pool = used.filter((u) => u !== "X");
+  const lots = Array.from({ length: 1 + sint(2) }, (_, g) => {
+    const commodity = spick(pool);
+    return { account: `Assets:S${g + 1}`, commodity, base: spick(pool.filter((u) => u !== commodity)), cost: spick(SALE_COSTS) };
+  });
+  const opens = new Set<string>(["Income:Gains"]);
+  const classes: SaleClass[] = [];
+  let text = "";
+  for (const [g, l] of lots.entries()) {
+    opens.add(l.account);
+    text += `2026-01-01 * "lot${g}"\n  ${l.account}  1000 ${l.commodity} {${l.cost} ${l.base}}\n  Equity:O\n\n`;
+  }
+  for (let k = 0, n = 1 + sint(3); k < n; k++) {
+    const purchase = schance(0.15);
+    const lot = spick(lots);
+    const commodity = purchase ? spick(pool) : lot.commodity;
+    const base = purchase ? spick(pool.filter((u) => u !== commodity)) : lot.base;
+    const cost = purchase ? spick(SALE_COSTS) : lot.cost;
+    const account = purchase ? "Assets:P" : lot.account;
+    let unitsText: string = spick(SALE_UNITS);
+    const priceText = spick(SALE_PRICES);
+    // What the price says the units are worth, then what the cash should be: a sale brings it in, a purchase pays it out.
+    let worth: N;
+    let annotation: string;
+    let rest = false;
+    const form = sint(100);
+    if (form < 6) {
+      unitsText = spick(["3", "7"]);
+      const total = spick(["10", "100", "1"]);
+      worth = parseN(total);
+      annotation = `@@ ${total} ${base}`;
+      rest = true;
+    } else {
+      worth = mul(parseN(unitsText), parseN(priceText));
+      // A negative price next to a cost is a booking error of the reference that keeps the transaction.
+      annotation = form < 26 ? `@@ ${digits(worth, PLAIN)} ${base}` : form < 30 ? `@ -${priceText} ${base}` : `@ ${priceText} ${base}`;
+    }
+    const ideal = purchase ? neg(worth) : worth;
+    const units = parseN(unitsText);
+    const signed: N = purchase ? units : neg(units);
+    // `{}` is ambiguous when another file holds a lot of the same commodity at another cost.
+    const spec = purchase ? `{${cost} ${base}}` : spick([`{${cost} ${base}}`, `{${cost} ${base}}`, `{${cost} ${base}, 2026-01-01}`, ...(multi ? [] : ["{}"])]);
+    const d = spick([0, 1, 2, 2, 3]);
+    const roll = rs();
+    const off = BigInt(roll < 0.5 ? 0 : roll < 0.7 ? 1 : roll < 0.9 ? 2 : 3 + sint(3)) * (schance(0.5) ? 1n : -1n);
+    const moved = (x: N): N => plusN(roundN(x, d), { v: off, dp: d });
+    text += `2026-01-0${2 + sint(5)} * "${purchase ? "p" : "s"}${k}"\n  ${account}  ${digits(signed, PLAIN)} ${commodity} ${spec} ${annotation}\n`;
+    const cashAccount = spick(BEAN_ACCOUNTS);
+    let delta: N;
+    let written: N[];
+    if (schance(0.7)) {
+      // The cash is written, the gain is left to work out; a fee in front of it now and then.
+      const fee = schance(0.25) ? spick(SALE_FEES) : null;
+      const feeN = fee === null ? ZERO : parseN(fee);
+      const cash = moved(plusN(ideal, neg(feeN)));
+      text += `  ${cashAccount}  ${digits(cash, PLAIN)} ${base}\n`;
+      if (fee !== null) text += `  Expenses:Fees  ${fee} ${base}\n`;
+      text += "  Income:Gains\n";
+      delta = plusN(plusN(cash, feeN), neg(ideal));
+      written = fee === null ? [cash] : [cash, feeN];
+    } else {
+      // The gain is written, the cash is left to work out.
+      const gain = moved(neg(plusN(mul(signed, parseN(cost)), ideal)));
+      text += `  Income:Gains  ${digits(gain, PLAIN)} ${base}\n  ${cashAccount}\n`;
+      delta = plusN(neg(plusN(mul(signed, parseN(cost)), ideal)), neg(gain));
+      written = [gain];
+    }
+    if (purchase) opens.add(account);
+    if (text.includes("Expenses:Fees")) opens.add("Expenses:Fees");
+    text += "\n";
+    if (!purchase) classes.push(rest ? "rest" : classifySale(delta, written));
+  }
+  return { opens: [...opens], text, classes };
+}
+
 /**
  * A Beancount journal that bean-check accepts: prices of random pairs on random days (out of order, twice a day,
  * zero and negative now and then, one in 2099 now and then), and transactions whose postings are plain units of
@@ -603,7 +730,9 @@ function beanJournal(): { text: string; used: string[] } {
   let text = 'option "operating_currency" "EUR"\n';
   // An account of its own for a balance assertion on a number that is an expression (see the end).
   const asserted = rchance(0.25);
-  for (const a of [...BEAN_ACCOUNTS, ...BEAN_LOT_ACCOUNTS, "Equity:O", ...(asserted ? ["Assets:Z"] : [])]) text += `2026-01-01 open ${a}\n`;
+  const sale = saleBlock(used);
+  lastSales = sale?.classes ?? [];
+  for (const a of [...BEAN_ACCOUNTS, ...BEAN_LOT_ACCOUNTS, "Equity:O", ...(asserted ? ["Assets:Z"] : []), ...(sale?.opens ?? [])]) text += `2026-01-01 open ${a}\n`;
   text += "\n";
   for (let k = 0, n = int(14); k < n; k++) {
     const from = pick(used);
@@ -640,6 +769,7 @@ function beanJournal(): { text: string; used: string[] } {
     }
     text += "  Equity:O\n\n";
   }
+  if (sale) text += sale.text;
   if (asserted) {
     // EUR put into Assets:Z, then asserted: both numbers have the same value (or are the same quotient), so the assertion holds.
     const value = rpick(BEAN_UNITS);
@@ -652,7 +782,7 @@ function beanJournal(): { text: string; used: string[] } {
 }
 
 // ───────────── Beancount built-in plugins ─────────────
-// Each journal switches `implicit_prices`, `auto_accounts` and `noduplicates` on now and then. Only these module names, never a configuration
+// Each journal switches `implicit_prices`, `auto_accounts`, `noduplicates` and `sellgains` on now and then. Only these module names, never a configuration
 // string (the reference fails to apply the plugin with one, and ledgermill refuses it) and never another plugin. Its own stream,
 // so that the journals a seed gives stay the same apart from these lines.
 const rg = rng(seed ^ 0x7a3b19d5);
@@ -661,6 +791,7 @@ const gchance = (p: number) => rg() < p;
 const IMPLICIT_PRICES = 'plugin "beancount.plugins.implicit_prices"';
 const AUTO_ACCOUNTS = 'plugin "beancount.plugins.auto_accounts"';
 const NO_DUPLICATES = 'plugin "beancount.plugins.noduplicates"';
+const SELL_GAINS = 'plugin "beancount.plugins.sellgains"';
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {
   journals: 0,
@@ -673,7 +804,12 @@ const pluginRuns = {
   noDuplicatesTwice: 0,
   copies: 0,
   copiesFromAnotherFile: 0,
+  sellGains: 0,
+  sellGainsTwice: 0,
+  sales: { exact: 0, within: 0, beyond: 0, rest: 0 } as Record<SaleClass, number>,
 };
+/** How the sales of the journal built just now stand (see `saleBlock`), for the summary when it has the plugin. */
+let lastSales: SaleClass[] = [];
 /** The journal built just before, for a copy of one of its entries (a copy in another file of a set). */
 let previousJournal = "";
 
@@ -757,6 +893,16 @@ function withPlugins(text: string): string {
       pluginRuns.noDuplicatesTwice++;
       out = insertTopLevel(out, NO_DUPLICATES);
     }
+  }
+  if (gchance(0.3)) {
+    pluginRuns.sellGains++;
+    out = insertTopLevel(out, SELL_GAINS);
+    // It runs once per line: each line reports the same sales again.
+    if (gchance(0.15)) {
+      pluginRuns.sellGainsTwice++;
+      out = insertTopLevel(out, SELL_GAINS);
+    }
+    for (const c of lastSales) pluginRuns.sales[c]++;
   }
   // Copies also without the plugin (nothing is reported then), and more of them with it.
   const copies = gchance(0.5) ? 1 + gint(3) : 0;
@@ -932,7 +1078,7 @@ console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " -
 if ((beancount && !bothWays) || multi) {
   const p = pluginRuns;
   console.log(
-    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file)`,
+    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide`,
   );
 }
 if (multi) {

@@ -120,7 +120,9 @@ still says `unexpected EOL` there (`probes/syntax-eol-then-margin-line.beancount
 `probes/syntax-eol-then-indented-line.beancount`: 5, 10 and 15). `check()` tells them apart by the line of
 the parser's token, not the line the error is reported on. An arithmetic expression that is not one is quiet on
 a stray line after the first of its run, and on the first the stray error is the only one
-(`probes/stray-indent-silent-expression.beancount`: errors on 9 and 18, none on the expression of line 10).
+(`probes/stray-indent-silent-expression.beancount`: errors on 9 and 18, none on the expression of line 10). So is a price
+written with a minus sign: no `Negative prices are not allowed` on any line of a stray run, with the file read or not
+(`probes/negative-price-stray-run.beancount`: the error on 10 only; `probes/negative-price-stray-run-token.beancount`: 10 and 15).
 
 A `#` or a `;` inside a string does not make a tag or a comment: a third string after `"a #1" "b"` is still a
 mistake of the transaction found after the parse, which restarts nothing, and the stray line after it is an error

@@ -132,6 +132,13 @@ const severalSets: string[][] = [
   // The same date and line in two files: the file loaded later is blamed, in either order.
   ["noduplicates-same-line-1.beancount", "noduplicates-same-line-2.beancount"],
   ["noduplicates-same-line-2.beancount", "noduplicates-same-line-1.beancount"],
+  // sellgains: the root's line checks the sales of every file, each error on its own file and line, the walk goes by date and then line
+  // (the sale of c comes before the one of a), and with the line only in the second file nothing runs (spec/beancount/sellgains.md).
+  ["sellgains-a.beancount", "sellgains-b.beancount"],
+  ["sellgains-b.beancount", "sellgains-a.beancount"],
+  ["sellgains-a.beancount", "sellgains-c.beancount", "sellgains-b.beancount"],
+  ["sellgains-c.beancount", "sellgains-a.beancount", "sellgains-b.beancount"],
+  ["sellgains-a.beancount", "c.journal", "sellgains-b.beancount"],
   // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
   ["root-actifs.beancount", "uses-assets.beancount"],
   ["uses-assets.beancount", "root-actifs.beancount"],

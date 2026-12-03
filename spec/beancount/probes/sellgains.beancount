@@ -1,0 +1,69 @@
+; Which transactions the plugin looks at: a posting with a cost AND a price (a sale, or a purchase written
+; with a price), whatever its sign. A sale whose cash and gain do not add up to units times price is reported
+; (the lines are in sellgains.md); the others are not.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Other
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy, a cost and no price"
+  Assets:Stock    1000 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "sale, the cash and the gain match units times price"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "sale, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-05 * "sale, the cash is 1 over"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     61 EUR
+  Income:Gains    -11 EUR
+
+2026-01-06 * "sale with a cost and no price, the cash would not match"
+  Assets:Stock    -5 STOCK {10 EUR}
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-07 * "a price and no cost, the cash would not match"
+  Assets:Other    5 OTHER @ 12 EUR
+  Assets:Cash     -50 EUR
+  Income:Gains    -10 EUR
+
+2026-01-08 * "purchase with a cost and a price, the cash is 5 short"
+  Assets:Stock    5 STOCK {11 EUR} @ 12 EUR
+  Assets:Cash     -55 EUR
+
+2026-01-09 * "purchase with a cost and a price, the cash matches (the gain is a loss)"
+  Assets:Stock    5 STOCK {11 EUR} @ 12 EUR
+  Assets:Cash     -60 EUR
+  Income:Gains    5 EUR
+
+2026-01-10 * "sale at the cost, no gain posting"
+  Assets:Stock    -5 STOCK {10 EUR} @ 10 EUR
+  Assets:Cash     50 EUR
+
+2026-01-11 ! "pending sale, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-12 txn "txn keyword, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-13 * "a sale split over two postings, the cash is 1 short: the two are added up"
+  Assets:Stock    -2 STOCK {10 EUR} @ 12 EUR
+  Assets:Stock    -3 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

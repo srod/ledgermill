@@ -1,0 +1,17 @@
+; The root of a set: the plugin line, the accounts and the purchase, and one sale 1 short.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale in the first file, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR

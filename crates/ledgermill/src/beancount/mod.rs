@@ -21,6 +21,7 @@ mod plain;
 mod plugins;
 mod pydec;
 mod roots;
+mod sellgains;
 mod text;
 mod value;
 
@@ -117,6 +118,9 @@ fn refusal_message(construct: &str) -> Cow<'static, str> {
     .into()
 }
 
+/// The message of a price written with a minus sign, reported by the parser and by booking alike.
+const NEGATIVE_PRICE_MESSAGE: &str = "This transaction cannot be booked.";
+
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
 /// their own (spec/README.md).
 fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding {
@@ -149,6 +153,11 @@ fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding
             "division-by-zero",
             json!({}),
             "A number is divided by zero. The entry is left out.".into(),
+        ),
+        IssueKind::NegativePrice => (
+            "booking-error",
+            json!({ "reason": "negative-price" }),
+            NEGATIVE_PRICE_MESSAGE.into(),
         ),
         IssueKind::DuplicateMetadata { key, posting } => (
             "duplicate-metadata",
@@ -285,6 +294,27 @@ fn flatten<'a>(
     rows
 }
 
+/// The refusal of a ledger whose repeated `plugin` lines would report too many errors: what was
+/// found so far stays, with the refusal, in the order of a refused set.
+fn too_many(
+    files: &[&SourceFile],
+    mut findings: Vec<Finding>,
+    construct: &str,
+    roots: AccountRoots,
+) -> Loaded {
+    let root_name = files.first().map_or("", |f| f.name.as_str());
+    findings.push(unsupported(
+        root_name,
+        0,
+        construct,
+        json!({}),
+        refusal_message(construct),
+    ));
+    let ranks = ranks(files);
+    findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+    nothing_but(findings, roots)
+}
+
 /// A ledger that lists nothing and only says what was found.
 fn nothing_but(findings: Vec<Finding>, roots: AccountRoots) -> Loaded {
     Loaded {
@@ -346,6 +376,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
     let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
     let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
+    let sale_runs = plugins::lines_of(&root_plugins, Plugin::SellGains);
 
     let mut reads = Vec::with_capacity(files.len());
     for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
@@ -362,15 +393,37 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
 
-    // Entries left out for a division by zero are reported first, as the reference reports
-    // what it cannot read before it checks anything.
-    for ((file, read), (roots, _)) in files.iter().zip(&reads).zip(&file_roots) {
-        findings.extend(
-            read.errors
-                .iter()
-                .cloned()
-                .map(|issue| parse_finding(&file.name, issue, roots)),
-        );
+    // Entries left out for a division by zero, and the prices written with a minus sign, are
+    // reported first, as the reference reports what it cannot read, and the negative prices it
+    // meets as it reads, before it checks anything: in file order within a file.
+    let mut negative: HashSet<(usize, u32)> = HashSet::default();
+    for (index, ((file, read), (roots, _))) in files.iter().zip(&reads).zip(&file_roots).enumerate()
+    {
+        let mut early: Vec<(u32, Finding)> = read
+            .errors
+            .iter()
+            .cloned()
+            .map(|issue| (issue.line, parse_finding(&file.name, issue, roots)))
+            .collect();
+        for item in &read.items {
+            if let Item::Transaction(tx) = item {
+                for line in book::negative_prices(tx) {
+                    negative.insert((index, tx.line));
+                    early.push((
+                        line,
+                        finding(
+                            &file.name,
+                            line,
+                            "booking-error",
+                            json!({ "reason": "negative-price" }),
+                            NEGATIVE_PRICE_MESSAGE,
+                        ),
+                    ));
+                }
+            }
+        }
+        early.sort_by_key(|(line, _)| *line);
+        findings.extend(early.into_iter().map(|(_, f)| f));
     }
 
     let mut methods: HashMap<String, Method> = HashMap::default();
@@ -398,6 +451,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // What the `noduplicates` plugin compares: the booked transactions here, the other entries as
     // read.
     let mut compared: Vec<noduplicates::Seen> = Vec::new();
+    // The transactions the `sellgains` plugin reports, with the file and line of each, in the order
+    // booking keeps them, which is the order of the walk.
+    let mut mismatches: Vec<(usize, u32, sellgains::Mismatch)> = Vec::new();
 
     // Booking sees the entries of all the files as one list, by date and then line (a line shared
     // by two files in file order, as the sort is stable), which is the order of one file as read.
@@ -489,6 +545,10 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                             }
                             _ => ("auto-posting-with-several-currencies", tx.line),
                         };
+                        // Said already, with the errors of the parser.
+                        if reason == "negative-price" && negative.contains(&(index, tx.line)) {
+                            continue;
+                        }
                         findings.push(finding(
                             &file.name,
                             line,
@@ -535,6 +595,11 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                                     key: noduplicates::transaction_key(tx, &booked.postings),
                                 },
                             });
+                        }
+                        if sale_runs > 0
+                            && let Some(mismatch) = sellgains::check(&booked.postings, &root_names)
+                        {
+                            mismatches.push((index, tx.line, mismatch));
                         }
                         let postings = booked.postings.iter().map(posting).collect();
                         // The checks take what the postings hold; nothing is copied for them.
@@ -599,6 +664,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         details: json!({ "construct": "document" }),
         message: "The file of a document is not looked for; a missing one is not reported.".into(),
     }));
+    // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
+    // same again, in the order of the lines.
+    let mut duplicate_findings: Vec<Finding> = Vec::new();
     if duplicate_runs > 0 {
         compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
             read.fingerprints
@@ -609,25 +677,15 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                 })
         }));
         // More than MAX_FINDINGS errors over all the runs is refused, and the walk stops at that many.
-        let per_run = noduplicates::MAX_FINDINGS
+        let per_run = plugins::MAX_FINDINGS
             .checked_div(duplicate_runs)
             .unwrap_or(0);
         let Some(duplicates) = noduplicates::find(compared, per_run) else {
-            let root_name = files.first().map_or("", |f| f.name.as_str());
-            findings.push(unsupported(
-                root_name,
-                0,
-                "noduplicates-limit",
-                json!({}),
-                refusal_message("noduplicates-limit"),
-            ));
-            let ranks = ranks(files);
-            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
-            return nothing_but(findings, root_names);
+            return too_many(files, findings, "noduplicates-limit", root_names);
         };
-        // Each `plugin` line is a run of its own, and reports the same copies again.
-        for _ in 0..duplicate_runs {
-            findings.extend(duplicates.iter().map(|d| {
+        duplicate_findings = duplicates
+            .iter()
+            .map(|d| {
                 finding(
                     name_of(check::At {
                         file: d.file,
@@ -642,7 +700,32 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     }),
                     "This entry is the same as an earlier one.",
                 )
-            }));
+            })
+            .collect();
+    }
+    if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
+        return too_many(files, findings, "sellgains-limit", root_names);
+    }
+    let sale_findings: Vec<Finding> = mismatches
+        .iter()
+        .map(|(file, line, mismatch)| {
+            finding(
+                name_of(check::At {
+                    file: *file,
+                    line: *line,
+                }),
+                *line,
+                "proceeds-mismatch",
+                mismatch.details(),
+                "The cash and gains of this transaction are not the units times the price of its sales.",
+            )
+        })
+        .collect();
+    for plugin in &root_plugins {
+        match plugin {
+            Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
+            Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
+            Plugin::AutoAccounts | Plugin::ImplicitPrices => {}
         }
     }
     findings.extend(
@@ -662,20 +745,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         None => Vec::new(),
         Some(run) => match run.repeated(implicit_runs) {
             Some(implied) => implied,
-            None => {
-                // Like a refused file: what was found so far stays, with the refusal, in the
-                // order of a refused set.
-                let root_name = files.first().map_or("", |f| f.name.as_str());
-                findings.push(unsupported(
-                    root_name,
-                    0,
-                    "implicit-prices-limit",
-                    json!({}),
-                    refusal_message("implicit-prices-limit"),
-                ));
-                findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
-                return nothing_but(findings, root_names);
-            }
+            None => return too_many(files, findings, "implicit-prices-limit", root_names),
         },
     };
     // A refused file never gets here, so this is the same answer as "no `unsupported-syntax`

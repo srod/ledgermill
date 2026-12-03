@@ -1,0 +1,27 @@
+; A division by zero as the left operand (the form the reference reports, not crashes on) in a transaction with prices written
+; with a minus sign. The entry is dropped at the failing posting, and the reference has reported the negative price of the
+; postings above it (lines 9 and 20) but not those below (lines 11, 16 and 26): the errors come in file order, each
+; negative price before the division below it.
+2026-01-01 open Assets:A
+2026-01-01 open Equity:O
+
+2026-01-02 * "a negative price, the failing amount, a negative price"
+  Assets:A    4 BTC @ -12 EUR
+  Assets:A    (1 / 0) + 1 EUR
+  Assets:A    5 BTC @ -13 EUR
+  Equity:O   48 EUR
+
+2026-01-03 * "the failing amount, then a negative price"
+  Assets:A    (1 / 0) + 1 EUR
+  Assets:A    4 BTC @ -12 EUR
+  Equity:O   48 EUR
+
+2026-01-04 * "a negative price next to a cost, then the failing amount"
+  Assets:A    4 BTC {10 EUR} @ -12 EUR
+  Assets:A    (1 / 0) + 1 EUR
+  Equity:O   48 EUR
+
+2026-01-05 * "the failing amount is the price of the first posting"
+  Assets:A    4 BTC @ (1 / 0) + 1 EUR
+  Assets:A    4 BTC @ -12 EUR
+  Equity:O   48 EUR

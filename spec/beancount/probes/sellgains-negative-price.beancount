@@ -1,0 +1,23 @@
+; A price written with a minus sign is an error of the reference (the booking error of check-errors.md), and the
+; transaction is still looked at by the plugin, with the price without its sign.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    1000 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale at -12, the cash is the 60 of a price of 12: no report from the plugin"
+  Assets:Stock    -5 STOCK {10 EUR} @ -12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "a sale at -12, the cash is -60: reported, 60 expected"
+  Assets:Stock    -5 STOCK {10 EUR} @ -12 EUR
+  Assets:Cash     -60 EUR
+  Income:Gains    110 EUR

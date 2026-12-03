@@ -1,0 +1,11 @@
+; The second file of a set: no plugin line. It sells from the lot the first file buys, a sale 1 over and one that is
+; right; the plugin, when the first file has the line, looks at the sale of this file too.
+2026-01-04 * "a sale in the second file, 1 over"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     61 EUR
+  Income:Gains    -11 EUR
+
+2026-01-05 * "a sale in the second file, right"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR

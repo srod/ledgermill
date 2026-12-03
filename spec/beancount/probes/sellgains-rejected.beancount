@@ -1,0 +1,38 @@
+; A transaction booking rejects is not in the list the plugin looks at: its cash is wrong and nothing is reported.
+; Next to it, one booking keeps, with the same wrong cash, is reported.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    10 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale of lots that do not exist, the cash is 1 short: booking rejects it"
+  Assets:Stock    -5 STOCK {11 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-04 * "a sale of more than is held, the cash is 1 short: booking rejects it"
+  Assets:Stock    -50 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     599 EUR
+  Income:Gains    -99 EUR
+
+2026-01-05 * "two postings without an amount, the cash is 1 short: booking rejects it"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash
+  Income:Gains
+
+2026-01-06 * "a sale booking keeps, the cash is 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-07 * "a transaction that does not balance is kept: the cash is 1 short and the gain is too small"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -8 EUR

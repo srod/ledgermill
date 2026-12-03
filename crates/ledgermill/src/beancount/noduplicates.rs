@@ -12,10 +12,6 @@ use foldhash::HashMap;
 /// The module name that turns the plugin on.
 pub(super) const MODULE: &str = "beancount.plugins.noduplicates";
 
-/// Upper bound on the errors one ledger reports over all the runs, so a file repeating the plugin
-/// line cannot exhaust memory.
-pub(super) const MAX_FINDINGS: usize = 1_000_000;
-
 /// An entry as the plugin walks it.
 pub(super) struct Seen {
     pub file: usize,

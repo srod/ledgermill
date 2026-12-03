@@ -1,0 +1,12 @@
+; Three indented lines after a blank line, each with a price written with a minus sign (lines 10 to 12). The reference reports
+; the first as a stray indent (line 10) and drops all three: no `Negative prices are not allowed` on any of them.
+2026-01-01 open Assets:A
+2026-01-01 open Equity:O
+
+2026-01-02 * "a transaction, then a stray run"
+  Assets:A    1 EUR
+  Equity:O   -1 EUR
+
+  Assets:A    4 BTC @ -12 EUR
+  Assets:A    4 BTC @ -13 EUR
+  Assets:A    4 BTC @ -14 EUR

@@ -1,0 +1,31 @@
+; The default tolerance of every currency (`*`) is the one of a currency with no decimal place in it: the limit is
+; 0.10 where the amounts are whole (off by 0.10 ok, 0.11 error), and it does not raise the limit of a currency with
+; decimals (two decimals, off by 0.011: error, as without the option; with `EUR:0.05` it is ok, see
+; sellgains-tolerance-options.beancount).
+option "booking_method" "FIFO"
+option "inferred_tolerance_default" "*:0.05"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "whole numbers, off by 0.10: ok"
+  Assets:Stock    -1 STOCK {10 EUR} @ 12.10 EUR
+  Assets:Cash     12 EUR
+  Income:Gains    -2 EUR
+
+2026-01-04 * "whole numbers, off by 0.11: error"
+  Assets:Stock    -1 STOCK {10 EUR} @ 12.11 EUR
+  Assets:Cash     12 EUR
+  Income:Gains    -2 EUR
+
+2026-01-05 * "two decimals, off by 0.011: error"
+  Assets:Stock    -1 STOCK {10 EUR} @ 12.011 EUR
+  Assets:Cash     12.00 EUR
+  Income:Gains    -2.00 EUR

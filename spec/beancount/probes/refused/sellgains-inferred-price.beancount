@@ -1,0 +1,24 @@
+; A price left to work out on a posting with a cost is a booking error of the reference (it is refused:
+; inferred-price-with-cost). The transaction stays in the list the plugin gets, with no number in its price, and
+; the plugin fails on it: `Error applying plugin`, and the report about the other sale is lost.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    10 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-04 * "a sale with its price left out"
+  Assets:Stock    -5 STOCK {10 EUR} @ EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -10 EUR

@@ -1,0 +1,128 @@
+; Which postings count as the proceeds: every posting that has no cost and is under the Assets, Liabilities, Equity or
+; Expenses root; one under Income is left out. A posting with a cost is never part of them, and a transaction that has one WITHOUT a price is
+; not checked at all. The proceeds of a posting are its weight (its units, or units times price).
+option "booking_method" "FIFO"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Other
+2026-01-01 open Assets:Income
+2026-01-01 open Assets:Usd
+2026-01-01 open Liabilities:Loan
+2026-01-01 open Equity:Opening
+2026-01-01 open Income:Gains
+2026-01-01 open Income:Other
+2026-01-01 open Expenses:Fees
+2026-01-01 open Expenses:Income
+
+2026-01-02 * "buy"
+  Assets:Stock    1000 STOCK {10 EUR}
+  Assets:Stock    1000 OTHER {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a fee in Expenses counts: 58 + 2 is 60, the gain is Income"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Expenses:Fees   2 EUR
+  Income:Gains    -10 EUR
+
+2026-01-04 * "the same with the gain elided"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Expenses:Fees   2 EUR
+  Income:Gains
+
+2026-01-05 * "the cash elided, so it is worked out as 59 from the gain written"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Income:Gains    -9 EUR
+  Assets:Cash
+
+2026-01-06 * "no gain posting at all, the cash is 50"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     50 EUR
+
+2026-01-07 * "two Income postings, none counts"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Income:Gains    -5 EUR
+  Income:Other    -5 EUR
+
+2026-01-08 * "an Income posting with the other sign, none counts: 40 is not 60"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     40 EUR
+  Income:Gains    10 EUR
+
+2026-01-09 * "only the root counts: Assets:Income and Expenses:Income are proceeds"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Income   30 EUR
+  Expenses:Income 30 EUR
+  Income:Gains    -10 EUR
+
+2026-01-10 * "Liabilities count: 70 - 10 is 60"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     70 EUR
+  Liabilities:Loan -10 EUR
+  Income:Gains    -10 EUR
+
+2026-01-11 * "Equity counts: 40 + 20 is 60"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     40 EUR
+  Equity:Opening  20 EUR
+  Income:Gains    -10 EUR
+
+2026-01-12 * "Equity counts, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     40 EUR
+  Equity:Opening  19 EUR
+  Income:Gains    -9 EUR
+
+2026-01-13 * "a posting with a price converts to its weight: 70 USD @@ 60 EUR is 60 EUR"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Usd      70 USD @@ 60 EUR
+  Income:Gains    -10 EUR
+
+2026-01-14 * "a posting with a price, per unit: 70 USD @ 0.9 EUR is 63.0 EUR"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Usd      70 USD @ 0.9 EUR
+  Income:Gains    -13 EUR
+
+2026-01-15 * "an extra posting with a price and no cost: 1 OTHER @ 7 EUR is 7 EUR, 53 + 7 is 60"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     53 EUR
+  Assets:Other    1 OTHER @ 7 EUR
+  Income:Gains    -10 EUR
+
+2026-01-16 * "an extra posting WITH a cost and no price: the transaction is not checked (53 + 7 would be 60 and 52 + 7 is 59)"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     52 EUR
+  Assets:Other    1 OTHER {7 EUR}
+  Income:Gains    -9 EUR
+
+2026-01-17 * "the same, the posting without a price comes first"
+  Assets:Other    1 OTHER {7 EUR}
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     52 EUR
+  Income:Gains    -9 EUR
+
+2026-01-18 * "a second sale without a price, which reduces a lot: not checked either"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Stock    -1 OTHER {10 EUR}
+  Assets:Cash     69 EUR
+  Income:Gains    -9 EUR
+
+2026-01-19 * "control for the last three: the extra posting has no cost, and the transaction is checked"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     52 EUR
+  Assets:Other    7 EUR
+  Income:Gains    -9 EUR
+
+2026-01-20 * "a total price on a posting with no cost: 7 USD @@ 10 EUR is 10 EUR after 28 digits are kept"
+  Assets:Stock    -5 STOCK {10 EUR} @ 2 EUR
+  Assets:Usd      7 USD @@ 10 EUR
+  Income:Gains
+
+2026-01-21 * "3 USD @@ 10 EUR is 3 times 3.333... (28 digits), 9.999...: the whole numbers do not forgive it"
+  Assets:Stock    -5 STOCK {10 EUR} @ 2 EUR
+  Assets:Usd      3 USD @@ 10 EUR
+  Income:Gains

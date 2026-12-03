@@ -56,8 +56,11 @@ file when the root has it, and none when only an included file has it (`noduplic
 transaction on line 6 of one and line 3 of the other is reported on `a`, whose copy the walk reaches last, and nothing is
 reported with `b` as the root); on one date and one line in two files the copy of the file loaded later is the one
 reported, whichever file that is (`noduplicates-same-line-1`, `-2`; the commands that print them, `show-duplicates.sh -r` with the files in either order, are in
-noduplicates.md). The same holds for each plugin a
-later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
+noduplicates.md). `sellgains` is the same: only the root's
+line counts, and then every file's sales are checked, each error on its own file and line, in the walk by date and then line (the file does
+not come in: the sale of `sellgains-c` on 2026-01-03 comes before the one of `sellgains-a`); with the line only in an included
+file nothing is reported, and a line in an included file as well as in the root does not run twice (`sellgains-a`, `-b`, `-c`;
+sellgains.md). The same holds for each plugin a later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the
 manifest for the whole ledger and ignores those of the others. (The names of the account roots are the exception: a file
@@ -154,6 +157,8 @@ The Beancount files are one ledger and so one part: one price table, valued at t
   plugin line.
 - `noduplicates-same-line-1.beancount`, `noduplicates-same-line-2.beancount`: the same transaction on the same line, both
   files with the plugin line.
+- `sellgains-a.beancount` (the root: the plugin line, the lot, a sale 1 short), `sellgains-b.beancount` (no line: a sale 1 over and one
+  right), `sellgains-c.beancount` (the line too, a sale 1 short on a day shared with `a`, on an earlier line); sets `a b`, `b a`, `a c b`, `c a b`.
 - `empty.beancount`, `options-only.beancount`: files that hold no entry; the second only has options.
 - `settings-only.beancount`, `lots-a.beancount`: a `booking_method` and two plugins alone in a file; the other file has
   an ambiguous sale, accounts nobody opened and lots.

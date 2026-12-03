@@ -20,6 +20,8 @@ pub(super) struct BookedPosting {
     /// The units are a zero worked out from a negative amount: Decimal keeps that sign and
     /// prints `-0.00` (an elided posting that rounds to zero, numbers-and-interpolation.md).
     pub negative_zero: bool,
+    /// The amount was left out in the source and worked out here.
+    pub elided: bool,
     pub currency: String,
     pub lot: Option<Lot>,
     /// The price per unit and its currency.
@@ -293,6 +295,26 @@ pub(super) fn zero_units_at_cost(tx: &RawTransaction) -> impl Iterator<Item = u3
         .map(|p| p.line)
 }
 
+/// The lines of the postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`).
+/// The reference reports each as it reads the file, with the parse errors in file order and before
+/// every booking error (spec/beancount/check-order.md, `negative-price-order.beancount`). Next to a
+/// cost it keeps the transaction, with the price as it is (spec/beancount/sellgains.md,
+/// `sellgains-negative-price.beancount`); without one booking rejects it.
+pub(super) fn negative_prices(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
+    tx.postings
+        .iter()
+        .filter(|p| has_negative_price(p))
+        .map(|p| p.line)
+}
+
+/// Whether the posting has a price with a number below zero.
+pub(super) fn has_negative_price(p: &RawPosting) -> bool {
+    p.price
+        .as_ref()
+        .and_then(|price| price.number.as_ref())
+        .is_some_and(Decimal::is_negative)
+}
+
 /// The rows, the postings fed to the crate and where each comes from.
 type Crate = (Vec<Row>, Vec<Feed>, Vec<usize>);
 
@@ -518,6 +540,7 @@ pub(super) fn book(
                 line: raw.line,
                 units: s.units,
                 negative_zero: s.negative_zero,
+                elided: s.elided,
                 currency: s.currency,
                 lot: s.lot,
                 price: s.price,

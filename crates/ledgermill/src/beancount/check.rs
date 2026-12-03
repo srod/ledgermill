@@ -235,8 +235,9 @@ impl Sums {
 }
 
 /// How far an account may be from an assertion: the places written in the number, or the
-/// explicit `~` amount (spec/beancount/balance-directive.md).
-fn tolerance(expected: &Num, written: Option<&Num>) -> Num {
+/// explicit `~` amount (spec/beancount/balance-directive.md). The `sellgains` plugin reads its
+/// limit the same way from the coarsest amount of a currency (spec/beancount/sellgains.md).
+pub(super) fn tolerance(expected: &Num, written: Option<&Num>) -> Num {
     match written {
         Some(t) => t.clone(),
         None if expected.places() == 0 => Num::zero(),
@@ -244,7 +245,7 @@ fn tolerance(expected: &Num, written: Option<&Num>) -> Num {
     }
 }
 
-fn within_tolerance(difference: &Num, tolerance: &Num) -> bool {
+pub(super) fn within_tolerance(difference: &Num, tolerance: &Num) -> bool {
     difference.abs().cmp_value(tolerance) != Ordering::Greater
 }
 

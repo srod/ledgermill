@@ -1,0 +1,25 @@
+; The income root takes the name of the expenses root: two roots are called Expenses, and a posting under it is
+; part of the proceeds (the plugin reports both sales: 60 + (-10) is 50, and so is 58 + 2 + (-10)).
+option "booking_method" "FIFO"
+option "name_income" "Expenses"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Both
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "the gain under the shared name counts as proceeds: 60 + (-10) is 50, not the 60 expected"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60 EUR
+  Expenses:Both   -10 EUR
+
+2026-01-04 * "a fee and a gain under the shared name"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     58 EUR
+  Expenses:Both   2 EUR
+  Expenses:Both   -10 EUR

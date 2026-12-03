@@ -1,0 +1,32 @@
+; The same as negative-price-order.beancount with the unreadable token taken out: the negative prices (lines 14, 18 and 31)
+; still come out before the two booking errors (lines 11 and 28), and the transaction that does not balance (line 13) comes last.
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Equity:O
+2026-01-01 open Assets:Stock
+
+2026-01-02 * "two postings with no amount"
+  Assets:A   1 EUR
+  Assets:B
+  Equity:O
+
+2026-01-02 * "a negative price, no cost"
+  Assets:A    4 BTC @ -12 EUR
+  Equity:O   48 EUR
+
+2026-01-02 * "a negative price next to a cost"
+  Assets:Stock   4 BTC {10 EUR} @ -12 EUR
+  Equity:O      -40 EUR
+
+2026-01-03 * "a transaction with no error"
+  Assets:A   1 EUR
+  Equity:O  -1 EUR
+
+2026-01-04 * "two postings with no amount again"
+  Assets:A   1 EUR
+  Assets:B
+  Equity:O
+
+2026-01-05 * "a negative price after them"
+  Assets:Stock   4 BTC {10 EUR} @ -12 EUR
+  Equity:O      -40 EUR

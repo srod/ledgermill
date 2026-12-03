@@ -1,0 +1,26 @@
+; The multiplier of the tolerance scales the limit: the plugin allows twice the tolerance the transaction balances
+; with. With a multiplier of 0.25 the tolerance of two decimals is 0.0025 and the limit 0.005; with the default 0.5
+; it is 0.01. The balance check scales with it too: line 18 passes the plugin but fails to balance (0.005 EUR). The old
+; name of the option is in sellgains-tolerance-multiplier-old-name.beancount.
+option "booking_method" "FIFO"
+option "tolerance_multiplier" "0.25"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "two decimals, off by 0.005: the proceeds check passes, the balance fails"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60.005 EUR
+  Income:Gains    -10.00 EUR
+
+2026-01-04 * "two decimals, off by 0.01: error"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     60.01 EUR
+  Income:Gains    -10.01 EUR

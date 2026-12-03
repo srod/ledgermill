@@ -1,0 +1,26 @@
+; With infer_tolerance_from_cost the transaction gets a tolerance from the units and the cost of its lots too, and
+; the plugin follows: the sale with units of two decimals is not reported (without the option it is, see
+; sellgains-tolerance.beancount), the one with a cost of two decimals and whole units still is. How the option
+; works out that tolerance is not recorded beyond these two sales.
+option "booking_method" "FIFO"
+option "infer_tolerance_from_cost" "TRUE"
+plugin "beancount.plugins.sellgains"
+
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "units of two decimals, off by 0.01: ok"
+  Assets:Stock    -1.00 STOCK {10 EUR} @ 12.01 EUR
+  Assets:Cash     12 EUR
+  Income:Gains    -2 EUR
+
+2026-01-04 * "a cost of two decimals, off by 0.01: error"
+  Assets:Stock    -1 STOCK {10.00 EUR} @ 12.01 EUR
+  Assets:Cash     12 EUR
+  Income:Gains    -2 EUR

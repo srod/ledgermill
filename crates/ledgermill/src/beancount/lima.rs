@@ -484,6 +484,21 @@ fn fingerprint(
     })
 }
 
+/// The prices written with a minus sign in a file that does not read, on the lines no other
+/// error is on: the reference reports them with the parser's errors, in file order (the postings
+/// of a file that reads are looked at after, `book::negative_prices`).
+fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
+    super::text::negative_price_lines(text)
+        .into_iter()
+        .filter(|line| !taken.contains(line))
+        .map(|line| ParseIssue {
+            line,
+            reason: "a price written with a minus sign".into(),
+            kind: IssueKind::NegativePrice,
+        })
+        .collect()
+}
+
 /// Read one file's text. `text` has no `include` line (the caller refuses those first).
 /// `bad_root_names` are the lines of a `name_*` option whose value is not a root name.
 /// `fingerprints` asks for what a plugin that compares entries needs.
@@ -576,6 +591,13 @@ pub(super) fn read(
         Ok(success) if margin.is_empty() && scanned.is_empty() => success,
         Ok(_) => {
             margin.extend(scanned);
+            // A quiet stray line is dropped whole: nothing is reported on it.
+            let taken: foldhash::HashSet<u32> = margin
+                .iter()
+                .map(|i| i.line)
+                .chain(stray_silent.iter().copied())
+                .collect();
+            margin.extend(negative_prices(text, &taken));
             margin.sort_by_key(|i| i.line);
             return Err(margin);
         }
@@ -599,6 +621,12 @@ pub(super) fn read(
             let seen: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
             issues.extend(margin);
             issues.extend(scanned.into_iter().filter(|i| !seen.contains(&i.line)));
+            let taken: foldhash::HashSet<u32> = issues
+                .iter()
+                .map(|i| i.line)
+                .chain(stray_silent.iter().copied())
+                .collect();
+            issues.extend(negative_prices(text, &taken));
             // The reference reports in file order, and the pushes left open last, after the file:
             // tags before metadata.
             issues.sort_by_key(|i| match i.kind {
@@ -616,12 +644,15 @@ pub(super) fn read(
     let mut left_out = Vec::new();
     let mut prints = Vec::new();
     // An entry with a division by zero is left out; the others are read.
-    let dropped: foldhash::HashSet<u32> = found
-        .zero_division
-        .iter()
-        .map(|&line| entry_start(&normalized, &starts, line, &entries))
-        .collect();
-    let errors: Vec<ParseIssue> = found
+    // Each with the first line that fails: the reference reads a dropped transaction down to it.
+    let mut dropped: foldhash::HashMap<u32, u32> = foldhash::HashMap::default();
+    for &line in &found.zero_division {
+        let first = dropped
+            .entry(entry_start(&normalized, &starts, line, &entries))
+            .or_insert(line);
+        *first = (*first).min(line);
+    }
+    let mut errors: Vec<ParseIssue> = found
         .zero_division
         .iter()
         .map(|&line| ParseIssue {
@@ -638,11 +669,23 @@ pub(super) fn read(
     // never both whole in memory (that was the peak on a big ledger).
     for directive in success.directives {
         let line = line_of(&starts, directive.span().start);
-        if dropped.contains(&line) {
+        if let Some(&failing) = dropped.get(&line) {
             // Left out of the ledger, but still a posting, a `balance` or a `price` to `format`.
             match directive.variant() {
                 parser::DirectiveVariant::Transaction(t) => {
                     left_out.extend(t.postings().map(|p| line_of(&starts, p.span().start)));
+                    // The negative prices above the failing line are reported, those below are not
+                    // (spec/beancount/number-expressions.md).
+                    errors.extend(
+                        t.postings()
+                            .filter_map(|p| posting(p, &starts, &found).ok())
+                            .filter(|p| p.line < failing && super::book::has_negative_price(p))
+                            .map(|p| ParseIssue {
+                                line: p.line,
+                                reason: "a price written with a minus sign".into(),
+                                kind: IssueKind::NegativePrice,
+                            }),
+                    );
                 }
                 parser::DirectiveVariant::Balance(_) | parser::DirectiveVariant::Price(_) => {
                     left_out.push(line);
