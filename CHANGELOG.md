@@ -40,8 +40,8 @@ All notable changes to ledgermill are written here. The format follows
   finding, on the last entry of the group that has the first entry's rate, with `details.commodity`, `details.currency`,
   `details.date` and `details.entries`, in the order of the groups' first entries, after the booking and `document`
   findings and before the pad step. Each `plugin` line of the root file runs it once more, nothing is dropped from
-  `prices()`, `value()` or `holdings()`, a configuration string stays refused by name, and more than 256 lines or
-  1,000,000 findings is refused as `unique-prices-limit`. See `spec/beancount/unique-prices.md`.
+  `prices()`, `value()` or `holdings()`, a configuration string stays refused by name, and more than 256 lines, or
+  findings that hold more than 1,000,000 price entries across all lines, is refused as `unique-prices-limit`. See `spec/beancount/unique-prices.md`.
 - `fuzz.ts --beancount` and `--multi` write same-day price entries for one pair that agree, agree at other places or
   disagree (some on the day of a price annotation or a cost, some on a pair of the previous file of a set) and switch
   `unique_prices` on now and then, before or after `implicit_prices`; `compare.ts` compares sets with the plugin in the
