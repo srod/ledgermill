@@ -63,7 +63,9 @@ impl Uses {
     pub(super) fn item(&mut self, item: &Item) {
         match item {
             Item::Commodity { currency, .. } => {
-                self.declared.insert(currency.clone());
+                if !self.declared.contains(currency) {
+                    self.declared.insert(currency.clone());
+                }
             }
             Item::Open {
                 account,
@@ -80,8 +82,11 @@ impl Uses {
             Item::Price {
                 currency, quote, ..
             } => {
-                self.in_prices.insert(currency.clone());
-                self.in_prices.insert(quote.clone());
+                for c in [currency, quote] {
+                    if !self.in_prices.contains(c) {
+                        self.in_prices.insert(c.clone());
+                    }
+                }
             }
             _ => {}
         }
@@ -89,22 +94,19 @@ impl Uses {
 
     /// What one run reports: the currencies with an account by that account and then by name, then
     /// those only prices use by name. Byte order of UTF-8 is code point order.
-    pub(super) fn missing(&self) -> Vec<Missing> {
-        let mut found: Vec<Missing> = self
-            .on_account
-            .iter()
+    pub(super) fn missing(self) -> Vec<Missing> {
+        let Self {
+            declared,
+            on_account,
+            mut in_prices,
+        } = self;
+        in_prices.retain(|c| !on_account.contains_key(c));
+        let mut found: Vec<Missing> = on_account
+            .into_iter()
             .map(|(currency, account)| (currency, Some(account)))
-            .chain(
-                self.in_prices
-                    .iter()
-                    .filter(|c| !self.on_account.contains_key(*c))
-                    .map(|c| (c, None)),
-            )
-            .filter(|(currency, _)| !self.declared.contains(*currency))
-            .map(|(currency, account)| Missing {
-                currency: currency.clone(),
-                account: account.cloned(),
-            })
+            .chain(in_prices.into_iter().map(|c| (c, None)))
+            .filter(|(currency, _)| !declared.contains(currency))
+            .map(|(currency, account)| Missing { currency, account })
             .collect();
         found.sort_by(|a, b| {
             (a.account.is_none(), &a.account, &a.currency).cmp(&(

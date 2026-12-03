@@ -731,10 +731,8 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         .collect();
     let mut commodity_findings: Vec<Finding> = Vec::new();
     if let Some(mut uses) = currencies {
-        for item in &items {
-            for item in *item {
-                uses.item(item);
-            }
+        for item in items.iter().copied().flatten() {
+            uses.item(item);
         }
         let missing = uses.missing();
         if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
