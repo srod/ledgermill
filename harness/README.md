@@ -62,8 +62,8 @@ Each case ends in one verdict:
   not built. No SKIP is expected on the hledger corpus any more, apart from the `--cost` refusal below: the
   hledger journals ledgermill refuses are kept apart (see Corpus). For Beancount, a journal whose only error is a
   `document` file that does not exist is skipped: ledgermill does not look at files and warns instead. When the reference has other errors behind the
-  missing file, ours is compared with the first of those. The probe `unique-prices-places` is skipped too (a number of more than 22
-  characters is refused: `number-too-large`, in `EXPECTED_SKIPS`); `unique-prices-places-short` is the same file without those pairs.
+  missing file, ours is compared with the first of those. The probe `unique-prices-places` is only format-checked, like the journals of `probes/refused` (a number of more than 22
+  characters is refused: `number-too-large`, which is not in `EXPECTED_SKIPS`, so any other such refusal is an `UNEXPECTED SKIP`); `unique-prices-places-short` is the same file without those pairs.
 - **FAIL**: anything else. The line gives the first difference as a path, for example
   `[2].postings[0].amounts[0].quantity: hledger="3.51" ours="3.50"`, or says that hledger fails and
   we report no error, or that we report `unbalanced-transaction` while hledger accepts. A FAIL is a

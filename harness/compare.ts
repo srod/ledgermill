@@ -55,6 +55,10 @@ const fixturePairs: [string, string][] = [
 // know (spec/hledger/assignments.md): the values agree, the places of a sum can differ.
 const placesMayDiffer = new Set(["assign-inclusive-order-names-x123.journal"]);
 
+// Probes ledgermill refuses whole, which are only format()-checked like the ones in probes/refused: the 28- and 32-place rates of
+// unique-prices-places make it refuse the journal (`number-too-large`, spec/beancount/unique-prices.md); unique-prices-places-short is compared instead.
+const refusedWhole = new Set(["unique-prices-places.beancount"]);
+
 // Pairs of spec probes (spec/hledger/assertion-order.md, assertion-failures.md,
 // assignment-processing.md): each file has its own running balances, and the first file with an
 // error has the first error.
@@ -206,6 +210,7 @@ for (const [label, dir, extension] of DIRS)
       name: `${label}/${f}`,
       paths: [join(dir, f)],
       ...(placesMayDiffer.has(f) ? { ignorePlaces: true } : {}),
+      ...(refusedWhole.has(f) ? { formatOnly: true } : {}),
       ...(dir === APP ? { plainledger: true } : {}),
     });
 // The Beancount probes ledgermill refuses or cannot parse are not compared (see the README), but format() must leave them alone

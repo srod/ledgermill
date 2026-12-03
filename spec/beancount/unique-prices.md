@@ -491,7 +491,7 @@ The harness compares every probe here with `bean-check` and `bean-query`: the fi
 reference accepts (a journal with a disagreement is rejected, so only its first error is compared; that `prices()`, `value()` and the entries stay as they are with
 the line is covered by `tests/beancount_unique_prices.rs` and `show-unique-prices.sh -d`). It also compares
 the sets above in `severalSets` of `harness/compare.ts`, and the fuzzer writes same-day price groups that agree, agree at other places or disagree, with the line
-before or after an `implicit_prices` line. `unique-prices-places.beancount` is a skip there (`number-too-large`, an expected one); its copy without the 28- and 32-place
+before or after an `implicit_prices` line. `unique-prices-places.beancount` is only format-checked there (ledgermill refuses it: `number-too-large`); its copy without the 28- and 32-place
 pairs, `unique-prices-places-short.beancount`, is compared instead.
 
 ## Not settled
