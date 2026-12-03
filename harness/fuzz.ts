@@ -919,7 +919,31 @@ function valueKey(text: string): string {
 /** The same number at other places: one more zero. */
 const otherPlaces = (rate: string) => (rate.includes(".") ? `${rate}0` : `${rate}.00`);
 
-/** The prices that `implicit_prices` makes from a transaction of `text`: a single `@ R BASE` or `{R BASE}` on a posting, with the day of its transaction. */
+/** `total / units` as a decimal text when it ends within 12 places (the units' sign does not count), else undefined. */
+function perUnit(total: string, units: string): string | undefined {
+  const split = (n: string) => {
+    const [whole = "", fraction = ""] = n.replace("-", "").split(".");
+    return { v: BigInt(whole + fraction), dp: BigInt(fraction.length) };
+  };
+  const t = split(total);
+  const u = split(units);
+  if (u.v === 0n) return undefined;
+  const numerator = t.v * 10n ** u.dp;
+  const denominator = u.v * 10n ** t.dp;
+  for (let places = 0; places <= 12; places++) {
+    const scaled = numerator * 10n ** BigInt(places);
+    if (scaled % denominator !== 0n) continue;
+    const q = (scaled / denominator).toString().padStart(places + 1, "0");
+    return places === 0 ? q : `${q.slice(0, -places)}.${q.slice(-places)}`;
+  }
+  return undefined;
+}
+
+/**
+ * The prices that `implicit_prices` makes from a transaction of `text`, with the day of its transaction: a posting's price annotation
+ * (`@ R BASE`, or `@@ T BASE`, per unit), else the cost of a posting that buys (`{R BASE}`, `{{T BASE}}`, with a date or a label after it).
+ * Only plain numbers: an expression or a rate that does not end within 12 places is not a candidate.
+ */
 function implicitCandidates(text: string): { day: string; from: string; to: string; rate: string }[] {
   const found: { day: string; from: string; to: string; rate: string }[] = [];
   let day = "";
@@ -929,8 +953,16 @@ function implicitCandidates(text: string): { day: string; from: string; to: stri
       day = header[1] ?? "";
       continue;
     }
-    const m = /^\s+\S+\s+-?[\d.]+ (\S+) (?:@ |\{)([\d.]+) (\S+?)\}?$/.exec(line);
-    if (m && day) found.push({ day, from: m[1] ?? "", to: m[3] ?? "", rate: m[2] ?? "" });
+    const m = /^\s+\S+\s+(-?[\d.]+) (\S+)(?: \{(\{)?([\d.]+) (\S+?)(?:, [^}]*)?\}\}?)?(?: (@@?) ([\d.]+) (\S+))?$/.exec(line);
+    if (!m || !day) continue;
+    const [, units = "", from = "", totalCost, cost = "", costBase = "", mark, price = "", priceBase = ""] = m;
+    if (mark) {
+      const rate = mark === "@@" ? perUnit(price, units) : price;
+      if (rate !== undefined) found.push({ day, from, to: priceBase, rate });
+    } else if (cost !== "" && !units.startsWith("-")) {
+      const rate = totalCost ? perUnit(cost, units) : cost;
+      if (rate !== undefined) found.push({ day, from, to: costBase, rate });
+    }
   }
   return found;
 }
