@@ -1,5 +1,5 @@
 ; The unique_prices step among the others: one error for each of steps 2 to 6 of check-order.md (none from
-; parsing), a transaction written twice (noduplicates), a sale 1 short (sellgains), USD and PDG with no commodity directive
+; parsing), a transaction written twice (noduplicates), a sale 1 short (sellgains), USD, BTC and PDG with no commodity directive
 ; (check_commodity) and a day with two rates for BTC (unique_prices), the prices written first in the file.
 ; Plugin lines: unique_prices, check_commodity, noduplicates, sellgains, in this order.
 option "booking_method" "FIFO"

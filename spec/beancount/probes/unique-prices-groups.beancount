@@ -2,7 +2,7 @@
 ; Each day has its own pairs, written in the order the comments say; the days are written out of date order.
 plugin "beancount.plugins.unique_prices"
 
-; 2026-01-05, last in the date order but first written: ZZZ then AAA, whole groups one after the other.
+; 2026-01-05, first written: ZZZ then AAA, whole groups one after the other.
 2026-01-05 price ZZZ 1 EUR
 2026-01-05 price ZZZ 2 EUR
 2026-01-05 price AAA 1 EUR

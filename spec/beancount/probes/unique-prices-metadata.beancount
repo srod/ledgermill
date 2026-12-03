@@ -1,4 +1,4 @@
-; Metadata or a tag under a price directive: does it change what counts as the same?
+; Metadata under a price directive: does it change what counts as the same?
 plugin "beancount.plugins.unique_prices"
 
 2026-01-02 price AAA 1 EUR
