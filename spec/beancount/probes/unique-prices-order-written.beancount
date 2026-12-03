@@ -1,0 +1,13 @@
+; The entries one error holds come in the order written (not by rate), and it points at the first of them. The rates are
+; written 1 2 for AAA, 3 1 2 for BBB and 9 8 (falling) for CCC.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price AAA 1 EUR
+2026-01-02 price AAA 2 EUR
+
+2026-01-02 price BBB 3 EUR
+2026-01-02 price BBB 1 EUR
+2026-01-02 price BBB 2 EUR
+
+2026-01-02 price CCC 9 EUR
+2026-01-02 price CCC 8 EUR

@@ -1,0 +1,46 @@
+; implicit_prices first, then unique_prices: the same journal as unique-prices-implicit, the plugin lines swapped.
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.unique_prices"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+; A purchase at 100 EUR and a directive at 101 EUR the same day (disagree).
+2026-01-02 * "buy"
+  Assets:A    1 BTC @ 100 EUR
+  Assets:B   -100 EUR
+
+2026-01-02 price BTC 101 EUR
+
+; A purchase at 100 EUR and a directive at 100.00 EUR the same day (agree).
+2026-01-03 * "buy"
+  Assets:A    1 BTC @ 100 EUR
+  Assets:B   -100 EUR
+
+2026-01-03 price BTC 100.00 EUR
+
+; Two postings of one transaction at different rates.
+2026-01-04 * "two rates"
+  Assets:A    1 ETH @ 10 EUR
+  Assets:A    1 ETH @ 11 EUR
+  Assets:B   -21 EUR
+
+; Two transactions the same day at different rates, a third at the first rate.
+2026-01-05 * "one"
+  Assets:A    1 LTC @ 5 EUR
+  Assets:B   -5 EUR
+
+2026-01-05 * "two"
+  Assets:A    1 LTC @ 6 EUR
+  Assets:B   -6 EUR
+
+2026-01-05 * "three"
+  Assets:A    1 LTC @ 5 EUR
+  Assets:B   -5 EUR
+
+; A cost makes a price too, on a day a directive says another rate.
+2026-01-06 * "cost"
+  Assets:A    1 XRP {7 EUR}
+  Assets:B   -7 EUR
+
+2026-01-06 price XRP 8 EUR

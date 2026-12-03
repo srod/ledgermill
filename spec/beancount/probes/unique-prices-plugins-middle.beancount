@@ -1,0 +1,31 @@
+; unique_prices middle, with sellgains and noduplicates: the order of the plugin lines is noduplicates, unique_prices, sellgains.
+option "booking_method" "FIFO"
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.unique_prices"
+plugin "beancount.plugins.sellgains"
+2026-01-01 commodity EUR
+2026-01-01 commodity STOCK
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+2026-01-01 open Income:Gains
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "buy"
+  Assets:Stock    100 STOCK {10 EUR}
+  Equity:Opening
+
+2026-01-03 * "a sale, 1 short"
+  Assets:Stock    -5 STOCK {10 EUR} @ 12 EUR
+  Assets:Cash     59 EUR
+  Income:Gains    -9 EUR
+
+2026-01-04 * "a copy"
+  Assets:Cash     1 EUR
+  Equity:Opening
+
+2026-01-04 * "a copy"
+  Assets:Cash     1 EUR
+  Equity:Opening
+
+2026-01-05 price STOCK 10 EUR
+2026-01-05 price STOCK 11 EUR

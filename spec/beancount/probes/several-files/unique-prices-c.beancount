@@ -1,0 +1,4 @@
+; Has the plugin line too (it runs nothing here, as a line of an included file), and a price on ETH the same day at another rate.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price ETH 6 EUR

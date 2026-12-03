@@ -1,0 +1,13 @@
+; implicit_prices twice, then unique_prices: each run adds its entries again, so a group holds the equal ones twice.
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.unique_prices"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "buy"
+  Assets:A    1 BTC @ 100 EUR
+  Assets:B   -100 EUR
+
+2026-01-02 price BTC 101 EUR

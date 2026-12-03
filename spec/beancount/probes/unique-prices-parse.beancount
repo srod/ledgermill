@@ -1,0 +1,9 @@
+; A line that is no directive between two price entries that disagree, and between two that agree.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price BTC 100 EUR
+this line is not a directive
+2026-01-02 price BTC 101 EUR
+
+2026-01-03 price ETH 50 EUR
+2026-01-03 price ETH 51 EUR

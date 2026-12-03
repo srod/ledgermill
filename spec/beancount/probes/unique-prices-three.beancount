@@ -1,0 +1,33 @@
+; Three, then four entries for one pair on one day, in different mixes of equal and different rates.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price AAA 1 EUR
+2026-01-02 price AAA 2 EUR
+2026-01-02 price AAA 3 EUR
+
+2026-01-03 price BBB 1 EUR
+2026-01-03 price BBB 1 EUR
+2026-01-03 price BBB 2 EUR
+
+2026-01-04 price CCC 1 EUR
+2026-01-04 price CCC 2 EUR
+2026-01-04 price CCC 1 EUR
+
+2026-01-05 price DDD 1 EUR
+2026-01-05 price DDD 1 EUR
+2026-01-05 price DDD 1 EUR
+
+2026-01-06 price EEE 1 EUR
+2026-01-06 price EEE 2 EUR
+2026-01-06 price EEE 3 EUR
+2026-01-06 price EEE 4 EUR
+
+2026-01-07 price FFF 1 EUR
+2026-01-07 price FFF 2 EUR
+2026-01-07 price FFF 2 EUR
+2026-01-07 price FFF 2 EUR
+
+2026-01-08 price GGG 1 EUR
+2026-01-08 price GGG 1 EUR
+2026-01-08 price GGG 2 EUR
+2026-01-08 price GGG 2 EUR

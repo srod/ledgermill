@@ -1,0 +1,12 @@
+; unique_prices on its own, price directives only: two rates for BTC in EUR on one day, the same rate twice for ETH,
+; and a pair with one rate a day on two days (LTC).
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price BTC 100 EUR
+2026-01-02 price BTC 101 EUR
+
+2026-01-03 price ETH 50 EUR
+2026-01-03 price ETH 50 EUR
+
+2026-01-04 price LTC 10 EUR
+2026-01-05 price LTC 11 EUR

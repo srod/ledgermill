@@ -1,0 +1,11 @@
+; Three plugin lines (one with a comment, one with a tab, one at the end): one run each.
+plugin "beancount.plugins.unique_prices" ; the first
+plugin	"beancount.plugins.unique_prices"
+
+2026-01-02 price BTC 100 EUR
+2026-01-02 price BTC 101 EUR
+
+2026-01-03 price ETH 50 EUR
+2026-01-03 price ETH 51 EUR
+
+plugin "beancount.plugins.unique_prices"
