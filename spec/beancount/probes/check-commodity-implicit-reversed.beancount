@@ -1,4 +1,4 @@
-; The same journal, the plugin lines the other way round: the findings are the same. No account is opened.
+; The same journal, the plugin lines the other way round: the findings are the same. The file writes no `open` (auto_accounts adds them).
 ; The prices the plugin adds are price entries over currencies the postings already name, so they change nothing.
 plugin "beancount.plugins.check_commodity"
 plugin "beancount.plugins.implicit_prices"

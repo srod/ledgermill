@@ -265,7 +265,7 @@ the line of the copy just before it and `details.previous_file` its file. One fi
 the booking and `document` findings and before the pad step ([noduplicates](beancount/noduplicates.md), [check-order](beancount/check-order.md)).
 
 `missing-commodity` (error): `plugin "beancount.plugins.check_commodity"` is read and a currency is used (units, price, cost, `balance`, the currencies an `open` allows, both sides of a `price`)
-that no `commodity` directive declares. One finding per currency and per plugin line, naming the first account that uses it in the reference's order (`details.account`, null for a currency only
+that no `commodity` directive declares. One finding per currency and per plugin line, naming the smallest account name that uses it, by code point (`details.account`, null for a currency only
 `price` directives use); `details.commodity` is the currency. The finding is on `<check_commodity>`, line 0, as in the reference, whichever file the use is in. With several plugins the
 findings come out in the order of the `plugin` lines, after the booking and `document` findings and before the pad step ([check-commodity](beancount/check-commodity.md),
 [check-order](beancount/check-order.md)).

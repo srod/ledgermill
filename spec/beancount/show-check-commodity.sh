@@ -18,6 +18,10 @@ fail() { # fail MESSAGE: a reference tool that did not run is not a journal with
   echo "show-check-commodity.sh: $*" >&2
   exit 2
 }
+usage() {
+  echo "usage: show-check-commodity.sh [-d|-r] FILE..." >&2
+  exit 2
+}
 errors() { # errors FILE: bean-check's errors, one line each; it exits 1 when it has any, so a higher status is a failure
   out=$("$ref" bean-check "$1" 2>&1) || { st=$?; [ "$st" -le 1 ] || fail "bean-check exited $st on $1"; }
   printf '%s\n' "$out" | sed -E "s#[^ :]*/##; s/(Duplicate entry:) .*/\1 .../" | grep -E '^[^ ]*:[0-9]+: |^<|^\[run-ref' | cut -c1-150 | grep .
@@ -33,7 +37,8 @@ rows() { # rows FILE: the postings, the entries and the prices, cleaned; the err
 }
 absolute() { # absolute FILE: its text with each relative include path made absolute, for a copy kept elsewhere
   dir=$(cd "$(dirname "$1")" && pwd)
-  sed -E "s#^(include[[:space:]]+\")([^/])#\1$dir/\2#" "$1"
+  safe=$(printf '%s\n' "$dir" | sed 's/[\\&#]/\\&/g') # the path is a sed replacement: escape its \, & and the # delimiter
+  sed -E "s#^(include[[:space:]]+\")([^/])#\1$safe/\2#" "$1"
 }
 TMP=
 trap 'test -n "$TMP" && rm -rf "$TMP"' EXIT
@@ -49,6 +54,10 @@ root() { # root FILE...: the first file, then an include line for each other, in
 }
 diffrows=
 label=
+case "$1" in
+  -d|-r) [ $# -gt 1 ] || usage ;;
+  *) [ $# -gt 0 ] || usage ;;
+esac
 case "$1" in
   -d) diffrows=1; shift ;;
   -r)

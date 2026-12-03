@@ -1,4 +1,4 @@
-; With auto_accounts and implicit_prices before it. No account is opened.
+; With auto_accounts and implicit_prices before it. The file writes no `open` (auto_accounts adds them).
 ; The prices the plugin adds are price entries over currencies the postings already name, so they change nothing.
 plugin "beancount.plugins.auto_accounts"
 plugin "beancount.plugins.implicit_prices"
