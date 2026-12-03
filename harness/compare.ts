@@ -139,6 +139,13 @@ const severalSets: string[][] = [
   ["sellgains-a.beancount", "sellgains-c.beancount", "sellgains-b.beancount"],
   ["sellgains-c.beancount", "sellgains-a.beancount", "sellgains-b.beancount"],
   ["sellgains-a.beancount", "c.journal", "sellgains-b.beancount"],
+  // check_commodity: the root's line checks the uses of every file and a commodity directive in any file declares (the account named is the
+  // smallest of all the files), a line in an included file runs nothing, and with the line only in an included file (root b) nothing is
+  // reported (spec/beancount/check-commodity.md).
+  ["check-commodity-a.beancount", "check-commodity-b.beancount", "check-commodity-c.beancount"],
+  ["check-commodity-b.beancount", "check-commodity-c.beancount", "check-commodity-a.beancount"],
+  ["check-commodity-a.beancount", "check-commodity-b.beancount"],
+  ["check-commodity-a.beancount", "c.journal", "check-commodity-b.beancount"],
   // Renamed roots: each file is read with its own names and the ledger's are the root's (spec/beancount/root-names.md).
   ["root-actifs.beancount", "uses-assets.beancount"],
   ["uses-assets.beancount", "root-actifs.beancount"],

@@ -14,7 +14,7 @@
 // there, with their questions. With `--beancount`: random Beancount journals (price directives among seven
 // commodities, lots, price annotations, plain units of either sign) compared against bean-check and bean-query
 // for their transactions and postings, their prices, their cost and, at several dates and commodities,
-// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice) and three in ten `plugin "beancount.plugins.sellgains"` (now and then twice), each at a random top-level position, never with a configuration string; six journals in ten have lots bought and sold (or bought again) with a price next to the cost, the cash or the gain written so that the proceeds match, miss within the plugin's limit or miss beyond it (now and then a total price that does not divide or a negative price, never a price with no number, which crashes the reference); half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
+// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice) and three in ten `plugin "beancount.plugins.sellgains"` (now and then twice), each at a random top-level position, three in ten `plugin "beancount.plugins.check_commodity"` (now and then twice; `commodity` directives for all, none or some of the currencies a journal uses, in a set each currency at most once), never with a configuration string; six journals in ten have lots bought and sold (or bought again) with a price next to the cost, the cash or the gain written so that the proceeds match, miss within the plugin's limit or miss beyond it (now and then a total price that does not divide or a negative price, never a price with no number, which crashes the reference); half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
 // priced in both directions at rates whose inverse is not exact (3, 7, 11, 0.3), a few one way, and plain holdings, compared
 // the same way: the evidence for "a pair priced both ways" in spec/beancount/convert-rates.md. Every case must
 // PASS or SKIP; any FAIL is printed with its journal and makes the exit code 1. The summary counts the SKIPs by what
@@ -778,7 +778,7 @@ function beanJournal(): { text: string; used: string[] } {
     text += `2026-01-02 * "z"\n  Assets:Z  ${quotient ?? exactExpression(value)} EUR\n  Equity:O\n\n`;
     text += `2026-01-08 balance Assets:Z  ${quotient ?? exactExpression(value)}${tolerance} EUR\n`;
   }
-  return { text: withPlugins(text), used };
+  return { text: withPlugins(text, used), used };
 }
 
 // ───────────── Beancount built-in plugins ─────────────
@@ -792,6 +792,9 @@ const IMPLICIT_PRICES = 'plugin "beancount.plugins.implicit_prices"';
 const AUTO_ACCOUNTS = 'plugin "beancount.plugins.auto_accounts"';
 const NO_DUPLICATES = 'plugin "beancount.plugins.noduplicates"';
 const SELL_GAINS = 'plugin "beancount.plugins.sellgains"';
+const CHECK_COMMODITY = 'plugin "beancount.plugins.check_commodity"';
+// Its own stream too: which currencies get a `commodity` directive.
+const rk = rng(seed ^ 0x5c1e0f93);
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {
   journals: 0,
@@ -806,12 +809,18 @@ const pluginRuns = {
   copiesFromAnotherFile: 0,
   sellGains: 0,
   sellGainsTwice: 0,
+  checkCommodity: 0,
+  checkCommodityTwice: 0,
+  checkCommodityWithFindings: 0,
+  commodityDirectives: 0,
   sales: { exact: 0, within: 0, beyond: 0, rest: 0 } as Record<SaleClass, number>,
 };
 /** How the sales of the journal built just now stand (see `saleBlock`), for the summary when it has the plugin. */
 let lastSales: SaleClass[] = [];
 /** The journal built just before, for a copy of one of its entries (a copy in another file of a set). */
 let previousJournal = "";
+/** The currencies with a `commodity` directive in the journals of this set (a second one is an error of its own, which these journals avoid). */
+const declared = new Set<string>();
 
 /** `line` before a random top-level line of `text`: never between a transaction's header and its postings. */
 function insertTopLevel(text: string, line: string): string {
@@ -854,12 +863,34 @@ function withCopy(text: string): string {
 }
 
 /**
+ * `commodity` directives, at random top-level lines and dates (the date does not matter), for some of the currencies `text` uses:
+ * all of them, none or each with a chance, so that `check_commodity` has findings in some journals and none in others. A currency is
+ * declared once per set (a second directive is a duplicate). Returns the currencies the journal uses that are still undeclared.
+ */
+function withCommodities(text: string, used: string[]): { text: string; undeclared: number } {
+  // The operating_currency option names EUR whatever the transactions use; it is not a use.
+  const body = text.replace(/^option .*$/m, "");
+  const uses = used.filter((c) => new RegExp(`(?<![A-Za-z0-9'._-])${c}(?![A-Za-z0-9'._-])`).test(body));
+  const roll = rk();
+  const chanceOf = [1, 0, 0.6][roll < 0.2 ? 0 : roll < 0.4 ? 1 : 2] ?? 0.6;
+  let out = text;
+  for (const c of used) {
+    if (declared.has(c) || rk() >= chanceOf) continue;
+    declared.add(c);
+    pluginRuns.commodityDirectives++;
+    out = insertTopLevel(out, `2026-01-0${1 + Math.floor(rk() * 6)} commodity ${c}`);
+  }
+  return { text: out, undeclared: uses.filter((c) => !declared.has(c)).length };
+}
+
+/**
  * Now and then (one journal in four each) a plugin line at a random position; `implicit_prices` is now and then written twice (it
  * runs once per line, so its entries repeat). With `auto_accounts` on, some or all `open` lines go: the plugin opens the accounts,
  * the journal stays valid. Without the plugin no `open` is dropped, so the journals stay as valid as before.
  */
-function withPlugins(text: string): string {
+function withPlugins(text: string, used: string[]): string {
   pluginRuns.journals++;
+  if (!multi) declared.clear();
   let out = text;
   if (gchance(0.25)) {
     pluginRuns.implicitPrices++;
@@ -903,6 +934,19 @@ function withPlugins(text: string): string {
       out = insertTopLevel(out, SELL_GAINS);
     }
     for (const c of lastSales) pluginRuns.sales[c]++;
+  }
+  // Declared or not whatever the plugin does, so that a `commodity` directive is also seen to change nothing without it.
+  const withDirectives = withCommodities(out, used);
+  out = withDirectives.text;
+  if (gchance(0.3)) {
+    pluginRuns.checkCommodity++;
+    out = insertTopLevel(out, CHECK_COMMODITY);
+    // It runs once per line: each line reports the same currencies again.
+    if (gchance(0.15)) {
+      pluginRuns.checkCommodityTwice++;
+      out = insertTopLevel(out, CHECK_COMMODITY);
+    }
+    if (withDirectives.undeclared > 0) pluginRuns.checkCommodityWithFindings++;
   }
   // Copies also without the plugin (nothing is reported then), and more of them with it.
   const copies = gchance(0.5) ? 1 + gint(3) : 0;
@@ -986,6 +1030,7 @@ const MULTI_COMMODITIES = ["EUR", "USD", "XX", "YY"] as const;
 function multiSet(k: number): { name: string; text: string }[] {
   // A copy comes from a file of this set, never from the one before it.
   previousJournal = "";
+  declared.clear();
   const n = 2 + int(3);
   const bean = Array.from({ length: n }, () => chance(0.55));
   if (!bean.includes(true)) bean[int(n)] = true;
@@ -1078,7 +1123,7 @@ console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " -
 if ((beancount && !bothWays) || multi) {
   const p = pluginRuns;
   console.log(
-    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide`,
+    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityWithFindings} with currencies left undeclared) among ${p.commodityDirectives} commodity directives`,
   );
 }
 if (multi) {
