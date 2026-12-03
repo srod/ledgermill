@@ -376,14 +376,10 @@ fn nothing_is_dropped_and_every_probe_lists_what_it_lists_without_the_line() {
 #[test]
 fn valuation_takes_the_later_entry_of_two_rates_as_without_the_plugin() {
     let journal = probe("unique-prices-value");
-    let lines = valued(&[("p.beancount", &journal)], "2026-01-02", "EUR");
-    let joined = lines.join("\n");
-    // 2 BTC at 101 and 3 ETH at 6.
-    assert!(joined.contains("EUR 202"), "{joined}");
-    assert!(joined.contains("EUR 18"), "{joined}");
-    assert!(
-        !joined.contains("EUR 200") && !joined.contains("EUR 21"),
-        "{joined}"
+    // 2 BTC at 101 and 3 ETH at 6, the later entry of each pair.
+    assert_eq!(
+        valued(&[("p.beancount", &journal)], "2026-01-02", "EUR"),
+        ["2026-01-02  Assets:A: EUR 202 | Assets:A: EUR 18 | Equity:O: EUR -5"]
     );
 }
 
@@ -518,7 +514,7 @@ fn many_plugin_lines_are_refused_before_they_multiply_the_errors() {
     );
 }
 
-/// `count` days' worth of commodities with two rates on one day, written as directives.
+/// `count` commodities with two rates each on 2026-01-02, written as directives.
 fn two_rates(count: usize) -> String {
     (0..count)
         .map(|i| format!("2026-01-02 price C{i} 2 EUR\n2026-01-02 price C{i} 3 EUR\n"))
@@ -551,18 +547,22 @@ fn the_budget_of_findings_is_the_total_over_all_the_lines_not_a_share_of_each() 
     );
 }
 
+fn refused_for_the_limit(journal: &str) -> bool {
+    let found = findings("p.beancount", journal);
+    let found = found.as_array().unwrap();
+    found.len() == 1 && found[0]["details"]["construct"] == json!("unique-prices-limit")
+}
+
 #[test]
-fn more_findings_than_the_total_over_all_the_lines_are_refused() {
-    // 256 lines of 3,907 findings are 1,000,192, which is over; 3,906 would be 999,936.
-    let journal = format!(
-        "{}{}",
-        "plugin \"beancount.plugins.unique_prices\"\n".repeat(256),
-        two_rates(3907)
-    );
-    let found = findings("p.beancount", &journal);
-    assert_eq!(found.as_array().unwrap().len(), 1);
-    assert_eq!(
-        found[0]["details"]["construct"],
-        json!("unique-prices-limit")
-    );
+fn the_errors_of_all_the_lines_may_hold_a_million_entries_between_them() {
+    // Each group of two entries is copied into the error of every line: 256 lines of 1,954 groups
+    // hold 1,000,448 entries, over the million, though only 500,224 errors (a count of errors would
+    // let them through); 100 groups are far under it.
+    let lines = "plugin \"beancount.plugins.unique_prices\"\n".repeat(256);
+    assert!(refused_for_the_limit(&format!(
+        "{lines}{}",
+        two_rates(1954)
+    )));
+    let found = findings("p.beancount", &format!("{lines}{}", two_rates(100)));
+    assert_eq!(found.as_array().unwrap().len(), 256 * 100);
 }

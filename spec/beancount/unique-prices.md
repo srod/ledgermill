@@ -183,8 +183,8 @@ The harness reads the file and line of the **first** error `bean-check` prints (
 the first line of the shape `FILE:LINE: `), and ledgermill's first error must be on the same file and line
 (`compareFirstError`). A disagreement is that error when nothing before it in the order above is: the file and line are the
 blamed entry's, a real file of the journal. No limit on the number of errors showed in any probe (nine groups in
-`unique-prices-groups.beancount`, all reported, one error each); ledgermill needs only the caps of its other plugins
-(256 lines, 1,000,000 findings).
+`unique-prices-groups.beancount`, all reported, one error each); ledgermill caps the lines (256) and the price entries the
+findings hold (1,000,000), as "What ledgermill will do" says.
 
 ## Probe
 
@@ -480,8 +480,9 @@ What the plugin does, from the rules above and nothing else:
   and rate as written). The message is ledgermill's own, naming the pair and the day ("The price entries of BTC in EUR on 2026-01-02 disagree."), not the reference's;
 - change nothing else: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
   journal without the line;
-- cap the lines and the findings as the other plugins do (a proposed `unique-prices-limit`: more than 256 lines or more than
-  1,000,000 findings, refused);
+- cap the lines and what the findings hold: more than 256 lines, or findings that hold more than 1,000,000 price entries
+  between them (every line's findings list the entries of their groups, so this, not the count of findings, bounds the
+  memory), are refused as `unique-prices-limit`;
 - a parse error stops the checks, as for `noduplicates` and `check_commodity`: ledgermill reports the parser's errors only;
 - the order of the entries of one transaction when `implicit_prices` runs twice before the line (`10, 11, 10, 11`, as the prices
   table lists them, rather than `10, 10, 11, 11`) is **unprobed**; it can only change which entry of such a group is pointed at.

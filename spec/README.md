@@ -238,7 +238,7 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
 - `check-commodity-limit`: more than 256 `check_commodity` plugin lines, or more than 1,000,000 errors from them;
 - `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
 - `sellgains-limit`: more than 256 `sellgains` plugin lines, or more than 1,000,000 errors from them;
-- `unique-prices-limit`: more than 256 `unique_prices` plugin lines, or more than 1,000,000 errors from them;
+- `unique-prices-limit`: more than 256 `unique_prices` plugin lines, or errors that hold more than 1,000,000 price entries in all (each line copies the entries of its errors);
 - `average-booking` (`details.account`): an account booked with AVERAGE;
 - `holdings-sum` (`holdings()` of several ledgers only; not expected): a quantity two ledgers print
   for one holding could not be read back to be added.

@@ -84,9 +84,9 @@ impl Run {
             .is_some_and(|total| total <= MAX_IMPLICIT_PRICES)
     }
 
-    /// The entries of the first `runs` runs, in the order [`Run::repeated`] lists them, borrowed.
-    pub(super) fn runs(&self, runs: usize) -> impl Iterator<Item = &(usize, Item)> {
-        std::iter::repeat_n(&self.entries, runs).flatten()
+    /// The entries one run makes, each with its file, in the order [`Run::repeated`] lists them.
+    pub(super) fn entries(&self) -> &[(usize, Item)] {
+        &self.entries
     }
 
     /// The entries of `runs` runs of the plugin (one per `plugin` line, each making the same
