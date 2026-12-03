@@ -13,6 +13,7 @@ mod align;
 mod auto_accounts;
 mod book;
 mod check;
+mod check_commodity;
 mod expr;
 mod implicit_prices;
 mod lima;
@@ -377,6 +378,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
     let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
     let sale_runs = plugins::lines_of(&root_plugins, Plugin::SellGains);
+    let commodity_runs = plugins::lines_of(&root_plugins, Plugin::CheckCommodity);
 
     let mut reads = Vec::with_capacity(files.len());
     for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
@@ -454,6 +456,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // The transactions the `sellgains` plugin reports, with the file and line of each, in the order
     // booking keeps them, which is the order of the walk.
     let mut mismatches: Vec<(usize, u32, sellgains::Mismatch)> = Vec::new();
+    // The currencies the `check_commodity` plugin sees used and declared: the transactions booking
+    // keeps here, the other directives below.
+    let mut currencies = (commodity_runs > 0).then(check_commodity::Uses::default);
 
     // Booking sees the entries of all the files as one list, by date and then line (a line shared
     // by two files in file order, as the sort is stable), which is the order of one file as read.
@@ -601,6 +606,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                         {
                             mismatches.push((index, tx.line, mismatch));
                         }
+                        if let Some(uses) = currencies.as_mut() {
+                            uses.transaction(&booked.postings);
+                        }
                         let postings = booked.postings.iter().map(posting).collect();
                         // The checks take what the postings hold; nothing is copied for them.
                         kept.push(check::Kept {
@@ -721,8 +729,39 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             )
         })
         .collect();
+    let mut commodity_findings: Vec<Finding> = Vec::new();
+    if let Some(mut uses) = currencies {
+        for item in &items {
+            for item in *item {
+                uses.item(item);
+            }
+        }
+        let missing = uses.missing();
+        if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
+            return too_many(files, findings, "check-commodity-limit", root_names);
+        }
+        // No file of the journal holds these, as in the reference.
+        commodity_findings = missing
+            .into_iter()
+            .map(|m| {
+                let account = m.account.as_deref().unwrap_or(check_commodity::PRICE_CONTEXT);
+                let message = format!(
+                    "The currency {} is used and no commodity directive declares it (in {account}).",
+                    m.currency
+                );
+                finding(
+                    check_commodity::PLACE,
+                    0,
+                    "missing-commodity",
+                    json!({ "commodity": m.currency, "account": m.account }),
+                    message,
+                )
+            })
+            .collect();
+    }
     for plugin in &root_plugins {
         match plugin {
+            Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
             Plugin::AutoAccounts | Plugin::ImplicitPrices => {}

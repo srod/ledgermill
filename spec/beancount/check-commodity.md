@@ -2,10 +2,18 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-03.
 
-Status: to build. ledgermill still refuses the line by name (`unsupported-syntax`, `details.construct = "plugin"`,
-refused.md, `probes/refused/plugin-check-commodity.beancount`). This note settles which uses of a currency the plugin
-reads, how many findings it makes, what each says and names, in what order they come, where they stand among the other
-errors, and what to do with its configuration string (refused, with the reason). Nothing here is built yet.
+Status: built (`tests/beancount_check_commodity.rs`). This note settles which uses of a currency the plugin reads, how
+many findings it makes, what each says and names, in what order they come, where they stand among the other errors, and
+what to do with its configuration string (refused, with the reason).
+
+ledgermill's finding is `missing-commodity` (an error), with `details.commodity` and `details.account` (the account, or
+null for a currency only `price` directives use, where the reference's text says `Price Directive Context`).
+
+**Where it is.** The finding's file is `<check_commodity>` and its line 0, **as in the reference**: it belongs to no file of
+the journal, and the harness compares the first error's file (basename) and line, so this is the one place that compares
+equal without a change to the harness. (A plugin line or the root file's line 0 would be a place that exists, but never
+equal to the reference's.) A parse error, which stops the checks here, still comes alone: the reference runs the plugin on
+what its parser kept (`check-commodity-parse`), ledgermill reports the parser's errors only, as for `noduplicates`.
 
 ## Rule
 
@@ -171,8 +179,8 @@ check-errors.md):
 - `probes/several-files/check-commodity-a.beancount` (the root), `-b`, `-c` (also with the line).
 
 Refused, `probes/refused/` (the harness only formats them): `check-commodity-config-none`, `-empty-string`, `-empty-dict`,
-`-skip`, `-anchored`, `-duplicate-key`, `-skip-all`, `-list`, `-text`, `-value-list`, `-value-number`; and the older
-`plugin-check-commodity.beancount` (the line, nothing to report).
+`-skip`, `-anchored`, `-duplicate-key`, `-skip-all`, `-list`, `-text`, `-value-list`, `-value-number`; (the older `plugin-check-commodity.beancount`, the line and nothing to report, was removed: the line is not refused
+any more).
 
 Command (`show-check-commodity.sh` runs everything through `run-ref.sh`: a Python traceback is replaced by a marker, and
 the two entries a duplicate prints are cut):
@@ -437,10 +445,6 @@ From the rules above, in this order:
 
 ## Not settled
 
-- **Where ledgermill's finding is.** The reference's place is `<check_commodity>:0`, which names no file of the journal.
-  The finding of ledgermill needs a file and a line of its own (the root and line 0, or the `plugin` line, say); the
-  harness compares the first error's file and line, so the build task decides this with it. Not probed: nothing in the
-  reference can tell.
 - **Entries a plugin line earlier adds.** `implicit_prices` and `auto_accounts` before the line add entries the plugin
   would see; they cannot change a finding (above), so the order of those lines against this one was not told apart by a
   probe, apart from both orders giving the same findings.

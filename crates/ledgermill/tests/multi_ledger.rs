@@ -622,7 +622,7 @@ fn an_error_of_the_first_ledger_wins_and_a_refused_file_makes_every_valuation_fa
     assert_eq!(refusal.file, "refused.beancount");
     assert_eq!(
         refusal.details,
-        json!({ "construct": "plugin", "name": "beancount.plugins.check_commodity" })
+        json!({ "construct": "plugin", "name": "beancount.plugins.unique_prices" })
     );
     assert_eq!(l.at_cost().unwrap_err().file, "refused.beancount");
     assert_eq!(l.holdings(&query()).unwrap_err().file, "refused.beancount");

@@ -92,8 +92,7 @@ Rejected by both tools (the harness compares the first error only): `probes/plug
 (`plugin beancount.plugins.auto_accounts`), `probes/plugin-number-argument.beancount` (a number after the module),
 `probes/plugin-three-strings.beancount` (a third string).
 
-Refused (`probes/refused/`, not run by the harness): `plugin-check-commodity.beancount`,
-`plugin-auto-accounts-config.beancount`, `plugin-unknown-module.beancount`,
+Refused (`probes/refused/`, not run by the harness): `plugin-auto-accounts-config.beancount`, `plugin-unknown-module.beancount`,
 `plugin-escaped-name.beancount`, `plugin-escaped-control.beancount`, `plugin-multiline-name.beancount`
 (a module name with a line feed inside the quotes), `plugin-glued-config.beancount` (`"module""config"`).
 
@@ -198,7 +197,6 @@ bean-check: auto-accounts-errors-order.beancount:11: Transaction does not balanc
 The refused ones:
 
 ```text
-plugin-check-commodity:        bean-check: (no output)   [the plugin runs; with a commodity directive it has nothing to say]
 plugin-auto-accounts-config:   bean-check: <load>:0: Error applying plugin "beancount.plugins.auto_accounts": [traceback hidden]
                                bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:B'
                                bean-check: plugin-auto-accounts-config.beancount:3: Invalid reference to unknown account 'Assets:A'

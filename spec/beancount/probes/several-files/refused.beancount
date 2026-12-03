@@ -1,4 +1,4 @@
-plugin "beancount.plugins.check_commodity"
+plugin "beancount.plugins.unique_prices"
 
 2026-01-01 commodity EUR
 2026-01-01 open Assets:A

@@ -32,7 +32,6 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `root-names-same-name`, `-swap`, `-takes-default` | accept: a root is given a name another root still has (`name_assets` and `name_liabilities` both `Biens`, a root given the default name of another, the default names exchanged: the swap ends with two distinct names, but its first option is given while `Liabilities` is still the name of the other root) | `option` (`details.name`) |
 | `root-names-non-ascii-initial` | accepts: a root named `Épargne` or `Ωmega`, a capital outside ASCII | `option` (`details.name`) |
 | `root-names-backslash` | accepts: `"Act\ifs"` is the name `Actifs` | `option` (`details.name`) |
-| `plugin-check-commodity` | accepts, the plugin runs (it has nothing to say here) | `plugin` (`details.name`) |
 | `plugin-auto-accounts-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin` | `plugin` (`details.name`) |
 | `plugin-implicit-prices-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and no price is added | `plugin` (`details.name`) |
 | `implicit-prices-zero-units-total` | accepts: `0 BTC @@ 10 EUR` with the plugin lists a price of `0` | `number-too-precise` |
@@ -67,7 +66,7 @@ Also refused, without a probe because nothing needs a reference to confirm it:
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-check-commodity.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
@@ -82,7 +81,6 @@ spec/beancount/show.sh spec/beancount/probes/refused/number-expression-stacked-s
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-tolerance-sum.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/option-tolerance.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/option-unknown.beancount
-spec/beancount/show.sh spec/beancount/probes/refused/plugin-check-commodity.beancount
 spec/beancount/show-opens.sh spec/beancount/probes/refused/plugin-auto-accounts-config.beancount spec/beancount/probes/refused/plugin-unknown-module.beancount
 spec/beancount/show-implicit.sh spec/beancount/probes/refused/implicit-prices-zero-units-total.beancount spec/beancount/probes/refused/plugin-implicit-prices-config.beancount
 spec/beancount/show-sellgains.sh spec/beancount/probes/refused/sellgains-config.beancount
@@ -190,15 +188,6 @@ cd92b5,Assets:B,,-1,EUR,,,,,,,8
 ```
 
 The probes of the `root-names-*` rows are in root-names.md, with their output.
-
-plugin-check-commodity:
-
-```text
-bean-check: (no output, exit 0)
-97bd44,transaction,7,2026-01-02,*,,the plugin checks every commodity has a directive; this one does
-97bd44,Assets:A,,1,EUR,,,,,,,8
-97bd44,Assets:B,,-1,EUR,,,,,,,9
-```
 
 plugin-auto-accounts-config and plugin-unknown-module (`show-opens.sh`, a Python traceback replaced by a marker):
 

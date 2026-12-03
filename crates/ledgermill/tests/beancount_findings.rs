@@ -31,7 +31,7 @@ fn refused(name: &str, content: &str, line: u32, construct: &str) {
 fn other_plugins_include_and_unchecked_options_are_refused() {
     refused(
         "p.beancount",
-        include_str!("../../../spec/beancount/probes/refused/plugin-check-commodity.beancount"),
+        include_str!("../../../spec/beancount/probes/refused/plugin-unknown-module.beancount"),
         1,
         "plugin",
     );
