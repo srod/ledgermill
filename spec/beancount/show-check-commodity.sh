@@ -68,6 +68,7 @@ case "$1" in
     shift
     for g in "$@"; do label="$label + $(basename "$g")"; done
     set -- "$first" "$@"
+    for f in "$@"; do [ -r "$f" ] || fail "cannot read $f"; done
     TMP=$(mktemp -d)
     set -- "$(root "$@")" ;;
 esac

@@ -1,0 +1,36 @@
+; unique-prices-places without its 28- and 32-place pairs, which ledgermill refuses (a number of more than 22 characters), so that the
+; harness can compare the rest. Each pair is on its own day.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price AAA 100.0 EUR
+2026-01-02 price AAA 100.00 EUR
+
+2026-01-03 price BBB 100 EUR
+2026-01-03 price BBB 100.000 EUR
+
+2026-01-04 price CCC 100.00 EUR
+2026-01-04 price CCC 100.00 EUR
+
+2026-01-05 price DDD (50 + 50) EUR
+2026-01-05 price DDD 100 EUR
+
+2026-01-06 price FFF 0.1 EUR
+2026-01-06 price FFF 0.10 EUR
+
+2026-01-07 price GGG 0 EUR
+2026-01-07 price GGG 0.00 EUR
+
+2026-01-08 price HHH 0.0000001 EUR
+2026-01-08 price HHH 0.00000010 EUR
+
+2026-01-11 price LLL -1 EUR
+2026-01-11 price LLL 1 EUR
+
+2026-01-12 price MMM -1 EUR
+2026-01-12 price MMM -1.0 EUR
+
+2026-01-13 price NNN 0 EUR
+2026-01-13 price NNN -0 EUR
+
+2026-01-14 price OOO 1,000 EUR
+2026-01-14 price OOO 1000.0 EUR

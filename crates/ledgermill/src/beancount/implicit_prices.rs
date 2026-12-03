@@ -76,6 +76,19 @@ impl Run {
         }
     }
 
+    /// Whether `runs` runs together stay within [`MAX_IMPLICIT_PRICES`].
+    pub(super) fn fits(&self, runs: usize) -> bool {
+        self.entries
+            .len()
+            .checked_mul(runs)
+            .is_some_and(|total| total <= MAX_IMPLICIT_PRICES)
+    }
+
+    /// The entries one run makes, each with its file, in the order [`Run::repeated`] lists them.
+    pub(super) fn entries(&self) -> &[(usize, Item)] {
+        &self.entries
+    }
+
     /// The entries of `runs` runs of the plugin (one per `plugin` line, each making the same
     /// entries again), in the order they are listed in; `None` if repeating would exceed
     /// [`MAX_IMPLICIT_PRICES`].

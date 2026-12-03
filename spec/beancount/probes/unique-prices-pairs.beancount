@@ -1,0 +1,19 @@
+; What makes two entries the same pair: the commodity and the quote currency, in this order.
+plugin "beancount.plugins.unique_prices"
+
+; A in B and B in A on one day: two pairs.
+2026-01-02 price AAA 2 BBB
+2026-01-02 price BBB 0.5 AAA
+
+; One commodity quoted in two currencies: two pairs.
+2026-01-03 price CCC 5 EUR
+2026-01-03 price CCC 6 USD
+
+; Two commodities quoted in one currency: two pairs.
+2026-01-04 price DDD 5 EUR
+2026-01-04 price EEE 6 EUR
+
+; A pair apart from the rest, on different days (written out of date order).
+2026-01-07 price FFF 1 EUR
+2026-01-05 price FFF 2 EUR
+2026-01-06 price FFF 3 EUR

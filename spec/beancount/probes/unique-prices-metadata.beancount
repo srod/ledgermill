@@ -1,0 +1,12 @@
+; Metadata under a price directive: does it change what counts as the same?
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price AAA 1 EUR
+  note: "first"
+2026-01-02 price AAA 2 EUR
+  note: "second"
+
+2026-01-03 price BBB 1 EUR
+  note: "first"
+2026-01-03 price BBB 1 EUR
+  note: "second"

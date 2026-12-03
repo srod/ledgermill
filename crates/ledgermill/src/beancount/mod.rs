@@ -24,6 +24,7 @@ mod pydec;
 mod roots;
 mod sellgains;
 mod text;
+mod unique_prices;
 mod value;
 
 pub(crate) use align::realign;
@@ -757,11 +758,18 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             })
             .collect();
     }
+    let price_findings =
+        match unique_prices::findings_by_line(&root_plugins, &items, implicit.as_ref(), files) {
+            Ok(found) => found,
+            Err(construct) => return too_many(files, findings, construct, root_names),
+        };
+    let mut price_lines = price_findings.into_iter();
     for plugin in &root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
+            Plugin::UniquePrices => findings.extend(price_lines.next().into_iter().flatten()),
             Plugin::AutoAccounts | Plugin::ImplicitPrices => {}
         }
     }

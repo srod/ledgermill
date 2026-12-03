@@ -1,0 +1,16 @@
+; The order of the errors when it is not the order of the lines they point at. On one day XXX is written 1 1 2 (its error
+; points at its second entry) around YYY written 1 2 (its error points at its first entry); then the same on the next day
+; with the groups' first entries the other way round.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-02 price XXX 1 EUR
+2026-01-02 price YYY 1 EUR
+2026-01-02 price YYY 2 EUR
+2026-01-02 price XXX 1 EUR
+2026-01-02 price XXX 2 EUR
+
+2026-01-03 price YYY 1 EUR
+2026-01-03 price XXX 1 EUR
+2026-01-03 price XXX 1 EUR
+2026-01-03 price XXX 2 EUR
+2026-01-03 price YYY 2 EUR

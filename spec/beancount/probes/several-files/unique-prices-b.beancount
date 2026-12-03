@@ -1,0 +1,4 @@
+; No plugin line. A price the same day as the root's, written on an earlier line.
+2026-01-02 price BTC 101 EUR
+
+2026-01-02 price ETH 5 EUR

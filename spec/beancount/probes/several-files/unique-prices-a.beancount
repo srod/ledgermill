@@ -1,0 +1,7 @@
+; The root of a set: the plugin line and a price on 2026-01-02 at line 7. The other files write one the same day.
+plugin "beancount.plugins.unique_prices"
+
+2026-01-01 open Assets:A
+
+; padding so that this price is on a later line than the other file's
+2026-01-02 price BTC 100 EUR

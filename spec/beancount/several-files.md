@@ -61,7 +61,7 @@ line counts, and then every file's sales are checked, each error on its own file
 not come in: the sale of `sellgains-c` on 2026-01-03 comes before the one of `sellgains-a`); with the line only in an included
 file nothing is reported, and a line in an included file as well as in the root does not run twice (`sellgains-a`, `-b`, `-c`;
 sellgains.md). `check_commodity` is the same: with the line in the root, the uses of every file are checked and a `commodity` directive in any file declares
-(`check-commodity-a`, `-b`, `-c`; check-commodity.md), the finding is on `<check_commodity>`:0 whichever file the use is in, and with the line only in an included file nothing is reported. The same holds for each plugin a later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
+(`check-commodity-a`, `-b`, `-c`; check-commodity.md), the finding is on `<check_commodity>`:0 whichever file the use is in, and with the line only in an included file nothing is reported. `unique_prices` is the same: with the line in the root the price entries of every file are compared, the error can point into an included file (the last entry in walk order whose rate is the group's first entry's rate), on a line two files share the file loaded first comes first, and with the line only in an included file nothing is reported (`unique-prices-a`, `-b`, `-c`, `-d`; unique-prices.md). The same holds for each plugin a later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the
 manifest for the whole ledger and ignores those of the others. (The names of the account roots are the exception: a file
@@ -159,6 +159,7 @@ The Beancount files are one ledger and so one part: one price table, valued at t
 - `noduplicates-same-line-1.beancount`, `noduplicates-same-line-2.beancount`: the same transaction on the same line, both
   files with the plugin line.
 - `check-commodity-a.beancount` (the root: the plugin line), `check-commodity-b.beancount` (a `commodity` directive and uses), `check-commodity-c.beancount`; sets `a b c` and `b c a`.
+- `unique-prices-a.beancount` (the root: the plugin line, BTC at 100 on line 7), `unique-prices-b.beancount` (BTC at 101 on line 2, ETH at 5), `unique-prices-c.beancount` (a line of its own, ETH at 6 on the same line as `b`'s), `unique-prices-d.beancount` (BTC at 102 on line 7, the line `a`'s price is on); sets `a b c`, `b a`, `a d`, `d a`.
 - `sellgains-a.beancount` (the root: the plugin line, the lot, a sale 1 short), `sellgains-b.beancount` (no line: a sale 1 over and one
   right), `sellgains-c.beancount` (the line too, a sale 1 short on a day shared with `a`, on an earlier line); sets `a b`, `b a`, `a c b`, `c a b`.
 - `empty.beancount`, `options-only.beancount`: files that hold no entry; the second only has options.

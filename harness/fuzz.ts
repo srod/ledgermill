@@ -796,6 +796,12 @@ const CHECK_COMMODITY = 'plugin "beancount.plugins.check_commodity"';
 // Its own stream too: which currencies get a `commodity` directive.
 const rk = rng(seed ^ 0x5c1e0f93);
 const kint = (n: number) => Math.floor(rk() * n);
+// Its own stream too: the same-day price entries and the `unique_prices` lines, added after everything else so that the rest of a seed's journal stays.
+const ru = rng(seed ^ 0x2b7e1516);
+const uint = (n: number) => Math.floor(ru() * n);
+const uchance = (p: number) => ru() < p;
+const upick = <T>(xs: readonly T[]): T => xs[uint(xs.length)] as T;
+const UNIQUE_PRICES = 'plugin "beancount.plugins.unique_prices"';
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {
   journals: 0,
@@ -816,6 +822,17 @@ const pluginRuns = {
   // another file, or a directive in a later file of a set, can change what the plugin reports.
   checkCommodityOwnUndeclared: 0,
   commodityDirectives: 0,
+  uniquePrices: 0,
+  uniquePricesTwice: 0,
+  uniquePricesAfterImplicit: 0,
+  uniquePricesBeforeImplicit: 0,
+  uniquePricesWithGroups: 0,
+  groups: 0,
+  groupsDisagreeing: 0,
+  groupsScaleOnly: 0,
+  groupsAtImplicit: 0,
+  groupsAtImplicitDiffering: 0,
+  groupsOnPreviousFile: 0,
   sales: { exact: 0, within: 0, beyond: 0, rest: 0 } as Record<SaleClass, number>,
 };
 /** How the sales of the journal built just now stand (see `saleBlock`), for the summary when it has the plugin. */
@@ -824,6 +841,8 @@ let lastSales: SaleClass[] = [];
 let previousJournal = "";
 /** The currencies with a `commodity` directive in the journals of this set (a second one is an error of its own, which these journals avoid). */
 const declared = new Set<string>();
+/** The day and pair of the same-day price groups of the previous file of this set, so that a group of the next file can meet one across files. */
+let lastGroups: { day: string; from: string; to: string }[] = [];
 
 /** `line` before a random top-level line of `text` (drawn with `int`): never between a transaction's header and its postings. */
 function insertTopLevel(text: string, line: string, int: (n: number) => number = gint): string {
@@ -884,6 +903,135 @@ function withCommodities(text: string, used: string[]): { text: string; undeclar
     out = insertTopLevel(out, `2026-01-0${1 + kint(6)} commodity ${c}`, kint);
   }
   return { text: out, undeclared: uses.filter((c) => !declared.has(c)).length };
+}
+
+/** Rates by value, each written at several places: the same family is one rate (`100.0` and `100.00`), two families disagree. All short, far under the 22-character limit. */
+const RATE_FAMILIES = [["100", "100.0", "100.00"], ["0.5", "0.50", "0.500"], ["2", "2.0", "2.000"], ["1.25", "1.250"], ["0", "0.00", "-0"], ["7", "7.0"], ["-4", "-4.0"], ["0.1", "0.10", "0.1000"]] as const;
+/** The value of a plain decimal, as a string that is the same for the same value whatever the places. */
+function valueKey(text: string): string {
+  let { v, dp } = parseN(text);
+  while (dp > 0 && v % 10n === 0n) {
+    v /= 10n;
+    dp--;
+  }
+  return `${v}e${dp}`;
+}
+/** The same number at other places: one more zero. */
+const otherPlaces = (rate: string) => (rate.includes(".") ? `${rate}0` : `${rate}.00`);
+
+/** `total / units` as a decimal text when it ends within 12 places (the units' sign does not count), else undefined. */
+function perUnit(total: string, units: string): string | undefined {
+  const split = (n: string) => {
+    const [whole = "", fraction = ""] = n.replace("-", "").split(".");
+    return { v: BigInt(whole + fraction), dp: BigInt(fraction.length) };
+  };
+  const t = split(total);
+  const u = split(units);
+  if (u.v === 0n) return undefined;
+  const numerator = t.v * 10n ** u.dp;
+  const denominator = u.v * 10n ** t.dp;
+  for (let places = 0; places <= 12; places++) {
+    const scaled = numerator * 10n ** BigInt(places);
+    if (scaled % denominator !== 0n) continue;
+    const q = (scaled / denominator).toString().padStart(places + 1, "0");
+    return places === 0 ? q : `${q.slice(0, -places)}.${q.slice(-places)}`;
+  }
+  return undefined;
+}
+
+/**
+ * The prices that `implicit_prices` makes from a transaction of `text`, with the day of its transaction: a posting's price annotation
+ * (`@ R BASE`, or `@@ T BASE`, per unit), else the cost of a posting that buys (`{R BASE}`, `{{T BASE}}`, with a date or a label after it).
+ * Only plain numbers: an expression or a rate that does not end within 12 places is not a candidate.
+ */
+function implicitCandidates(text: string): { day: string; from: string; to: string; rate: string }[] {
+  const found: { day: string; from: string; to: string; rate: string }[] = [];
+  let day = "";
+  for (const line of text.split("\n")) {
+    const header = /^(\d{4}-\d\d-\d\d) [*!]/.exec(line);
+    if (header) {
+      day = header[1] ?? "";
+      continue;
+    }
+    const m = /^\s+\S+\s+(-?[\d.]+) (\S+)(?: \{(\{)?([\d.]+) (\S+?)(?:, [^}]*)?\}\}?)?(?: (@@?) ([\d.]+) (\S+))?$/.exec(line);
+    if (!m || !day) continue;
+    const [, units = "", from = "", totalCost, cost = "", costBase = "", mark, price = "", priceBase = ""] = m;
+    if (mark) {
+      const rate = mark === "@@" ? perUnit(price, units) : price;
+      if (rate !== undefined) found.push({ day, from, to: priceBase, rate });
+    } else if (cost !== "" && !units.startsWith("-")) {
+      const rate = totalCost ? perUnit(cost, units) : cost;
+      if (rate !== undefined) found.push({ day, from, to: costBase, rate });
+    }
+  }
+  return found;
+}
+
+/**
+ * Six journals in ten get one to three `price` groups of two to four entries on one day for one pair, at random top-level lines, so that
+ * `unique_prices` has something to compare: all one rate at different places (`100.0`, `100.00`: no error), or two rates (an error).
+ * Some groups sit on the day and pair of a price annotation or a cost (`implicit_prices` makes an entry there, which the plugin sees
+ * only when its line is after the `implicit_prices` line), some on a pair of the previous file of a set.
+ */
+function withPriceGroups(text: string, used: string[]): { text: string; groups: number } {
+  if (!uchance(0.6)) return { text, groups: 0 };
+  const implicit = implicitCandidates(text);
+  const here: { day: string; from: string; to: string }[] = [];
+  let out = text;
+  const n = 1 + uint(3);
+  for (let g = 0; g < n; g++) {
+    let [day, from, to] = [`2026-01-0${1 + uint(6)}`, upick(used), ""];
+    to = upick(used.filter((u) => u !== from));
+    let rates: string[];
+    const roll = uchance(0.35) ? 0 : uchance(0.4) ? 1 : 2;
+    const candidate = roll === 0 && implicit.length > 0 ? upick(implicit) : undefined;
+    if (candidate) {
+      ({ day, from, to } = candidate);
+      rates = Array.from({ length: 1 + uint(2) }, () => (uchance(0.5) ? otherPlaces(candidate.rate) : upick(upick(RATE_FAMILIES))));
+      pluginRuns.groupsAtImplicit++;
+      if (rates.some((r) => valueKey(r) !== valueKey(candidate.rate))) pluginRuns.groupsAtImplicitDiffering++;
+    } else {
+      const previous = multi && roll === 1 ? lastGroups : [];
+      if (previous.length > 0) {
+        ({ day, from, to } = upick(previous));
+        pluginRuns.groupsOnPreviousFile++;
+      }
+      const first = upick(RATE_FAMILIES);
+      const other = upick(RATE_FAMILIES.filter((f) => f !== first));
+      const mixed = uchance(0.6);
+      rates = Array.from({ length: 2 + uint(3) }, () => upick(mixed && uchance(0.5) ? other : first));
+      if (new Set(rates.map(valueKey)).size > 1) pluginRuns.groupsDisagreeing++;
+      else if (new Set(rates).size > 1) pluginRuns.groupsScaleOnly++;
+    }
+    pluginRuns.groups++;
+    here.push({ day, from, to });
+    for (const rate of rates) out = insertTopLevel(out, `${day} price ${from} ${rate} ${to}`, uint);
+  }
+  lastGroups = here;
+  return { text: out, groups: n };
+}
+
+/** Four journals in ten get the `unique_prices` line (now and then twice) at a random top-level line, after the price groups are in. */
+function withUniquePrices(text: string, used: string[]): string {
+  const withGroups = withPriceGroups(text, used);
+  let out = withGroups.text;
+  if (!uchance(0.4)) return out;
+  pluginRuns.uniquePrices++;
+  if (withGroups.groups > 0) pluginRuns.uniquePricesWithGroups++;
+  out = insertTopLevel(out, UNIQUE_PRICES, uint);
+  if (uchance(0.12)) {
+    pluginRuns.uniquePricesTwice++;
+    out = insertTopLevel(out, UNIQUE_PRICES, uint);
+  }
+  // Which of the two plugins runs first decides whether the plugin sees the entries `implicit_prices` makes.
+  const lines = out.split("\n");
+  const at = (line: string) => lines.flatMap((l, i) => (l === line ? [i] : []));
+  const [implicit, unique] = [at(IMPLICIT_PRICES), at(UNIQUE_PRICES)];
+  if (implicit.length > 0) {
+    if (Math.min(...implicit) < Math.min(...unique)) pluginRuns.uniquePricesAfterImplicit++;
+    if (Math.max(...implicit) > Math.max(...unique)) pluginRuns.uniquePricesBeforeImplicit++;
+  }
+  return out;
 }
 
 /**
@@ -954,6 +1102,7 @@ function withPlugins(text: string, used: string[]): string {
   // Copies also without the plugin (nothing is reported then), and more of them with it.
   const copies = gchance(0.5) ? 1 + gint(3) : 0;
   for (let k = 0; k < copies; k++) out = withCopy(out);
+  out = withUniquePrices(out, used);
   previousJournal = out;
   return out;
 }
@@ -1033,6 +1182,7 @@ const MULTI_COMMODITIES = ["EUR", "USD", "XX", "YY"] as const;
 function multiSet(k: number): { name: string; text: string }[] {
   // A copy comes from a file of this set, never from the one before it.
   previousJournal = "";
+  lastGroups = [];
   declared.clear();
   const n = 2 + int(3);
   const bean = Array.from({ length: n }, () => chance(0.55));
@@ -1126,7 +1276,7 @@ console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " -
 if ((beancount && !bothWays) || multi) {
   const p = pluginRuns;
   console.log(
-    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityOwnUndeclared} with a currency of their own left undeclared, before copies) among ${p.commodityDirectives} commodity directives`,
+    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityOwnUndeclared} with a currency of their own left undeclared, before copies) among ${p.commodityDirectives} commodity directives, unique_prices on in ${p.uniquePrices} (${p.uniquePricesTwice} written twice, ${p.uniquePricesWithGroups} with same-day price groups, ${p.uniquePricesAfterImplicit} after an implicit_prices line, ${p.uniquePricesBeforeImplicit} before one) among ${p.groups} same-day price groups (${p.groupsDisagreeing} with two rates, ${p.groupsScaleOnly} one rate at other places, ${p.groupsAtImplicit} on the day and pair of an annotation or a cost, of which ${p.groupsAtImplicitDiffering} with another rate, ${p.groupsOnPreviousFile} on a pair of the previous file)`,
   );
 }
 if (multi) {

@@ -1,0 +1,5 @@
+; A configuration string on unique_prices: dict.
+plugin "beancount.plugins.unique_prices" "{'a': 1}"
+
+2026-01-02 price BTC 100 EUR
+2026-01-02 price BTC 101 EUR

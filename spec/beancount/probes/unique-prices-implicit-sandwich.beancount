@@ -1,0 +1,14 @@
+; implicit_prices, unique_prices, implicit_prices: the plugin sees the entries of the first run only. The second run adds the
+; same entries again after the check (they are in the prices table, not in the error).
+plugin "beancount.plugins.implicit_prices"
+plugin "beancount.plugins.unique_prices"
+plugin "beancount.plugins.implicit_prices"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "buy"
+  Assets:A    1 BTC @ 100 EUR
+  Assets:B   -100 EUR
+
+2026-01-02 price BTC 101 EUR

@@ -1,0 +1,33 @@
+; Which order the groups of conflicting entries are reported in, and what they hold when they are written interleaved.
+; Each day has its own pairs, written in the order the comments say; the days are written out of date order.
+plugin "beancount.plugins.unique_prices"
+
+; 2026-01-05, first written: ZZZ then AAA, whole groups one after the other.
+2026-01-05 price ZZZ 1 EUR
+2026-01-05 price ZZZ 2 EUR
+2026-01-05 price AAA 1 EUR
+2026-01-05 price AAA 2 EUR
+
+; 2026-01-04: ZZZ, AAA, ZZZ, AAA interleaved.
+2026-01-04 price ZZZ 1 EUR
+2026-01-04 price AAA 1 EUR
+2026-01-04 price ZZZ 2 EUR
+2026-01-04 price AAA 2 EUR
+
+; 2026-01-03: the same commodity quoted in USD and in EUR, USD first written, interleaved.
+2026-01-03 price MMM 1 USD
+2026-01-03 price MMM 1 EUR
+2026-01-03 price MMM 2 USD
+2026-01-03 price MMM 2 EUR
+
+; 2026-01-02: a pair that agrees written between the two entries of one that disagrees.
+2026-01-02 price NNN 1 EUR
+2026-01-02 price OOO 5 EUR
+2026-01-02 price OOO 5 EUR
+2026-01-02 price NNN 2 EUR
+
+; 2026-01-06: nested, ZZZ around AAA: the first entry of ZZZ is before that of AAA, its last entry after.
+2026-01-06 price ZZZ 1 EUR
+2026-01-06 price AAA 1 EUR
+2026-01-06 price AAA 2 EUR
+2026-01-06 price ZZZ 2 EUR

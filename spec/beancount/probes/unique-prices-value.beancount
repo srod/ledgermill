@@ -1,0 +1,17 @@
+; Two rates for BTC on 2026-01-02, written 100 then 101 and the pair the other way for ETH. What does value() make of them
+; with the plugin on? Compared with the same journal without the plugin line (show-unique-prices.sh -d).
+plugin "beancount.plugins.unique_prices"
+
+2026-01-01 open Assets:A
+2026-01-01 open Equity:O
+
+2026-01-02 price BTC 100 EUR
+2026-01-02 price BTC 101 EUR
+
+2026-01-02 price ETH 7 EUR
+2026-01-02 price ETH 6 EUR
+
+2026-01-02 * "hold"
+  Assets:A   2 BTC {1 EUR}
+  Assets:A   3 ETH {1 EUR}
+  Equity:O  -5 EUR
