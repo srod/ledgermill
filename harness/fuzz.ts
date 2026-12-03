@@ -812,7 +812,9 @@ const pluginRuns = {
   sellGainsTwice: 0,
   checkCommodity: 0,
   checkCommodityTwice: 0,
-  checkCommodityWithFindings: 0,
+  // Journals with the plugin and a currency of their own that no directive declares, counted before copies are added; a copy from
+  // another file, or a directive in a later file of a set, can change what the plugin reports.
+  checkCommodityOwnUndeclared: 0,
   commodityDirectives: 0,
   sales: { exact: 0, within: 0, beyond: 0, rest: 0 } as Record<SaleClass, number>,
 };
@@ -871,7 +873,7 @@ function withCopy(text: string): string {
 function withCommodities(text: string, used: string[]): { text: string; undeclared: number } {
   // The operating_currency option names EUR whatever the transactions use; it is not a use.
   const body = text.replace(/^option .*$/m, "");
-  const uses = used.filter((c) => new RegExp(`(?<![A-Za-z0-9'._-])${c}(?![A-Za-z0-9'._-])`).test(body));
+  const uses = [...new Set(used)].filter((c) => new RegExp(`(?<![A-Za-z0-9'._-])${c}(?![A-Za-z0-9'._-])`).test(body));
   const roll = rk();
   const chanceOf = [1, 0, 0.6][roll < 0.2 ? 0 : roll < 0.4 ? 1 : 2] ?? 0.6;
   let out = text;
@@ -947,7 +949,7 @@ function withPlugins(text: string, used: string[]): string {
       pluginRuns.checkCommodityTwice++;
       out = insertTopLevel(out, CHECK_COMMODITY);
     }
-    if (withDirectives.undeclared > 0) pluginRuns.checkCommodityWithFindings++;
+    if (withDirectives.undeclared > 0) pluginRuns.checkCommodityOwnUndeclared++;
   }
   // Copies also without the plugin (nothing is reported then), and more of them with it.
   const copies = gchance(0.5) ? 1 + gint(3) : 0;
@@ -1124,7 +1126,7 @@ console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " -
 if ((beancount && !bothWays) || multi) {
   const p = pluginRuns;
   console.log(
-    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityWithFindings} with currencies left undeclared) among ${p.commodityDirectives} commodity directives`,
+    `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityOwnUndeclared} with a currency of their own left undeclared, before copies) among ${p.commodityDirectives} commodity directives`,
   );
 }
 if (multi) {
