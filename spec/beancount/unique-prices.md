@@ -486,7 +486,9 @@ What the plugin does, from the rules above and nothing else:
 - the order of the entries of one transaction when `implicit_prices` runs twice before the line (`10, 11, 10, 11`, as the prices
   table lists them, rather than `10, 10, 11, 11`) is **unprobed**; it can only change which entry of such a group is pointed at.
 
-The harness compares every probe here with `bean-check` and `bean-query` (the first error, and the prices, cost and value reads of those that give lists),
+The harness compares every probe here with `bean-check` and `bean-query`: the first error of each, and the prices, cost and value reads only of the journals the
+reference accepts (a journal with a disagreement is rejected, so only its first error is compared; that `prices()`, `value()` and the entries stay as they are with
+the line is covered by `tests/beancount_unique_prices.rs` and `show-unique-prices.sh -d`). It also compares
 the sets above in `severalSets` of `harness/compare.ts`, and the fuzzer writes same-day price groups that agree, agree at other places or disagree, with the line
 before or after an `implicit_prices` line. `unique-prices-places.beancount` is a skip there (`number-too-large`, an expected one); its copy without the 28- and 32-place
 pairs, `unique-prices-places-short.beancount`, is compared instead.
