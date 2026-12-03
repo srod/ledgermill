@@ -6,15 +6,24 @@
 
 mod support;
 
-use ledgermill::{Finding, load};
+use ledgermill::{Finding, Severity, load};
 use serde_json::{Value, json};
 use support::*;
 
+/// `details.account`: a string, or null (present all the same) for a currency only `price` directives use.
+fn account_of(f: &Finding) -> Option<&str> {
+    let account = f
+        .details
+        .get("account")
+        .expect("details.account is always there");
+    assert!(account.is_null() || account.is_string(), "{account}");
+    account.as_str()
+}
+
 /// The report of a finding as the reference prints it, without the entry it has none of.
 fn said(f: &Finding) -> String {
-    let account = f.details["account"]
-        .as_str()
-        .unwrap_or("Price Directive Context");
+    assert_eq!(f.severity, Severity::Error);
+    let account = account_of(f).unwrap_or("Price Directive Context");
     format!(
         "{}:{}: Missing Commodity directive for '{}' in '{account}'",
         f.file,
@@ -66,10 +75,11 @@ fn short_of(journal: &str) -> Vec<String> {
         .iter()
         .filter(|f| f.code == "missing-commodity")
         .map(|f| {
+            assert_eq!(f.severity, Severity::Error);
             format!(
                 "{} {}",
                 f.details["commodity"].as_str().unwrap(),
-                f.details["account"].as_str().unwrap_or("-")
+                account_of(f).unwrap_or("-")
             )
         })
         .collect()
@@ -94,6 +104,14 @@ fn every_place_that_uses_a_currency_counts_and_the_others_do_not() {
             "PRB -",
             "PRQ -",
         ]
+    );
+}
+
+#[test]
+fn a_plugin_line_with_no_configuration_string_is_the_baseline_the_string_probes_change() {
+    assert_eq!(
+        short("check-commodity-no-config"),
+        ["USD Assets:A", "USDX Assets:AB", "YYY -", "ZZZ -"]
     );
 }
 
@@ -386,14 +404,9 @@ fn a_configuration_string_of_any_kind_is_refused_by_name() {
             .iter()
             .filter(|f| f["code"] == json!("unsupported-syntax"))
             .count();
-        // The probe without a string is the plugin line as it is built.
-        assert_eq!(
-            refusals,
-            usize::from(name != "check-commodity-config-none.beancount"),
-            "{name}"
-        );
+        assert_eq!(refusals, 1, "{name}");
     }
-    assert_eq!(seen, 11);
+    assert_eq!(seen, 10);
 }
 
 #[test]

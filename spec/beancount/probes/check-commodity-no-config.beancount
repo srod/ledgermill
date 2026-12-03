@@ -1,4 +1,4 @@
-; No configuration string: the findings that the configuration probes are compared with.
+; No configuration string: the findings that the configuration probes (refused/) are compared with.
 plugin "beancount.plugins.check_commodity"
 
 2026-01-01 open Assets:A

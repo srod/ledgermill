@@ -176,16 +176,19 @@ check-errors.md):
   `-last`: the same three plugins on a short journal, `check_commodity` first, between and last.
 - `check-commodity-implicit.beancount`, `-implicit-reversed.beancount`: with `auto_accounts` and `implicit_prices`, both
   orders.
+- `check-commodity-no-config.beancount`: the plugin line with no configuration string, over a journal where `USD` is on
+  `Assets:A` and `Assets:B`, `USDX` on `Assets:AB` and `Assets:B`, and `ZZZ` and `YYY` are in a price directive: the findings the
+  configuration probes below are compared with. It is built, so the harness compares it like the others.
 - `probes/several-files/check-commodity-a.beancount` (the root), `-b`, `-c` (also with the line).
 
-Refused, `probes/refused/` (the harness only formats them): `check-commodity-config-none`, `-empty-string`, `-empty-dict`,
+Refused, `probes/refused/` (the harness only formats them): `check-commodity-config-empty-string`, `-empty-dict`,
 `-skip`, `-anchored`, `-duplicate-key`, `-skip-all`, `-list`, `-text`, `-value-list`, `-value-number`.
 
 Command (`show-check-commodity.sh` runs everything through `run-ref.sh`: a Python traceback is replaced by a marker, and
 the two entries a duplicate prints are cut):
 
 ```sh
-spec/beancount/show-check-commodity.sh -d spec/beancount/probes/check-commodity.beancount spec/beancount/probes/check-commodity-uses.beancount spec/beancount/probes/check-commodity-others.beancount spec/beancount/probes/check-commodity-which.beancount spec/beancount/probes/check-commodity-sort.beancount spec/beancount/probes/check-commodity-roots.beancount spec/beancount/probes/check-commodity-booked.beancount spec/beancount/probes/check-commodity-accounts.beancount spec/beancount/probes/check-commodity-pad.beancount spec/beancount/probes/check-commodity-rejected.beancount spec/beancount/probes/check-commodity-twice.beancount spec/beancount/probes/check-commodity-parse.beancount spec/beancount/probes/check-commodity-order.beancount spec/beancount/probes/check-commodity-plugins-first.beancount spec/beancount/probes/check-commodity-plugins-middle.beancount spec/beancount/probes/check-commodity-plugins-last.beancount
+spec/beancount/show-check-commodity.sh -d spec/beancount/probes/check-commodity.beancount spec/beancount/probes/check-commodity-uses.beancount spec/beancount/probes/check-commodity-others.beancount spec/beancount/probes/check-commodity-which.beancount spec/beancount/probes/check-commodity-sort.beancount spec/beancount/probes/check-commodity-roots.beancount spec/beancount/probes/check-commodity-booked.beancount spec/beancount/probes/check-commodity-accounts.beancount spec/beancount/probes/check-commodity-no-config.beancount spec/beancount/probes/check-commodity-pad.beancount spec/beancount/probes/check-commodity-rejected.beancount spec/beancount/probes/check-commodity-twice.beancount spec/beancount/probes/check-commodity-parse.beancount spec/beancount/probes/check-commodity-order.beancount spec/beancount/probes/check-commodity-plugins-first.beancount spec/beancount/probes/check-commodity-plugins-middle.beancount spec/beancount/probes/check-commodity-plugins-last.beancount
 spec/beancount/show-check-commodity.sh spec/beancount/probes/check-commodity-implicit.beancount spec/beancount/probes/check-commodity-implicit-reversed.beancount
 spec/beancount/show-check-commodity.sh -r spec/beancount/probes/several-files/check-commodity-a.beancount spec/beancount/probes/several-files/check-commodity-b.beancount spec/beancount/probes/several-files/check-commodity-c.beancount
 spec/beancount/show-check-commodity.sh -r spec/beancount/probes/several-files/check-commodity-b.beancount spec/beancount/probes/several-files/check-commodity-c.beancount spec/beancount/probes/several-files/check-commodity-a.beancount
@@ -407,8 +410,9 @@ Several files, `a` (root) with `b` and `c`, and `b` as the root (`b` has no line
 <check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:Z'
 ```
 
-The configuration probes (`refused/`; one journal, `USD` on `Assets:A` and `Assets:B`, `USDX` on `Assets:AB` and
-`Assets:B`, `ZZZ` and `YYY` in a price directive; the line of the probe is on the left):
+The configuration probes (`refused/`, and `check-commodity-no-config` beside the other probes; one journal, `USD` on
+`Assets:A` and `Assets:B`, `USDX` on `Assets:AB` and `Assets:B`, `ZZZ` and `YYY` in a price directive; the line of the
+probe is on the left):
 
 ```text
 none, "", "{}"                          USD in Assets:A, USDX in Assets:AB, YYY and ZZZ in Price Directive Context
@@ -441,6 +445,35 @@ From the rules above, in this order:
    (none: `Price Directive Context`).
 5. List the currencies with an account, ordered by that account and then by currency, then the others by currency, and
    report each as an error `Missing Commodity directive for '<currency>' in '<account>'`.
+
+## What ledgermill does
+
+The plugin is built (`check_commodity.rs`; the table of supported plugins is `plugins.rs`). A `plugin` line naming it is read; a
+configuration string on it, of any kind, and a module name written with a backslash, stay refused by name (`unsupported-syntax`,
+`details.construct = "plugin"`, `details.name` the module as written; refused.md).
+
+- **Runs.** One run per `plugin` line of the **root** file (those of the other files of a set are ignored, several-files.md),
+  each run reporting every missing currency again, in the order the lines are written among the other plugins (`check-commodity-plugins-first`,
+  `-middle`, `-last`). More than 256 lines, or more than 1,000,000 findings in all, is refused (`unsupported-syntax`,
+  `check-commodity-limit`).
+- **The entries.** Every file of the set: the transactions booking kept, as booked, and the `open`, `balance`, `commodity` and
+  `price` directives as read. A transaction booking rejects is not there, and nothing a `pad` adds is.
+- **The finding**: `missing-commodity` (error), one per currency and per `plugin` line, `details.commodity` the currency and
+  `details.account` the smallest account that uses it, **always present**: a string, or JSON `null` for a currency only `price`
+  directives use (the reference's text says `Price Directive Context`). The message says the same in words. Its place
+  among the findings is after the booking errors and the `document` warnings and before the pad step (check-order.md).
+- **Where it points**: file `<check_commodity>`, line 0, as the reference does. It is no file of the journal, and it is what the
+  harness compares equal with the reference's first error.
+- **A parse error** stops the checks, as for `noduplicates`: ledgermill reports the parser's errors only, where the reference runs
+  the plugin on what its parser kept too (`check-commodity-parse.beancount`). The harness does not compare that probe's
+  findings past the first error.
+- **Nothing else changes**: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
+  journal without the line.
+
+Tests: `crates/ledgermill/tests/beancount_check_commodity.rs` (the probes above, the sets of several files, the refused
+strings); the harness compares the probes with `bean-check` as part of the corpus, the sets in `severalSets` of `compare.ts`,
+and `fuzz.ts --beancount` and `--multi` write the plugin line (now and then twice) and `commodity` directives for all, none or some
+of the currencies a journal uses.
 
 ## Not settled
 
