@@ -110,6 +110,7 @@ case "$1" in
     shift
     for g in "$@"; do label="$label + $(basename "$g")"; done
     set -- "$first" "$@"
+    for f in "$@"; do [ -r "$f" ] || fail "cannot read $f"; done
     TMP=$(mktemp -d)
     set -- "$(root "$@")" ;;
 esac
@@ -119,7 +120,8 @@ for f in "$@"; do
   echo "-- bean-check"
   errors "$f" || echo "(no output)"
   echo "-- errors: source, message, entries held"
-  loader "$f" | grep . || echo "(none)"
+  lines=$(loader "$f") || exit 2
+  printf '%s\n' "$lines" | grep . || echo "(none)"
   echo "-- prices: date,currency,number(amount),currency(amount)"
   query "$f" "$PRICES"
   echo "-- price entries: date,lineno,filename"

@@ -54,7 +54,11 @@ case "$1" in
 esac
 case "$1" in
   -d) diffrows=1; shift ;;
-  -r) TMP=$(mktemp -d); shift; set -- "$(root "$@")" ;;
+  -r)
+    shift
+    for f in "$@"; do [ -r "$f" ] || fail "cannot read $f"; done
+    TMP=$(mktemp -d)
+    set -- "$(root "$@")" ;;
 esac
 for f in "$@"; do
   echo "== $f"
