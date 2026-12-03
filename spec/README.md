@@ -51,6 +51,7 @@ Each note has:
   `beancount/show-opens.sh` prints the errors and the `open` and `close` directives of a journal, those of a plugin included (the auto-accounts note uses it).
   `beancount/show-duplicates.sh` prints the errors of a journal, a duplicate's message as the kind and line of each of its two entries, and the transactions `bean-query` lists, one file or a set of several (the noduplicates note uses it).
   `beancount/show-sellgains.sh` prints the errors of a journal, one line each (the transaction a copy of it is cut), and with `-d` whether the postings `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the sellgains note uses it).
+  `beancount/show-check-commodity.sh` prints the errors of a journal one line each, and with `-d` whether what `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the check-commodity note uses it).
   `beancount/verdicts.sh` prints bean-check's verdict and first error for every journal of the corpus.
   `beancount/show-format.sh` prints what `bean-format` changes (a ruler, then the changed lines with their numbers), `beancount/format-same.sh` says whether it
   only moved whitespace and kept the ledger, and `beancount/format-model.py` is our model of it, checked against it on random journals (the format note uses all three).
@@ -121,6 +122,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [implicit-prices](beancount/implicit-prices.md) | `plugin "beancount.plugins.implicit_prices"`: which annotations and costs make price entries, duplicates, order in the prices table, effect on `value()` and `holdings()` |
 | [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
+| [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"` (to build): which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
 | [postings](beancount/postings.md) | the flat posting list: row order, lot rows, flags |
 | [options-and-directives](beancount/options-and-directives.md) | options and directives that change nothing |

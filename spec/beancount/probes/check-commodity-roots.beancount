@@ -1,0 +1,16 @@
+; The findings of a price-only currency come after those named after an account, even when the account name sorts
+; after "Price Directive Context" (the assets root is renamed, so "Zeta:Cash" > "Price Directive Context").
+; QQQ is both on an account and in price directives: the account is named.
+option "name_assets" "Zeta"
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Zeta:Cash
+2026-01-01 open Zeta:Other
+
+2026-01-02 * "QQQ on accounts"
+  Zeta:Cash    1 QQQ
+  Zeta:Other  -1 QQQ
+
+2026-01-03 price QQQ 1 EUR
+2026-01-03 price RRR 1 QQQ
+2026-01-03 price AAA 1 ZZZ

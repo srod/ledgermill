@@ -1,0 +1,15 @@
+; An account does not have to be open, nor open on the day: the account of a use is named all the same.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:Closed
+2026-01-05 close Assets:Closed
+2026-02-01 open Assets:Late
+
+2026-01-10 * "after the close, before the open, never opened"
+  Assets:Closed   1 CLO
+  Assets:Late    -1 CLO
+  Assets:Never    1 NEV
+  Assets:Late     1 LAT
+  Assets:Nada    -2 NEV
+
+2026-01-11 balance Assets:Nobody  0 BNO

@@ -1,0 +1,15 @@
+; Each plugin line is a run: three lines (one with a comment, one with a tab, one at the end of the file) report every
+; currency three times, in the same order each time.
+plugin "beancount.plugins.check_commodity" ; first
+plugin	"beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "two currencies without a commodity directive"
+  Assets:A   5 USD
+  Assets:B  -5 USD
+  Assets:A   2 GBP
+  Assets:B  -2 GBP
+
+plugin "beancount.plugins.check_commodity"

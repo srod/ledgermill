@@ -1,0 +1,18 @@
+; A transaction booking rejects (two elided postings of one currency) is out of the entries the plugin sees: its
+; currency is not read. USD is also used by a transaction booking keeps, on an account that sorts after the rejected one.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:C
+2026-01-01 open Assets:Z
+
+2026-01-02 * "rejected: two elided postings"
+  Assets:A   1 REJ
+  Assets:B   1 USD
+  Assets:C
+  Assets:Z
+
+2026-01-03 * "kept"
+  Assets:Z   1 USD
+  Assets:C  -1 USD

@@ -1,0 +1,49 @@
+; Order of the findings and the account named when a currency is used on several: plain string order of the account
+; names (by code point: "-" before "1" before ":" before capitals before small letters before "É").
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 open Assets:AB
+2026-01-01 open Assets:A:B
+2026-01-01 open Assets:Ab
+2026-01-01 open Assets:A-B
+2026-01-01 open Assets:A1
+2026-01-01 open Assets:Zed
+2026-01-01 open Assets:Zz
+2026-01-01 open Assets:Éa
+2026-01-01 open Equity:Opening
+
+; Currencies in the file in a non-alphabetical order, all on Zed.
+2026-01-02 * "order within one account"
+  Assets:Zed  1 TTT
+  Assets:Zed  1 CCC
+  Assets:Zed  1 MMM
+  Assets:Zed  1 AAA
+  Equity:Opening
+
+; One currency on five accounts: which name is printed?
+2026-01-03 * "SSS"
+  Assets:AB    1 SSS
+  Assets:A:B   1 SSS
+  Assets:Ab    1 SSS
+  Assets:A-B   1 SSS
+  Assets:A1    1 SSS
+  Equity:Opening
+
+; A capital against a small letter, and an accent against a capital.
+2026-01-04 * "UUU and NNN"
+  Assets:Ab    1 UUU
+  Assets:AB    1 UUU
+  Assets:Éa    1 NNN
+  Assets:Zz    1 NNN
+  Equity:Opening
+
+; Currencies whose names differ in the punctuation they may hold, all on one account, in no particular order.
+2026-01-05 * "currency names"
+  Assets:Zz  1 K_B
+  Assets:Zz  1 KB
+  Assets:Zz  1 K.B
+  Assets:Zz  1 K1
+  Assets:Zz  1 K-B
+  Assets:Zz  1 K'B
+  Assets:Zz  1 K
+  Equity:Opening

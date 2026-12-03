@@ -1,0 +1,16 @@
+; What booking worked out counts as written: an elided amount (ELD), and a cost whose currency and number are left out
+; (INF). In each case the account that gets the figure from booking sorts before the one that wrote it.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-01 commodity STK
+2026-01-01 open Assets:A
+2026-01-01 open Assets:M
+2026-01-01 open Assets:Z
+
+2026-01-02 * "an elided amount"
+  Assets:Z   5 ELD
+  Assets:A
+
+2026-01-03 * "a cost left to work out"
+  Assets:M   2 STK {}
+  Assets:Z  -20 INF

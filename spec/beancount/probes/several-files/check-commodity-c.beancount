@@ -1,0 +1,8 @@
+; An included file with the plugin line too, and a currency nobody declares.
+plugin "beancount.plugins.check_commodity"
+
+2026-01-04 * "CAD again, and JPY"
+  Assets:A   1 CAD
+  Assets:A   1 JPY
+  Equity:Opening  -1 CAD
+  Equity:Opening  -1 JPY
