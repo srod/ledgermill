@@ -80,18 +80,19 @@ Journals (all in `probes/`, each run unchanged; the harness compares the ones at
 - `indented-tags-directives.beancount`: a tag line under each kind of directive, then one good transaction.
 - `indented-tags-stray.beancount`: tag lines after a blank line, a margin comment, a blank line of spaces.
 - `indented-tags-pushtag.beancount`: lines inside one and two `pushtag` blocks.
-- `indented-tags-noduplicates.beancount`: ten pairs, tags and links on the header against a line.
+- `indented-tags-noduplicates.beancount`: nine pairs, tags and links on the header against a line.
 - `indented-tags-layouts.beancount`: ten pairs, `#a #b ^l` on the header against ten layouts of a line.
 - `indented-tags-noduplicates-after-posting.beancount`: two pairs where the second copy has a late line.
-- `indented-tags-compound.beancount`: eleven pairs, compound tokens and names with `/`, `.` and `-` on the header
-  against a line; the tenth pair differs by one tag.
+- `indented-tags-compound.beancount`: ten pairs, compound tokens and names with `/`, `.` and `-` on the header
+  against a line; the eighth pair differs by one tag.
 - `indented-tags-compound-late.beancount`: four late lines, with compound tokens and `/`.
 - `indented-tags-bad-names.beancount`: eight tag lines with a non-ASCII or an empty name, then one good transaction.
 - `indented-tags-quiet.beancount`: two tag lines under one directive, a tag line after metadata under one, and a late tag
   line in a transaction that has a syntax error as well.
 
 Helper: `spec/beancount/show-tags.sh` prints `bean-check`'s errors, one line each (cut), and the transactions `bean-query`
-lists with their tags and links; `show-duplicates.sh` the duplicates.
+lists with their tags and links, and marks a crash (`[traceback hidden]`, `[bean-query exits N]`, or `[bean-check exits N, no errors
+listed]` when `bean-check` failed without an error line); `show-duplicates.sh` the duplicates.
 
 Command:
 

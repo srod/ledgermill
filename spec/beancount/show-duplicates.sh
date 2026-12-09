@@ -26,7 +26,7 @@ short() { # short: a duplicate's message, printed as the kind and line of each s
 }
 errors() { # errors FILE: bean-check's errors, cut, and the short form of each duplicate
   out=$("$ref" bean-check "$1" 2>&1 | sed -E "s#[^ :]*/##" \
-    | grep -E '^[^ ]*:[0-9]+: |^<' | short)
+    | grep -E '^[^:]+:[0-9]+: |^<' | short)
   if [ -n "$out" ]; then printf '%s\n' "$out"; else echo "(no output)"; fi
 }
 transactions() { # transactions FILE: the rows of the query; its stderr keeps a marker, and so does its exit status

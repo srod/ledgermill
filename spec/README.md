@@ -353,8 +353,9 @@ All are errors, on the line check-errors.md gives for each:
 - `parse-error` (existing) also covers tokens, syntax errors, impossible dates, a lone `*`, `#`, `!`, `&`, `?`, `%` or `:` or a
   tag at the margin, and an indented line after a blank line, a margin comment or an `option`, `plugin`,
   `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line, or at the start of the file (it belongs to no
-  entry; one error for a run of them, on its first line), a tag or link line under a directive that takes none
-  (on that line), and a tag or link line after the first posting of a transaction (on its header, one per line; this one
+  entry; one error for a run of them, on its first line), a tag or link line under any other directive
+  (on that line), and a tag or link line after the first posting of a transaction (on its header, one per line, unless a
+  syntax error elsewhere in the entry keeps them quiet; this one
   does not end the read: the transaction stays, as in [indented-tags](beancount/indented-tags.md)); `booking-error` and `unbalanced-transaction` stay
   as they are, except that a `booking-error` sits on the line of the posting the reference blames for what it cannot categorize or work
   out, and on the transaction's header for lot matching.
