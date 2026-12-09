@@ -480,6 +480,5 @@ file before).
   field makes no difference to what is reported, as far as these probes go.
 - **The message** is a repr of objects, so ledgermill can only imitate its shape, not its text; the finding carries the
   same information instead.
-- Not tried: a transaction with no posting; `0` against `-0`; `pushmeta` beside `pushtag`; tags or links on an indented
-  line of several (`  #a #b`, which ledgermill reads as a comment, so they are not in its key); a tag repeated on a
+- Not tried: a transaction with no posting; `0` against `-0`; `pushmeta` beside `pushtag`; a tag repeated on a
   `note` or `document` line (ledgermill blanks the repeat on every header but the ones that take no tag).

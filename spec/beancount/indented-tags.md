@@ -2,8 +2,8 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-09.
 
-Status: **probed, not built yet**. This note settles the rule; "What ledgermill does today" says where the reader
-differs from it. ledgermill does not report tags or links (`header-and-flags.md`), so the one place the rule shows is
+Status: **built**. This note settles the rule; "What ledgermill does today" says how the reader follows it.
+ledgermill does not report tags or links (`header-and-flags.md`), so the one place the rule shows is
 `plugin "beancount.plugins.noduplicates"`, which counts them (`noduplicates.md`).
 
 A transaction's tags and links can be written after its date, flag and strings on the header line (`* "shop" #trip
@@ -44,7 +44,13 @@ account an unexpected tag; the transactions around it survive).
 **Under any other directive it is a syntax error.** An indented tag or link line under an `open`, `close`, `commodity`,
 `note`, `document`, `event`, `price`, `balance`, `pad`, `custom` or `query` is `syntax error, unexpected TAG` (or `LINK`),
 reported on the tag line, and the **directive is dropped** (`indented-tags-directives.beancount`: all thirteen). That
-includes a `note` and a `document`, which take tags on their header line. Only a transaction reads them.
+includes a `note` and a `document`, which take tags on their header line. Only a transaction reads them. One error per
+directive: the directive is dropped at the first, and a second tag line under it, with or without metadata between, says
+nothing more (`indented-tags-quiet.beancount`).
+
+**A syntax error in the entry keeps these errors quiet.** The reference drops an entry at its first syntax error, so a late
+tag line in a transaction that also has a syntax error (before or after it) gives no tag error, only the syntax one
+(`indented-tags-quiet.beancount`, lines 19 and 24).
 
 **An indented line that follows no header or posting directly** (a blank line, or a comment at the margin, came in
 between) is `syntax error, unexpected INDENT` on that line, with tags or not; the transaction before it is kept and takes
@@ -68,6 +74,8 @@ Journals (all in `probes/`, each run unchanged; the harness compares the ones at
 - `indented-tags-noduplicates.beancount`: ten pairs, tags and links on the header against a line.
 - `indented-tags-layouts.beancount`: ten pairs, `#a #b ^l` on the header against ten layouts of a line.
 - `indented-tags-noduplicates-after-posting.beancount`: two pairs where the second copy has a late line.
+- `indented-tags-quiet.beancount`: two tag lines under one directive, a tag line after metadata under one, and a late tag
+  line in a transaction that has a syntax error as well.
 
 Helper: `spec/beancount/show-tags.sh` prints `bean-check`'s errors, one line each (cut), and the transactions `bean-query`
 lists with their tags and links; `show-duplicates.sh` the duplicates.
@@ -84,6 +92,7 @@ spec/beancount/show-tags.sh spec/beancount/probes/indented-tags-pushtag.beancoun
 spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-noduplicates.beancount
 spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-layouts.beancount
 spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-noduplicates-after-posting.beancount
+spec/beancount/show-tags.sh spec/beancount/probes/indented-tags-quiet.beancount
 ```
 
 The query behind `show-tags.sh`: `SELECT lineno, date, narration, tags, links FROM entries WHERE type = 'transaction'`.
@@ -210,23 +219,36 @@ indented-tags-noduplicates-after-posting (the late tags are dropped, so the copy
 
 ## What ledgermill does today
 
-ledgermill returns no tags or links, so only `noduplicates` shows what it reads. Its text pass turns an indented line of
-two or more tokens, all tags or links, into a comment, and leaves a line of one token to the parser. So:
+ledgermill returns no tags or links, so only `noduplicates` and the errors show what it reads. Its text pass turns every
+indented line that holds only tags and links (one token or many, a comment after them allowed) into a comment, so the
+parser never sees a repeat, and a scan of the file's entries reads them instead: before the first posting of a
+transaction they join its tags and links (a set, with the header's and the `pushtag` ones); after it they are an error;
+under another directive they are a syntax error. The scan leaves out a line that follows no entry (a stray one, which
+has its own error) and a line with more than tags and links (the parser rejects it).
 
-| Probe | The reference | ledgermill today |
+| Probe | The reference | ledgermill |
 |---|---|---|
-| `indented-tags` | no error, tags and links merged | no error; one-token lines are read, longer ones are comments (not in the list) |
-| `indented-tags-layouts` | all ten pairs blamed | only the two pairs whose lines are all one token (lines 26, 68); the other eight are missed |
-| `indented-tags-noduplicates` | six blamed (23, 33, 54, 75, 88, 98) | five: line 98 (`#y #x #y`, three tokens) is missed |
-| `indented-tags-pushtag` | no error | no error (no tag is reported either way) |
-| `indented-tags-after-posting` | one error per late line, on the header | **no error**: the late line is a comment |
-| `indented-tags-noduplicates-after-posting` | both errors, then both duplicates | the duplicates only |
-| `indented-tags-bad-line` | five syntax errors, one transaction listed | the same five lines are `parse-error`s; a parse error leaves no transaction at all (spec/README.md), so none is listed |
-| `indented-tags-directives` | thirteen syntax errors, directives dropped | **no error**: the tag lines are skipped, the directives kept (an `unused-pad` shows) |
-| `indented-tags-stray` | four `unexpected INDENT` errors | the same four lines, `parse-error`; no transaction listed, as above |
+| `indented-tags` | no error, tags and links merged | no error, twenty transactions |
+| `indented-tags-layouts` | all ten pairs blamed | all ten |
+| `indented-tags-noduplicates` | six blamed (23, 33, 54, 75, 88, 98) | the same six |
+| `indented-tags-pushtag` | no error | no error |
+| `indented-tags-after-posting` | one error per late line, on the header, the transactions kept | the same ten `parse-error`s (two on line 52); the nine transactions are kept, with their postings |
+| `indented-tags-noduplicates-after-posting` | both errors, then both duplicates | the same four findings, in that order |
+| `indented-tags-bad-line` | five syntax errors, one transaction listed | the same five lines are `parse-error`s; a parse error that stops the read leaves no transaction at all (spec/README.md), so none is listed |
+| `indented-tags-directives` | thirteen syntax errors, directives dropped | the same thirteen lines, `parse-error` |
+| `indented-tags-stray` | four `unexpected INDENT` errors | the same four lines, `parse-error` |
+| `indented-tags-quiet` | four errors (7, 14, 19, 24) | the same four |
 
-`bun harness/compare.ts --only indented-tags` fails on `indented-tags-after-posting`, `indented-tags-directives` and
-`indented-tags-layouts` today and passes the other six.
+Two things are more than the table says:
+
+- The error after the first posting is a `parse-error` that does **not** stop the read: the transaction and the checks
+  after it (including `noduplicates`) go on, as in the reference. Every other `parse-error` here ends the read.
+- The reference reports one error for the tag lines under a directive (the first; the directive is dropped, so the rest
+  of it is read as after a syntax error), and nothing for a tag line, early or late, in an entry it has already dropped for a
+  syntax error (`indented-tags-quiet.beancount`). ledgermill does the same: a misplaced line is not reported when a
+  syntax error stands in the lines of its entry, and a second tag line under one directive is not reported.
+
+`bun harness/compare.ts --only indented-tags` passes all ten.
 
 ## Not settled
 
