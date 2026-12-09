@@ -7,16 +7,17 @@
 # dropped Python frames, `[bean-query exits N]` for a failed query, and `[bean-check exits N, no errors
 # listed]` when bean-check failed without an error line (it exits non-zero for any error, which is normal).
 # usage: spec/beancount/show-tags.sh FILE...
-ref="$(cd "$(dirname "$0")" && pwd)/run-ref.sh"
+here="$(cd "$(dirname "$0")" && pwd)"
+ref="$here/run-ref.sh"
 ROWS="SELECT lineno, date, narration, tags, links FROM entries WHERE type = 'transaction'"
 errors() { # errors FILE: bean-check's error lines, cut, and a marker for a failure that listed none
   raw=$(mktemp)
   status=0
   "$ref" bean-check "$1" >"$raw" 2>&1 || status=$?
-  out=$(sed -E "s#[^ :]*/##" "$raw" | grep -E '^[^:]+:[0-9]+: |^<' \
+  out=$(awk -f "$here/error-lines.awk" "$raw" \
     | sed -E 's/(Duplicate entry: ).*/\1(see show-duplicates.sh)/' | cut -c1-110)
   if [ -n "$out" ]; then printf '%s\n' "$out"; elif [ "$status" -eq 0 ]; then echo "(no output)"; fi
-  if grep -F 'Python source lines stripped' "$raw" >/dev/null; then echo '[traceback hidden]'; fi
+  if grep -qE '^\[run-ref\.sh: Python source lines stripped' "$raw"; then echo '[traceback hidden]'; fi
   if [ "$status" -ne 0 ] && [ -z "$out" ]; then echo "[bean-check exits $status, no errors listed]"; fi
   rm -f "$raw"
 }
@@ -40,7 +41,7 @@ transactions() { # transactions FILE: the rows of the query; its stderr keeps a 
   status=0
   "$ref" bean-query -f csv "$1" "$ROWS" >"$rows" 2>"$err" || status=$?
   tr -d '\r' <"$rows" | trim | tail -n +2
-  if grep -F 'Python source lines stripped' "$err" >/dev/null; then echo '[traceback hidden]'; fi
+  if grep -qE '^\[run-ref\.sh: Python source lines stripped' "$err"; then echo '[traceback hidden]'; fi
   if [ "$status" -ne 0 ]; then echo "[bean-query exits $status]"; fi
   rm -f "$err" "$rows"
 }
