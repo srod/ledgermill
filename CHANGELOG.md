@@ -19,6 +19,14 @@ All notable changes to ledgermill are written here. The format follows
 
   An invalid token on a later line of a stray run is still not reported; the first error of the file is the same.
   See `spec/beancount/format.md` and `spec/beancount/check-errors.md`.
+- Beancount reads the tags and links on an indented line of their own as `bean-check` does, whatever the number of tokens
+  on the line. Before the first posting of a transaction they join its tags and links, with the header's and those
+  of a `pushtag`, so `noduplicates` no longer misses a copy that differs only there. After the first posting they
+  are a `parse-error` on the transaction's header, one per line (none if a syntax error elsewhere in the entry keeps
+  them quiet), and the transaction is kept without them; under
+  any other directive they are a `parse-error` on the line. A token such as `#a#b` or `^l#a` counts as the tags and
+  links it holds, a `/` in a name is no division, and a name with a non-ASCII character is an error on the line, all as
+  in the reference. See `spec/beancount/indented-tags.md`.
 
 ### Added
 

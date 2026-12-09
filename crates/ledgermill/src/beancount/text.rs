@@ -114,7 +114,7 @@ fn longest_number(code: &str) -> usize {
 }
 
 /// `2026-01-02`, possibly with more after it (`2026-01-02}`).
-fn is_date_like(token: &str) -> bool {
+pub(super) fn is_date_like(token: &str) -> bool {
     token.len() >= 10
         && token.bytes().take(10).enumerate().all(|(i, b)| match i {
             4 | 7 => b == b'-',
@@ -622,24 +622,6 @@ fn repeated_labels_blanked(line: &str) -> Option<String> {
     Some(out)
 }
 
-/// An indented line of two or more tags and links, `  #a ^b`: the parser reads one per line.
-/// They change nothing ledgermill reports, so the line becomes a comment.
-fn is_tag_line(line: &str) -> bool {
-    // The first token has to be a tag or a link.
-    if !line.trim_start().starts_with(['#', '^']) {
-        return false;
-    }
-    let code = line.split(';').next().unwrap_or("");
-    let mut count = 0;
-    for token in code.split_whitespace() {
-        if !(token.len() > 1 && token.starts_with(['#', '^'])) {
-            return false;
-        }
-        count += 1;
-    }
-    count >= 2
-}
-
 /// Whether a digit run starting at byte offset `start` starts a numeric literal (rather than sitting
 /// inside a currency like `X1.Y`, `/1.A`, `X-1.Y`, a tag `#1.a`, a link `^1.a`, or a metadata key).
 fn number_starts_at(bytes: &[u8], start: usize, in_braces: bool) -> bool {
@@ -767,11 +749,16 @@ fn is_margin_comment(line: &str) -> bool {
     let mut chars = line.chars();
     match (chars.next(), chars.next()) {
         (Some('*'), Some(_)) => true,
-        (Some('#'), Some(next)) => {
-            !(next.is_ascii_alphanumeric() || matches!(next, '_' | '-' | '.' | '/'))
-        }
+        (Some('#'), Some(next)) => !is_label_char(next),
         _ => false,
     }
+}
+
+/// A character of a tag or link name: ASCII letters and digits, `_`, `-`, `.` and `/`. Others (an
+/// accent, a Han character) end the name and are a lexical error of their own
+/// (spec/beancount/indented-tags.md).
+pub(super) fn is_label_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')
 }
 
 /// Whether a line at the margin starts like a comment but is a syntax error for the reference: one
@@ -979,69 +966,59 @@ fn is_undated_directive(line: &str) -> bool {
 /// would repeat the report.
 pub(super) fn stray_indent_errors(text: &str, restarts: &[u32]) -> StrayIndent {
     let mut out = StrayIndent::default();
-    let mut in_string = false;
     let mut open = false;
     // An entry cut off by a syntax error: the rest of it is dropped, and counts like stray lines.
     let mut broken = false;
     let mut quiet: u8 = 0;
-    for (index, raw) in text.split('\n').enumerate() {
-        let body = raw.strip_suffix('\r').unwrap_or(raw);
-        let body = if index == 0 {
-            body.strip_prefix('\u{feff}').unwrap_or(body)
-        } else {
-            body
-        };
-        // With its `\r`: after a lone character it makes the line a comment.
-        let margin_line = if index == 0 {
-            raw.strip_prefix('\u{feff}').unwrap_or(raw)
-        } else {
-            raw
-        };
-        let inside_string = in_string;
-        in_string = string_after_line(body, inside_string);
-        if inside_string {
-            continue;
-        }
-        let Ok(line) = u32::try_from(index + 1) else {
-            break;
-        };
-        if index == 0 && text.starts_with('\u{feff}') {
-            // The reference discards the whole line with the error: no entry starts on it.
-            open = false;
-            quiet = 2;
-        } else if body.bytes().all(|b| matches!(b, b' ' | b'\t')) {
-            open = false;
-            quiet = quiet.saturating_sub(1);
-        } else if body.starts_with([' ', '\t']) {
-            if !open {
+    for EntryLine {
+        number: line, kind, ..
+    } in entry_lines(text)
+    {
+        match kind {
+            LineKind::Bom => {
+                // The reference discards the whole line with the error: no entry starts on it.
+                open = false;
+                quiet = 2;
+            }
+            LineKind::Blank => {
+                open = false;
+                quiet = quiet.saturating_sub(1);
+            }
+            LineKind::Indented => {
+                if !open {
+                    if quiet == 0 {
+                        out.reported.push(line);
+                    } else {
+                        out.silent.push(line);
+                    }
+                    quiet = 2;
+                } else if broken {
+                    quiet = 2;
+                }
+            }
+            LineKind::MarginError => {
+                open = false;
                 if quiet == 0 {
-                    out.reported.push(line);
+                    out.margin.push(line);
                 } else {
                     out.silent.push(line);
                 }
                 quiet = 2;
-            } else if broken {
-                quiet = 2;
             }
-        } else if is_margin_error(margin_line) {
-            open = false;
-            if quiet == 0 {
-                out.margin.push(line);
-            } else {
-                out.silent.push(line);
+            LineKind::MarginComment => {
+                open = false;
+                quiet = quiet.saturating_sub(1);
             }
-            quiet = 2;
-        } else if is_comment_at_margin(margin_line) {
-            open = false;
-            quiet = quiet.saturating_sub(1);
-        } else if is_undated_directive(body) {
-            open = false;
-            quiet = 0;
-        } else {
-            // A date, or a line that is a syntax error on its own.
-            open = true;
-            broken = false;
-            quiet = 0;
+            LineKind::Undated => {
+                open = false;
+                quiet = 0;
+            }
+            LineKind::Header => {
+                // A date, or a line that is a syntax error on its own.
+                open = true;
+                broken = false;
+                quiet = 0;
+            }
         }
         if restarts.binary_search(&line).is_ok() {
             broken = open;
@@ -1063,6 +1040,88 @@ pub(super) fn is_untagged_transaction_header(line: &str) -> bool {
                 || (flag.chars().count() == 1
                     && !flag.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()))
         })
+}
+
+/// What a line of a file is to the entry it stands in.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum LineKind {
+    /// The first line, when it starts with a byte-order mark: an error of its own, and no entry.
+    Bom,
+    /// Only blanks, or nothing. It ends the entry.
+    Blank,
+    /// Starts with a blank: metadata, a posting, a tag line, or a stray line.
+    Indented,
+    /// A margin line the reference reports (`is_margin_error`). It ends the entry.
+    MarginError,
+    /// A comment at the margin. It ends the entry.
+    MarginComment,
+    /// `option`, `plugin`, `include`, `pushtag`... It ends the entry.
+    Undated,
+    /// A date, or a line that is a syntax error on its own: an entry starts.
+    Header,
+}
+
+/// A line of a file that is not inside a string, with the number it has and what it is.
+pub(super) struct EntryLine<'a> {
+    /// 1-based.
+    pub number: u32,
+    /// Without its `\r` and, on the first line, its byte-order mark.
+    pub body: &'a str,
+    pub kind: LineKind,
+}
+
+/// The lines of a file that can start or continue an entry, in order: a line inside a string that
+/// spans lines is part of the string and left out.
+pub(super) fn entry_lines(text: &str) -> impl Iterator<Item = EntryLine<'_>> {
+    let bom = text.starts_with('\u{feff}');
+    text.split('\n')
+        .enumerate()
+        .scan(false, move |in_string, (index, raw)| {
+            let body = raw.strip_suffix('\r').unwrap_or(raw);
+            let body = if index == 0 {
+                body.strip_prefix('\u{feff}').unwrap_or(body)
+            } else {
+                body
+            };
+            // With its `\r`: after a lone character it makes the line a comment.
+            let margin_line = if index == 0 {
+                raw.strip_prefix('\u{feff}').unwrap_or(raw)
+            } else {
+                raw
+            };
+            let inside_string = *in_string;
+            *in_string = string_after_line(body, inside_string);
+            if inside_string {
+                return Some(None);
+            }
+            let Ok(number) = u32::try_from(index + 1) else {
+                return None;
+            };
+            let kind = if index == 0 && bom {
+                LineKind::Bom
+            } else {
+                kind_of(body, margin_line)
+            };
+            Some(Some(EntryLine { number, body, kind }))
+        })
+        .flatten()
+}
+
+/// What a line is, `margin_line` being it with its `\r`.
+fn kind_of(body: &str, margin_line: &str) -> LineKind {
+    if body.bytes().all(|b| matches!(b, b' ' | b'\t')) {
+        LineKind::Blank
+    } else if body.starts_with([' ', '\t']) {
+        LineKind::Indented
+    } else if is_margin_error(margin_line) {
+        LineKind::MarginError
+    } else if is_comment_at_margin(margin_line) {
+        LineKind::MarginComment
+    } else if is_undated_directive(body) {
+        LineKind::Undated
+    } else {
+        LineKind::Header
+    }
 }
 
 /// What [`stray_indent_errors`] found.
@@ -1196,6 +1255,16 @@ pub(super) fn normalize(text: &str) -> Normalized {
             continue;
         }
         in_string = string_after_line(body, was_in_string);
+        // The tags and links of such a line are read from the text (`tag_lines`); the parser reads
+        // one per line, and a repeat it would call an error. It is decided before the arithmetic
+        // pass: a `/` in a name is no division.
+        if !was_in_string && super::tag_lines::labels_of(body).is_some() {
+            out.push_str(bom);
+            out.push_str("  ;");
+            out.push_str(body);
+            out.push_str(end);
+            continue;
+        }
         let at = if was_in_string {
             None
         } else if body.starts_with([' ', '\t']) {
@@ -1241,9 +1310,6 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && let Some(blanked) = repeated_labels_blanked(&line)
         {
             line = Cow::Owned(blanked);
-        }
-        if !was_in_string && indented && is_tag_line(&line) {
-            line = Cow::Owned(format!("  ;{line}"));
         }
         if !was_in_string && let Some(at) = negative_tolerance_at(&line) {
             line.to_mut().replace_range(at..=at, " ");

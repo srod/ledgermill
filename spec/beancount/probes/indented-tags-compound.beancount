@@ -1,0 +1,108 @@
+; A token of a tag line is cut at every inner `#` or `^`: `#a#b` is the tags a and b, `#a^l` a tag and a
+; link. The reference reads the header the same way. A name may hold `/`, `.` and `-`. Each pair is on a
+; date of its own; the second copy of a pair the plugin calls equal is the only error.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+; Two tags written as one token, against two tokens on the header: the same.
+2026-01-02 * "tags" #a #b
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-02 * "tags"
+  #a#b
+  Assets:A  1 EUR
+  Assets:B
+
+; A tag then a link.
+2026-01-03 * "tag link" #a ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "tag link"
+  #a^l
+  Assets:A  1 EUR
+  Assets:B
+
+; Two links.
+2026-01-04 * "links" ^l1 ^l2
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-04 * "links"
+  ^l1^l2
+  Assets:A  1 EUR
+  Assets:B
+
+; A link then a tag.
+2026-01-05 * "link tag" #a ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "link tag"
+  ^l#a
+  Assets:A  1 EUR
+  Assets:B
+
+; Three tags in one token.
+2026-01-06 * "three" #a #b #c
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-06 * "three"
+  #a#b#c
+  Assets:A  1 EUR
+  Assets:B
+
+; The compound token on the header, against the two on a line.
+2026-01-07 * "header compound" #a#b
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "header compound"
+  #a #b
+  Assets:A  1 EUR
+  Assets:B
+
+; A compound token among others, and a repeat inside one.
+2026-01-08 * "mixed" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-08 * "mixed"
+  #a#b ^l#a
+  Assets:A  1 EUR
+  Assets:B
+
+; Different: the compound line has one tag fewer.
+2026-01-09 * "fewer" #a #b
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-09 * "fewer"
+  #a
+  Assets:A  1 EUR
+  Assets:B
+
+; A `/` in a name, a `.` and a `-`: on the header and on a line.
+2026-01-10 * "name characters" #a/b ^l/x #c.d #e-f
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-10 * "name characters"
+  #a/b ^l/x
+  #c.d #e-f
+  Assets:A  1 EUR
+  Assets:B
+
+; A `/` in a name inside a compound token.
+2026-01-11 * "slash compound" #a/b #c ^l/x
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-11 * "slash compound"
+  #a/b#c^l/x
+  Assets:A  1 EUR
+  Assets:B

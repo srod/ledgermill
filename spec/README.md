@@ -50,6 +50,7 @@ Each note has:
   `beancount/show-implicit.sh` prints a journal's errors, prices table and the line of each price entry, a traceback hidden (the implicit-prices note uses it).
   `beancount/show-opens.sh` prints the errors and the `open` and `close` directives of a journal, those of a plugin included (the auto-accounts note uses it).
   `beancount/show-duplicates.sh` prints the errors of a journal, a duplicate's message as the kind and line of each of its two entries, and the transactions `bean-query` lists, one file or a set of several (the noduplicates note uses it).
+  `beancount/show-tags.sh` prints the errors of a journal, one line each, and the transactions `bean-query` lists with their tags and links (the indented-tags note uses it).
   `beancount/show-sellgains.sh` prints the errors of a journal, one line each (the transaction a copy of it is cut), and with `-d` whether the postings `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the sellgains note uses it).
   `beancount/show-check-commodity.sh` prints the errors of a journal one line each, and with `-d` whether what `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the check-commodity note uses it).
   `beancount/show-unique-prices.sh` prints the errors of a journal, the entries each error of the loader holds, the prices table and the line of each price entry, and with `-d` whether what `bean-query` lists changed when the `unique_prices` lines were blanked; `-r` reads several files as one ledger (the unique-prices note uses it).
@@ -122,6 +123,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [auto-accounts](beancount/auto-accounts.md) | `plugin "beancount.plugins.auto_accounts"`: which accounts it opens and when, what errors go away; every other plugin line refused by name |
 | [implicit-prices](beancount/implicit-prices.md) | `plugin "beancount.plugins.implicit_prices"`: which annotations and costs make price entries, duplicates, order in the prices table, effect on `value()` and `holdings()` |
 | [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
+| [indented-tags](beancount/indented-tags.md) | tags and links on an indented line of their own: read before the first posting (any mix with metadata and comments), an error after it, an error under any other directive, what `noduplicates` makes of them |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
 | [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"`: which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
 | [unique-prices](beancount/unique-prices.md) | `plugin "beancount.plugins.unique_prices"`: when two price entries of a pair on one day disagree (equal in value, not in places), one error per group and the entry it points at, what `implicit_prices` lines before and after it change, that nothing is dropped from `prices()` and `value()`, where the error stands, several files, the configuration string (refused) |
@@ -351,7 +353,10 @@ All are errors, on the line check-errors.md gives for each:
 - `parse-error` (existing) also covers tokens, syntax errors, impossible dates, a lone `*`, `#`, `!`, `&`, `?`, `%` or `:` or a
   tag at the margin, and an indented line after a blank line, a margin comment or an `option`, `plugin`,
   `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line, or at the start of the file (it belongs to no
-  entry; one error for a run of them, on its first line); `booking-error` and `unbalanced-transaction` stay
+  entry; one error for a run of them, on its first line), a tag or link line under any other directive
+  (on that line), and a tag or link line after the first posting of a transaction (on its header, one per line, unless a
+  syntax error elsewhere in the entry keeps them quiet; this one
+  does not end the read: the transaction stays, as in [indented-tags](beancount/indented-tags.md)); `booking-error` and `unbalanced-transaction` stay
   as they are, except that a `booking-error` sits on the line of the posting the reference blames for what it cannot categorize or work
   out, and on the transaction's header for lot matching.
 

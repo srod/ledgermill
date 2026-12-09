@@ -7,7 +7,8 @@
 # usage: spec/beancount/show-duplicates.sh FILE...
 #        spec/beancount/show-duplicates.sh -r FILE...   the files read as one ledger: the first is
 #        the root, an `include` line for each other is added at its end (several-files.md).
-ref="$(cd "$(dirname "$0")" && pwd)/run-ref.sh"
+here="$(cd "$(dirname "$0")" && pwd)"
+ref="$here/run-ref.sh"
 short() { # short: a duplicate's message, printed as the kind and line of each side; else as is
   awk '
     /Duplicate entry: / {
@@ -25,8 +26,7 @@ short() { # short: a duplicate's message, printed as the kind and line of each s
   '
 }
 errors() { # errors FILE: bean-check's errors, cut, and the short form of each duplicate
-  out=$("$ref" bean-check "$1" 2>&1 | sed -E "s#[^ :]*/##" \
-    | grep -E '^[^ ]*:[0-9]+: |^<' | short)
+  out=$("$ref" bean-check "$1" 2>&1 | awk -f "$here/error-lines.awk" | short)
   if [ -n "$out" ]; then printf '%s\n' "$out"; else echo "(no output)"; fi
 }
 transactions() { # transactions FILE: the rows of the query; its stderr keeps a marker, and so does its exit status
@@ -37,7 +37,7 @@ transactions() { # transactions FILE: the rows of the query; its stderr keeps a 
   tr -d '\r' <"$rows" \
     | sed -E 's/ +,/,/g; s/, +/,/g; s/ +$//; s/^([0-9a-f]{6})[0-9a-f]{26},/\1,/; s#[^,"]*/([^/,"]*\.beancount)#\1#' \
     | tail -n +2
-  if grep -F 'Python source lines stripped' "$err" >/dev/null; then echo '[traceback hidden]'; fi
+  if grep -qE '^\[run-ref\.sh: Python source lines stripped' "$err"; then echo '[traceback hidden]'; fi
   if [ "$status" -ne 0 ]; then echo "[bean-query exits $status]"; fi
   rm -f "$err" "$rows"
 }

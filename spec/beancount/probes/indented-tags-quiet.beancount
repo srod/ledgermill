@@ -1,0 +1,26 @@
+; A misplaced tag line is reported once per directive, and not at all in an entry the reference has
+; already dropped for a syntax error (indented-tags.md). Errors: line 7 (the first of two tag lines
+; under an `open`; the one after the metadata line is not reported), line 14 (a tag line after
+; metadata under an `open`), lines 19 and 24 (a syntax error in a transaction that also has a late
+; tag line: only the syntax error is reported, whichever comes first).
+2026-01-01 open Assets:A
+  #t1
+  #t2
+  key: "v"
+  #t3
+
+2026-01-02 open Assets:B
+  key: "v"
+  #t4
+
+2026-01-03 * "late and bad"
+  Assets:A  1 EUR
+  #late
+  Assets:A  1 EUR EUR EUR
+  Assets:A
+
+2026-01-04 * "bad then late"
+  Assets:A  1 EUR
+  Assets:A  1 EUR EUR EUR
+  #late
+  Assets:A

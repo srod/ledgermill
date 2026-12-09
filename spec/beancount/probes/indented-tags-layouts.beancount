@@ -1,0 +1,117 @@
+; Which layouts of an indented tag line give a transaction the tags and links its header has?
+; Each pair is on a date of its own: the first copy has `#a #b ^l` on the header line, the second the
+; layout under test with the same tags and link. The reference reports the second copy of a pair as a
+; duplicate when the layout gives exactly those; a lost tag or link makes the copies differ and nothing
+; is reported (indented-tags.md).
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+; whole set on one line
+2026-01-02 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-02 * "x"
+  #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; one tag on the line, the rest on the header
+2026-01-03 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "x" #b ^l
+  #a
+  Assets:A  1 EUR
+  Assets:B
+
+; a tag and a link on the line, the rest on the header
+2026-01-04 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-04 * "x" #b
+  #a ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; two lines, one token then two
+2026-01-05 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "x"
+  #a
+  #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; two lines, two tokens then one
+2026-01-06 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-06 * "x"
+  #a #b
+  ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; three lines of one token
+2026-01-07 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "x"
+  #a
+  #b
+  ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; a comment after the tags
+2026-01-08 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-08 * "x"
+  #a #b ^l ; note
+  Assets:A  1 EUR
+  Assets:B
+
+; a comment after one tag
+2026-01-09 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-09 * "x"
+  #a ; note
+  #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; metadata between two lines
+2026-01-10 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-10 * "x"
+  #a #b
+  kind: "v"
+  ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; a comment line before
+2026-01-11 * "x" #a #b ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-11 * "x"
+  ; c
+  #a #b ^l
+  Assets:A  1 EUR
+  Assets:B

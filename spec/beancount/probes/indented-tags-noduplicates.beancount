@@ -1,0 +1,101 @@
+; Does `noduplicates` see the tags and links of an indented line? Each pair is on a date of its own.
+; The second copy of a pair the plugin calls equal is the only error.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+; Plain against a tag on a line: different.
+2026-01-02 * "plain"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-02 * "plain"
+  #x
+  Assets:A  1 EUR
+  Assets:B
+
+; A tag on the header against the same tag on a line: the same.
+2026-01-03 * "header or line" #x
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "header or line"
+  #x
+  Assets:A  1 EUR
+  Assets:B
+
+; Two tags, split between the header and a line: the same as both on the header.
+2026-01-04 * "split" #x #y
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-04 * "split" #x
+  #y
+  Assets:A  1 EUR
+  Assets:B
+
+; One tag against another, both on a line: different.
+2026-01-05 * "other tag"
+  #x
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "other tag"
+  #y
+  Assets:A  1 EUR
+  Assets:B
+
+; Links count like tags.
+2026-01-06 * "links" ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-06 * "links"
+  ^l
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "links and tags"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "links and tags"
+  ^l
+  Assets:A  1 EUR
+  Assets:B
+
+; The line before the metadata or after it: the same.
+2026-01-08 * "around metadata"
+  #x
+  kind: "v"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-08 * "around metadata"
+  kind: "w"
+  #x
+  Assets:A  1 EUR
+  Assets:B
+
+; A tag a pushtag gives, against the same tag on a line: the same.
+pushtag #x
+2026-01-09 * "pushed"
+  Assets:A  1 EUR
+  Assets:B
+poptag #x
+
+2026-01-09 * "pushed"
+  #x
+  Assets:A  1 EUR
+  Assets:B
+
+; The order of the tags, and a tag twice, do not matter.
+2026-01-10 * "order" #x #y
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-10 * "order"
+  #y #x #y
+  Assets:A  1 EUR
+  Assets:B

@@ -1,0 +1,123 @@
+; Tags and links written on an indented line of their own, between a transaction's header and its
+; first posting. Each transaction has a different layout; bean-check is silent on all of them, and
+; the tags and links of every one are in the note (spec/beancount/indented-tags.md).
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+; One tag on the line, then postings.
+2026-01-02 * "one tag"
+  #t1
+  Assets:A  1 EUR
+  Assets:B
+
+; Several tags, and a tag repeated on the line.
+2026-01-03 * "several tags"
+  #t2 #t3 #t2 #t4
+  Assets:A  1 EUR
+  Assets:B
+
+; Tags and links together, links first or last.
+2026-01-04 * "tags and links"
+  #t5 ^l1 #t6 ^l2
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "only a link"
+  ^l3
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-06 * "link first"
+  ^l4 #t7
+  Assets:A  1 EUR
+  Assets:B
+
+; Two lines of them.
+2026-01-07 * "two lines"
+  #t8
+  ^l5 #t9
+  Assets:A  1 EUR
+  Assets:B
+
+; With metadata: before it, after it, on both sides, between two keys.
+2026-01-08 * "tags then metadata"
+  #t10
+  k1: "v"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-09 * "metadata then tags"
+  k2: "v"
+  #t11 ^l6
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-10 * "tags on both sides of metadata"
+  #t12
+  k3: "v"
+  ^l7
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-11 * "tags between two metadata lines"
+  k4: "v"
+  #t13
+  k5: "w"
+  Assets:A  1 EUR
+  Assets:B
+
+; Beside the header's own tags and links: a repeat adds nothing.
+2026-01-12 * "repeat of the header" #h1 ^hl1
+  #h1 #t14 ^hl1 ^l8
+  Assets:A  1 EUR
+  Assets:B
+
+; Comments: after the tags on the line, and a comment line before them.
+2026-01-13 * "comment after the tags" #h2
+  #t15 ; a comment, not a tag: #nottag
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-14 * "comment line before the tags"
+  ; only a comment
+  #t16
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-15 * "comment on the header" ; here
+  #t17
+  Assets:A  1 EUR
+  Assets:B
+
+; The indent: a tab, and a deep one.
+2026-01-16 * "tab indent"
+	#t18
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-17 * "deep indent"
+          #t19
+  Assets:A  1 EUR
+  Assets:B
+
+; A transaction without postings.
+2026-01-18 * "no postings"
+  #t20
+
+; A header with no string at all.
+2026-01-19 *
+  #t21
+  Assets:A  1 EUR
+  Assets:B
+
+; Other flags.
+2026-01-20 ! "pending"
+  #t22
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-21 txn "txn word"
+  #t23
+  Assets:A  1 EUR
+  Assets:B

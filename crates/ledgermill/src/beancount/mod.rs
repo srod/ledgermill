@@ -23,6 +23,7 @@ mod plugins;
 mod pydec;
 mod roots;
 mod sellgains;
+mod tag_lines;
 mod text;
 mod unique_prices;
 mod value;

@@ -1,0 +1,35 @@
+; An indented line of tags or links under any directive other than a transaction is a syntax error
+; on that line, and the directive is dropped, even a `note` or a `document` that takes tags on its
+; own line. Each directive below is dropped; only the last transaction survives, and it is the
+; only one that reads the tag. The accounts the dropped `open` lines would have opened are unknown.
+
+2026-01-01 open Assets:A
+  #o1
+2026-01-01 open Assets:B
+  ^o2
+2026-01-01 commodity EUR
+  #o3
+2026-01-02 note Assets:A "with a tag" #nh
+  #n1
+2026-01-02 note Assets:A "without"
+  #n2 ^n3
+2026-01-02 document Assets:A "/nonexistent/statement.pdf" #dh
+  #d1
+2026-01-03 event "place" "here"
+  #e1
+2026-01-03 price EUR 1.1 USD
+  #p1
+2026-01-04 balance Assets:A 0 EUR
+  #b1
+2026-01-04 pad Assets:A Assets:B
+  #pa1
+2026-01-05 custom "budget" "x"
+  #c1
+2026-01-05 query "q" "SELECT 1"
+  #q1
+2026-01-06 close Assets:B
+  #cl1
+2026-01-07 *
+  #t1
+  Assets:A  1 EUR
+  Assets:A  -1 EUR
