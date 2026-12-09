@@ -19,6 +19,15 @@ before its first posting.** The line adds them to the transaction's own:
   (`indented-tags.beancount`, `no postings`).
 - **What it holds**: one or more `#tag` and `^link` tokens, tags and links in any order, separated by blanks. Several
   lines may do it, each with as many tokens as it likes. The indent is any run of blanks: two spaces, a tab, ten spaces.
+- **Names**: ASCII letters and digits, `-`, `_`, `.` and `/` (`#a/b`, `^l/x`, `#c.d`); a `/` is no division. A name
+  with any other character (`#café`, `^日本`) is an `Invalid token` error on the line and the transaction is dropped
+  (`indented-tags-bad-names.beancount`); a header does the same. The same set decides whether a `#` at the margin starts
+  a tag (a syntax error) or a comment: `#éa` is a comment.
+- **A token is cut at every inner `#` or `^`**: `#a#b` is the tags a and b, `#a^l` a tag and a link, `^l1^l2` two
+  links, `^l#a` a link and a tag, on a line and on the header alike. A cut that leaves an empty name is an error on the
+  line, the transaction dropped: `#a#` and `#a##b` (`syntax error, unexpected HASH`), `##a` (`unexpected TAG`), `^a^`
+  and `^#a` (`Invalid token`). The same compound tokens after the first posting are one late-line error each
+  (`indented-tags-compound.beancount`, `indented-tags-compound-late.beancount`).
 - **A comment** after the tokens (`  #a ; note #nottag`) is dropped with whatever it says, so `#nottag` is not a tag.
   A comment line before the tag line changes nothing.
 - **Sets**: the tags (and the links) of the header, of every such line and of the `pushtag` blocks the transaction is in
@@ -74,6 +83,10 @@ Journals (all in `probes/`, each run unchanged; the harness compares the ones at
 - `indented-tags-noduplicates.beancount`: ten pairs, tags and links on the header against a line.
 - `indented-tags-layouts.beancount`: ten pairs, `#a #b ^l` on the header against ten layouts of a line.
 - `indented-tags-noduplicates-after-posting.beancount`: two pairs where the second copy has a late line.
+- `indented-tags-compound.beancount`: eleven pairs, compound tokens and names with `/`, `.` and `-` on the header
+  against a line; the tenth pair differs by one tag.
+- `indented-tags-compound-late.beancount`: four late lines, with compound tokens and `/`.
+- `indented-tags-bad-names.beancount`: eight tag lines with a non-ASCII or an empty name, then one good transaction.
 - `indented-tags-quiet.beancount`: two tag lines under one directive, a tag line after metadata under one, and a late tag
   line in a transaction that has a syntax error as well.
 
@@ -93,6 +106,9 @@ spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-noduplicat
 spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-layouts.beancount
 spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-noduplicates-after-posting.beancount
 spec/beancount/show-tags.sh spec/beancount/probes/indented-tags-quiet.beancount
+spec/beancount/show-duplicates.sh spec/beancount/probes/indented-tags-compound.beancount
+spec/beancount/show-tags.sh spec/beancount/probes/indented-tags-compound-late.beancount
+spec/beancount/show-tags.sh spec/beancount/probes/indented-tags-bad-names.beancount
 ```
 
 The query behind `show-tags.sh`: `SELECT lineno, date, narration, tags, links FROM entries WHERE type = 'transaction'`.
@@ -217,6 +233,39 @@ indented-tags-noduplicates-after-posting (the late tags are dropped, so the copy
 :22 Duplicate entry: Transaction at line 22 == Transaction at line 18
 ```
 
+indented-tags-compound (nine pairs blamed on the second copy: 14, 24, 34, 44, 54, 64, 74, 94, 105; 84 has one tag
+fewer than 80 and is not):
+
+```text
+10,2026-01-02,tags,"a,b",
+14,2026-01-02,tags,"a,b",
+...
+80,2026-01-09,fewer,"a,b",
+84,2026-01-09,fewer,a,
+90,2026-01-10,name characters,"a/b,c.d,e-f",l/x
+94,2026-01-10,name characters,"a/b,c.d,e-f",l/x
+```
+
+indented-tags-compound-late (one error per late line, on the header: 7, 12, 17, 22; the four transactions are kept):
+
+```text
+:7 :12 :17 :22  Tags or links not allowed after first Posting: TagsLinks(...)
+```
+
+indented-tags-bad-names (the tag lines are 9, 14, 19, 24, 29, 34, 39, 44; only the last transaction is listed):
+
+```text
+:9  Invalid token: 'é'
+:14 Invalid token: '^日本'
+:19 Invalid token: '日本'
+:24 syntax error, unexpected HASH, expecting end of file or EOL or TAG or LINK
+:29 syntax error, unexpected HASH, expecting end of file or EOL or TAG or LINK
+:34 syntax error, unexpected TAG, expecting ACCOUNT
+:39 Invalid token: '^'
+:44 Invalid token: '^#a'
+48,2026-01-10,survives,kept,
+```
+
 ## What ledgermill does today
 
 ledgermill returns no tags or links, so only `noduplicates` and the errors show what it reads. Its text pass turns every
@@ -224,7 +273,11 @@ indented line that holds only tags and links (one token or many, a comment after
 parser never sees a repeat, and a scan of the file's entries reads them instead: before the first posting of a
 transaction they join its tags and links (a set, with the header's and the `pushtag` ones); after it they are an error;
 under another directive they are a syntax error. The scan leaves out a line that follows no entry (a stray one, which
-has its own error) and a line with more than tags and links (the parser rejects it).
+has its own error) and a line with more than tags and links (the parser rejects it). The line is cut into its tags
+and links at each inner `#` or `^`; a name with a character outside the ASCII set above, or an empty one, leaves the
+line to the parser, which rejects it. The line is recognised in the text pass before the arithmetic one, so a `/` in a
+name is never read as a division. One definition of a name character (`text::is_label_char`) serves the tag lines and
+the margin-comment test.
 
 | Probe | The reference | ledgermill |
 |---|---|---|
@@ -238,6 +291,9 @@ has its own error) and a line with more than tags and links (the parser rejects 
 | `indented-tags-directives` | thirteen syntax errors, directives dropped | the same thirteen lines, `parse-error` |
 | `indented-tags-stray` | four `unexpected INDENT` errors | the same four lines, `parse-error` |
 | `indented-tags-quiet` | four errors (7, 14, 19, 24) | the same four |
+| `indented-tags-compound` | nine blamed (14 ... 105) | the same nine |
+| `indented-tags-compound-late` | four errors, on the headers | the same four `parse-error`s, the transactions kept |
+| `indented-tags-bad-names` | eight errors, one transaction listed | the same eight lines are `parse-error`s |
 
 Two things are more than the table says:
 
@@ -248,7 +304,7 @@ Two things are more than the table says:
   syntax error (`indented-tags-quiet.beancount`). ledgermill does the same: a misplaced line is not reported when a
   syntax error stands in the lines of its entry, and a second tag line under one directive is not reported.
 
-`bun harness/compare.ts --only indented-tags` passes all ten.
+`bun harness/compare.ts --only indented-tags` passes all thirteen.
 
 ## Not settled
 

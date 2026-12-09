@@ -175,3 +175,44 @@ fn a_syntax_error_in_the_entry_keeps_the_misplaced_tag_line_quiet() {
         syntax_errors(&[7, 14, 19, 24])
     );
 }
+
+#[test]
+fn a_compound_token_on_a_tag_line_is_cut_at_every_inner_hash_and_caret() {
+    // Nine pairs read as equal, the tenth (line 84, one tag fewer) not; the names with `/` are no
+    // arithmetic.
+    let pairs = [
+        (14, 10),
+        (24, 20),
+        (34, 30),
+        (44, 40),
+        (54, 50),
+        (64, 60),
+        (74, 70),
+        (94, 90),
+        (105, 101),
+    ];
+    let expected = pairs
+        .iter()
+        .map(|(line, previous)| json!([line, "Transaction", previous]))
+        .collect();
+    assert_eq!(
+        duplicates(&probe("indented-tags-compound")),
+        Value::Array(expected)
+    );
+}
+
+#[test]
+fn a_compound_or_slashed_tag_line_after_the_first_posting_is_one_error_on_the_header() {
+    let journal = probe("indented-tags-compound-late");
+    assert_eq!(errors(&journal), syntax_errors(&[7, 12, 17, 22]));
+    let loaded = load(&[file("p.beancount", &journal)]);
+    assert_eq!(loaded.transactions().len(), 4);
+}
+
+#[test]
+fn a_name_outside_ascii_or_an_empty_one_in_a_compound_token_is_a_syntax_error_on_the_line() {
+    assert_eq!(
+        errors(&probe("indented-tags-bad-names")),
+        syntax_errors(&[9, 14, 19, 24, 29, 34, 39, 44])
+    );
+}

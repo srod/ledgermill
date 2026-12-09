@@ -749,11 +749,16 @@ fn is_margin_comment(line: &str) -> bool {
     let mut chars = line.chars();
     match (chars.next(), chars.next()) {
         (Some('*'), Some(_)) => true,
-        (Some('#'), Some(next)) => {
-            !(next.is_ascii_alphanumeric() || matches!(next, '_' | '-' | '.' | '/'))
-        }
+        (Some('#'), Some(next)) => !is_label_char(next),
         _ => false,
     }
+}
+
+/// A character of a tag or link name: ASCII letters and digits, `_`, `-`, `.` and `/`. Others (an
+/// accent, a Han character) end the name and are a lexical error of their own
+/// (spec/beancount/indented-tags.md).
+pub(super) fn is_label_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')
 }
 
 /// Whether a line at the margin starts like a comment but is a syntax error for the reference: one
@@ -1178,6 +1183,16 @@ pub(super) fn normalize(text: &str) -> Normalized {
             continue;
         }
         in_string = string_after_line(body, was_in_string);
+        // The tags and links of such a line are read from the text (`tag_lines`); the parser reads
+        // one per line, and a repeat it would call an error. It is decided before the arithmetic
+        // pass: a `/` in a name is no division.
+        if !was_in_string && super::tag_lines::labels_of(body).is_some() {
+            out.push_str(bom);
+            out.push_str("  ;");
+            out.push_str(body);
+            out.push_str(end);
+            continue;
+        }
         let at = if was_in_string {
             None
         } else if body.starts_with([' ', '\t']) {
@@ -1223,11 +1238,6 @@ pub(super) fn normalize(text: &str) -> Normalized {
             && let Some(blanked) = repeated_labels_blanked(&line)
         {
             line = Cow::Owned(blanked);
-        }
-        // The tags and links of such a line are read from the text (`tag_lines`); the parser reads
-        // one per line, and a repeat it would call an error.
-        if !was_in_string && super::tag_lines::labels_of(&line).is_some() {
-            line = Cow::Owned(format!("  ;{line}"));
         }
         if !was_in_string && let Some(at) = negative_tolerance_at(&line) {
             line.to_mut().replace_range(at..=at, " ");

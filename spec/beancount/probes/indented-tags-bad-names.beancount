@@ -1,0 +1,51 @@
+; A tag or link name is ASCII letters and digits, `-`, `_`, `/` and `.`, and the token after each `#`
+; or `^` has to have one. Anything else on a tag line is an error on that line and the whole transaction
+; is dropped; only the last transaction survives.
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "an accent"
+  #café
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "a Han character in a link"
+  ^日本
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-04 * "a Han character after letters"
+  #a日本
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "a name that ends in #"
+  #a#
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-06 * "two # in a row"
+  #a##b
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "# first"
+  ##a
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-08 * "a link that ends in ^"
+  ^a^
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-09 * "a link then an empty tag"
+  ^#a
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-10 * "survives"
+  #kept
+  Assets:A  1 EUR
+  Assets:B

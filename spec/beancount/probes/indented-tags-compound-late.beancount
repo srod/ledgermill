@@ -1,0 +1,25 @@
+; A compound token (`#a#b`) on a tag line after the first posting is the same error as any late line:
+; one, on the header of the transaction, which is kept without the tags.
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "two tags"
+  Assets:A  1 EUR
+  #late1#late2
+  Assets:B
+
+2026-01-03 * "two links"
+  Assets:A  1 EUR
+  Assets:B
+  ^late3^late4
+
+2026-01-04 * "a tag and a link, with a slash"
+  Assets:A  1 EUR
+  #late/5^late/6
+  Assets:B
+
+2026-01-05 * "a slash in a late line"
+  Assets:A  1 EUR
+  Assets:B
+  #late/7

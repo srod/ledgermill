@@ -7,28 +7,37 @@
 use foldhash::HashMap;
 
 use super::text::{
-    is_comment_at_margin, is_date_like, is_margin_error, is_undated_directive, string_after_line,
+    is_comment_at_margin, is_date_like, is_label_char, is_margin_error, is_undated_directive,
+    string_after_line,
 };
 
 /// The tags and links of an indented line that holds nothing else, each with its `#` or `^`.
-/// A comment after them is no part of the line.
+/// A comment after them is no part of the line. A token is cut at every inner `#` or `^`
+/// (`#a#b` is two tags); an empty name anywhere (`#a#`, `^#a`) makes it no tag line.
 pub(super) fn labels_of(line: &str) -> Option<Vec<&str>> {
     if !line.starts_with([' ', '\t']) || !line.trim_start().starts_with(['#', '^']) {
         return None;
     }
     let code = line.split(';').next().unwrap_or("");
-    let tokens: Vec<&str> = code.split_whitespace().collect();
-    tokens.iter().all(|t| is_label(t)).then_some(tokens)
+    let mut labels = Vec::new();
+    for token in code.split_whitespace() {
+        let mut start = 0;
+        for (at, c) in token.char_indices().skip(1) {
+            if matches!(c, '#' | '^') {
+                labels.push(token.get(start..at)?);
+                start = at;
+            }
+        }
+        labels.push(token.get(start..)?);
+    }
+    labels.iter().all(|label| is_label(label)).then_some(labels)
 }
 
 /// A `#tag` or `^link`: the characters the parser allows in a name.
-fn is_label(token: &str) -> bool {
-    token.strip_prefix(['#', '^']).is_some_and(|name| {
-        !name.is_empty()
-            && name
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '/' | '.'))
-    })
+fn is_label(label: &str) -> bool {
+    label
+        .strip_prefix(['#', '^'])
+        .is_some_and(|name| !name.is_empty() && name.chars().all(is_label_char))
 }
 
 /// Whether an indented line of an entry is a posting (and not metadata, a tag line or a comment).
