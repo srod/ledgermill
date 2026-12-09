@@ -15,6 +15,7 @@ use super::plain::{
     RawPrice, RawTransaction, Read, Row,
 };
 use super::pydec::Num as Number;
+use super::tag_lines::{self, is_posting_line};
 use super::text::{line_of, line_starts};
 use beancount_parser_lima as parser;
 use beancount_parser_lima::Report;
@@ -202,17 +203,6 @@ fn bare(written: &str) -> String {
         .to_string()
 }
 
-/// Whether an indented line of an entry is a posting (and not metadata, a tag line or a comment).
-fn is_posting_line(line: &str) -> bool {
-    let trimmed = line.trim_start();
-    line.starts_with([' ', '\t'])
-        && !trimmed.starts_with([';', '#', '^'])
-        && trimmed
-            .split_whitespace()
-            .next()
-            .is_some_and(|first| !first.ends_with(':'))
-}
-
 /// Slice of the 0-based line `index` in `text`, using precomputed `starts` (without `\n`).
 fn line_slice<'a>(text: &'a str, starts: &[usize], index: usize) -> Option<&'a str> {
     let start = *starts.get(index)?;
@@ -340,10 +330,18 @@ fn is_syntax_in_reference(reason: &str, text: &str, starts: &[usize], span: pars
     reason.starts_with("found ") && !third_string
 }
 
-/// The tags and the links of a directive, each as a sorted set of its text.
-fn labels(metadata: &parser::Metadata<'_>) -> (Vec<String>, Vec<String>) {
+/// The tags and the links of a directive, each as a sorted set of its text. `lines` are the tags
+/// and links (with their `#` and `^`) of the lines of their own that the parser did not see.
+fn labels(metadata: &parser::Metadata<'_>, lines: &[String]) -> (Vec<String>, Vec<String>) {
     let mut tags: Vec<String> = metadata.tags().map(|t| t.item().to_string()).collect();
     let mut links: Vec<String> = metadata.links().map(|l| l.item().to_string()).collect();
+    for label in lines {
+        if label.starts_with('#') {
+            tags.push(label.clone());
+        } else {
+            links.push(label.clone());
+        }
+    }
     for set in [&mut tags, &mut links] {
         set.sort_unstable();
         set.dedup();
@@ -474,7 +472,7 @@ fn fingerprint(
     };
     // Only these three kinds carry tags and links: a tag a `pushtag` gives to the others is not theirs.
     if matches!(kind, "Note" | "Document") {
-        fields.push(format!("{:?}", labels(directive.metadata())));
+        fields.push(format!("{:?}", labels(directive.metadata(), &[])));
     }
     Some(Fingerprint {
         date: day!(directive.date()),
@@ -540,6 +538,38 @@ pub(super) fn read(
     }
     restarts.sort_unstable();
     restarts.dedup();
+    // Tags and links on lines of their own. The reference says nothing of a misplaced line in an
+    // entry it dropped for a syntax error; one under a directive is a syntax error itself.
+    let tag_lines = tag_lines::scan(text);
+    let quiet = |m: &tag_lines::Misplaced| {
+        restarts
+            .iter()
+            .any(|line| (m.first..=m.last).contains(line))
+    };
+    let issue_of = |m: &tag_lines::Misplaced, reason: &str| ParseIssue {
+        line: m.line,
+        reason: reason.into(),
+        kind: IssueKind::Syntax,
+    };
+    // The transaction is kept without the late tags: these errors do not stop the read.
+    let late: Vec<ParseIssue> = tag_lines
+        .late
+        .iter()
+        .filter(|m| !quiet(m))
+        .map(|m| issue_of(m, "tags or links after the first posting"))
+        .collect();
+    let under_directive: Vec<&tag_lines::Misplaced> = tag_lines
+        .under_directive
+        .iter()
+        .filter(|m| !quiet(m))
+        .collect();
+    let tag_errors: Vec<ParseIssue> = under_directive
+        .iter()
+        .map(|m| issue_of(m, "tags or links under a directive that takes none"))
+        .collect();
+    restarts.extend(under_directive.iter().map(|m| m.line));
+    restarts.sort_unstable();
+    restarts.dedup();
     // Lines the parser reads but the reference does not, found in the text; they join the parser's
     // errors below so the first one is the first in the file, whichever found it.
     let stray = super::text::stray_indent_errors(text, &restarts);
@@ -586,11 +616,13 @@ pub(super) fn read(
             reason: "the value of a name_* option is not an account root name".into(),
             kind: IssueKind::Syntax,
         }))
+        .chain(tag_errors)
         .collect();
     let success = match parsed {
         Ok(success) if margin.is_empty() && scanned.is_empty() => success,
         Ok(_) => {
             margin.extend(scanned);
+            margin.extend(late);
             // A quiet stray line is dropped whole: nothing is reported on it.
             let taken: foldhash::HashSet<u32> = margin
                 .iter()
@@ -621,6 +653,7 @@ pub(super) fn read(
             let seen: foldhash::HashSet<u32> = issues.iter().map(|i| i.line).collect();
             issues.extend(margin);
             issues.extend(scanned.into_iter().filter(|i| !seen.contains(&i.line)));
+            issues.extend(late);
             let taken: foldhash::HashSet<u32> = issues
                 .iter()
                 .map(|i| i.line)
@@ -660,6 +693,7 @@ pub(super) fn read(
             reason: "division by zero".into(),
             kind: IssueKind::DivisionByZero,
         })
+        .chain(late)
         .collect();
     items.extend(found.unsupported.iter().map(|&line| Item::Refused {
         line,
@@ -717,7 +751,10 @@ pub(super) fn read(
                         normalized
                             .get(directive.span().start..)
                             .map_or(0, written_strings),
-                        labels(directive.metadata()),
+                        labels(
+                            directive.metadata(),
+                            tag_lines.joined.get(&line).map_or(&[][..], Vec::as_slice),
+                        ),
                     )
                 } else {
                     (0, (Vec::new(), Vec::new()))

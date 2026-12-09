@@ -114,7 +114,7 @@ fn longest_number(code: &str) -> usize {
 }
 
 /// `2026-01-02`, possibly with more after it (`2026-01-02}`).
-fn is_date_like(token: &str) -> bool {
+pub(super) fn is_date_like(token: &str) -> bool {
     token.len() >= 10
         && token.bytes().take(10).enumerate().all(|(i, b)| match i {
             4 | 7 => b == b'-',
@@ -622,24 +622,6 @@ fn repeated_labels_blanked(line: &str) -> Option<String> {
     Some(out)
 }
 
-/// An indented line of two or more tags and links, `  #a ^b`: the parser reads one per line.
-/// They change nothing ledgermill reports, so the line becomes a comment.
-fn is_tag_line(line: &str) -> bool {
-    // The first token has to be a tag or a link.
-    if !line.trim_start().starts_with(['#', '^']) {
-        return false;
-    }
-    let code = line.split(';').next().unwrap_or("");
-    let mut count = 0;
-    for token in code.split_whitespace() {
-        if !(token.len() > 1 && token.starts_with(['#', '^'])) {
-            return false;
-        }
-        count += 1;
-    }
-    count >= 2
-}
-
 /// Whether a digit run starting at byte offset `start` starts a numeric literal (rather than sitting
 /// inside a currency like `X1.Y`, `/1.A`, `X-1.Y`, a tag `#1.a`, a link `^1.a`, or a metadata key).
 fn number_starts_at(bytes: &[u8], start: usize, in_braces: bool) -> bool {
@@ -777,7 +759,7 @@ fn is_margin_comment(line: &str) -> bool {
 /// Whether a line at the margin starts like a comment but is a syntax error for the reference: one
 /// of `*#!&?%:` alone on its line, or `#` and a tag. The line still has its `\r`, which counts as
 /// the character after it.
-fn is_margin_error(line: &str) -> bool {
+pub(super) fn is_margin_error(line: &str) -> bool {
     line.starts_with(['*', '#', '!', '&', '?', '%', ':']) && !is_comment_at_margin(line)
 }
 
@@ -940,7 +922,7 @@ pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and
 /// another character (a `\r` is one). One of them alone on its line is a syntax error.
 /// (`is_margin_error`).
-fn is_comment_at_margin(line: &str) -> bool {
+pub(super) fn is_comment_at_margin(line: &str) -> bool {
     match line.as_bytes() {
         [b';', ..] => true,
         [b'*' | b'#', ..] => is_margin_comment(line),
@@ -950,7 +932,7 @@ fn is_comment_at_margin(line: &str) -> bool {
 }
 
 /// The directives that have no date. They end the entry above them, as a comment does.
-fn is_undated_directive(line: &str) -> bool {
+pub(super) fn is_undated_directive(line: &str) -> bool {
     [
         "option", "plugin", "include", "pushtag", "poptag", "pushmeta", "popmeta",
     ]
@@ -1106,7 +1088,7 @@ fn string_open_after(line: &str, mut open: bool) -> bool {
 
 /// Whether the line leaves a string open, given whether one was open when it began. A quote in a
 /// margin comment starts no string, whatever the comment begins with.
-fn string_after_line(body: &str, was_in_string: bool) -> bool {
+pub(super) fn string_after_line(body: &str, was_in_string: bool) -> bool {
     if !was_in_string && is_comment_at_margin(body) {
         false
     } else {
@@ -1242,7 +1224,9 @@ pub(super) fn normalize(text: &str) -> Normalized {
         {
             line = Cow::Owned(blanked);
         }
-        if !was_in_string && indented && is_tag_line(&line) {
+        // The tags and links of such a line are read from the text (`tag_lines`); the parser reads
+        // one per line, and a repeat it would call an error.
+        if !was_in_string && super::tag_lines::labels_of(&line).is_some() {
             line = Cow::Owned(format!("  ;{line}"));
         }
         if !was_in_string && let Some(at) = negative_tolerance_at(&line) {
