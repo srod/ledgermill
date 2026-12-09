@@ -1,0 +1,33 @@
+; An indented line before the first posting that holds more than tags and links is a syntax error
+; on that line, and the whole transaction is dropped. Only the last transaction survives.
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "a word after the tags"
+  #g1 word
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "a string after the tags"
+  #g2 "text"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-04 * "a word before the tags"
+  word #g3
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-05 * "a tag after the amount"
+  Assets:A  1 EUR #g4
+  Assets:B
+
+2026-01-06 * "a tag before the account"
+  #g5 Assets:A  1 EUR
+  Assets:B
+
+2026-01-07 * "survives"
+  #kept
+  Assets:A  1 EUR
+  Assets:B

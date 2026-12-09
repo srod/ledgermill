@@ -1,0 +1,35 @@
+; The tags of an indented line join those a `pushtag` gives, and a tag the push already gives
+; adds nothing.
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+pushtag #p1
+2026-01-02 * "line and push"
+  #t1
+  Assets:A  1 EUR
+  Assets:B
+poptag #p1
+
+2026-01-03 * "after the pop"
+  Assets:A  1 EUR
+  Assets:B
+
+pushtag #t2
+2026-01-04 * "the push's tag on the line too"
+  #t2 #t3
+  Assets:A  1 EUR
+  Assets:B
+poptag #t2
+
+pushtag #p2
+pushtag #p3
+2026-01-05 * "two pushes, link and tag on the line"
+  ^l1 #t4
+  Assets:A  1 EUR
+  Assets:B
+poptag #p3
+2026-01-05 * "one push left"
+  Assets:A  1 EUR
+  Assets:B
+poptag #p2

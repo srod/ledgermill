@@ -1,0 +1,25 @@
+; A tag line after the first posting is an error and its tags are dropped (indented-tags.md), so
+; a transaction that has one equals the same one without: `noduplicates` reports the second copy
+; of each pair, as well as the tag error.
+plugin "beancount.plugins.noduplicates"
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "after"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-02 * "after"
+  Assets:A  1 EUR
+  Assets:B
+  #x
+
+2026-01-03 * "between"
+  Assets:A  1 EUR
+  Assets:B
+
+2026-01-03 * "between"
+  Assets:A  1 EUR
+  ^l
+  Assets:B

@@ -1,0 +1,29 @@
+; An indented line of tags that follows no header or posting directly (a blank line, or a comment
+; at the margin, came in between) is a syntax error on its line; the transaction before it is kept,
+; with no tag from it.
+
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "after a blank line"
+  Assets:A  1 EUR
+  Assets:B
+
+  #s1
+
+2026-01-03 * "after a comment at the margin"
+  Assets:A  1 EUR
+  Assets:B
+; a comment at the margin
+  #s2 ^s3
+
+2026-01-04 * "after a blank line that has spaces"
+  Assets:A  1 EUR
+  Assets:B
+  
+  #s4
+
+; The line right under a transaction with no postings, after a blank line.
+2026-01-05 * "no postings"
+
+  #s5
