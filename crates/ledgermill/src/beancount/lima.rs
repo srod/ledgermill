@@ -330,17 +330,23 @@ fn is_syntax_in_reference(reason: &str, text: &str, starts: &[usize], span: pars
     reason.starts_with("found ") && !third_string
 }
 
-/// The tags and the links of a directive, each as a sorted set of its text. `lines` are the tags
-/// and links (with their `#` and `^`) of the lines of their own that the parser did not see.
-fn labels(metadata: &parser::Metadata<'_>, lines: &[String]) -> (Vec<String>, Vec<String>) {
+/// The tags and the links of a directive, each as a sorted set of its text.
+fn labels(metadata: &parser::Metadata<'_>) -> (Vec<String>, Vec<String>) {
+    labels_with(metadata, &[])
+}
+
+/// [`labels`], and `lines`: the tags and links (with their `#` and `^`) of the lines of their own
+/// that the parser did not see.
+fn labels_with(metadata: &parser::Metadata<'_>, lines: &[&str]) -> (Vec<String>, Vec<String>) {
     let mut tags: Vec<String> = metadata.tags().map(|t| t.item().to_string()).collect();
     let mut links: Vec<String> = metadata.links().map(|l| l.item().to_string()).collect();
-    for label in lines {
-        if label.starts_with('#') {
-            tags.push(label.clone());
+    for &label in lines {
+        let set = if label.starts_with('#') {
+            &mut tags
         } else {
-            links.push(label.clone());
-        }
+            &mut links
+        };
+        set.push(label.to_string());
     }
     for set in [&mut tags, &mut links] {
         set.sort_unstable();
@@ -472,7 +478,7 @@ fn fingerprint(
     };
     // Only these three kinds carry tags and links: a tag a `pushtag` gives to the others is not theirs.
     if matches!(kind, "Note" | "Document") {
-        fields.push(format!("{:?}", labels(directive.metadata(), &[])));
+        fields.push(format!("{:?}", labels(directive.metadata())));
     }
     Some(Fingerprint {
         date: day!(directive.date()),
@@ -751,7 +757,7 @@ pub(super) fn read(
                         normalized
                             .get(directive.span().start..)
                             .map_or(0, written_strings),
-                        labels(
+                        labels_with(
                             directive.metadata(),
                             tag_lines.joined.get(&line).map_or(&[][..], Vec::as_slice),
                         ),

@@ -764,7 +764,7 @@ pub(super) fn is_label_char(c: char) -> bool {
 /// Whether a line at the margin starts like a comment but is a syntax error for the reference: one
 /// of `*#!&?%:` alone on its line, or `#` and a tag. The line still has its `\r`, which counts as
 /// the character after it.
-pub(super) fn is_margin_error(line: &str) -> bool {
+fn is_margin_error(line: &str) -> bool {
     line.starts_with(['*', '#', '!', '&', '?', '%', ':']) && !is_comment_at_margin(line)
 }
 
@@ -927,7 +927,7 @@ pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and
 /// another character (a `\r` is one). One of them alone on its line is a syntax error.
 /// (`is_margin_error`).
-pub(super) fn is_comment_at_margin(line: &str) -> bool {
+fn is_comment_at_margin(line: &str) -> bool {
     match line.as_bytes() {
         [b';', ..] => true,
         [b'*' | b'#', ..] => is_margin_comment(line),
@@ -937,7 +937,7 @@ pub(super) fn is_comment_at_margin(line: &str) -> bool {
 }
 
 /// The directives that have no date. They end the entry above them, as a comment does.
-pub(super) fn is_undated_directive(line: &str) -> bool {
+fn is_undated_directive(line: &str) -> bool {
     [
         "option", "plugin", "include", "pushtag", "poptag", "pushmeta", "popmeta",
     ]
@@ -966,69 +966,59 @@ pub(super) fn is_undated_directive(line: &str) -> bool {
 /// would repeat the report.
 pub(super) fn stray_indent_errors(text: &str, restarts: &[u32]) -> StrayIndent {
     let mut out = StrayIndent::default();
-    let mut in_string = false;
     let mut open = false;
     // An entry cut off by a syntax error: the rest of it is dropped, and counts like stray lines.
     let mut broken = false;
     let mut quiet: u8 = 0;
-    for (index, raw) in text.split('\n').enumerate() {
-        let body = raw.strip_suffix('\r').unwrap_or(raw);
-        let body = if index == 0 {
-            body.strip_prefix('\u{feff}').unwrap_or(body)
-        } else {
-            body
-        };
-        // With its `\r`: after a lone character it makes the line a comment.
-        let margin_line = if index == 0 {
-            raw.strip_prefix('\u{feff}').unwrap_or(raw)
-        } else {
-            raw
-        };
-        let inside_string = in_string;
-        in_string = string_after_line(body, inside_string);
-        if inside_string {
-            continue;
-        }
-        let Ok(line) = u32::try_from(index + 1) else {
-            break;
-        };
-        if index == 0 && text.starts_with('\u{feff}') {
-            // The reference discards the whole line with the error: no entry starts on it.
-            open = false;
-            quiet = 2;
-        } else if body.bytes().all(|b| matches!(b, b' ' | b'\t')) {
-            open = false;
-            quiet = quiet.saturating_sub(1);
-        } else if body.starts_with([' ', '\t']) {
-            if !open {
+    for EntryLine {
+        number: line, kind, ..
+    } in entry_lines(text)
+    {
+        match kind {
+            LineKind::Bom => {
+                // The reference discards the whole line with the error: no entry starts on it.
+                open = false;
+                quiet = 2;
+            }
+            LineKind::Blank => {
+                open = false;
+                quiet = quiet.saturating_sub(1);
+            }
+            LineKind::Indented => {
+                if !open {
+                    if quiet == 0 {
+                        out.reported.push(line);
+                    } else {
+                        out.silent.push(line);
+                    }
+                    quiet = 2;
+                } else if broken {
+                    quiet = 2;
+                }
+            }
+            LineKind::MarginError => {
+                open = false;
                 if quiet == 0 {
-                    out.reported.push(line);
+                    out.margin.push(line);
                 } else {
                     out.silent.push(line);
                 }
                 quiet = 2;
-            } else if broken {
-                quiet = 2;
             }
-        } else if is_margin_error(margin_line) {
-            open = false;
-            if quiet == 0 {
-                out.margin.push(line);
-            } else {
-                out.silent.push(line);
+            LineKind::MarginComment => {
+                open = false;
+                quiet = quiet.saturating_sub(1);
             }
-            quiet = 2;
-        } else if is_comment_at_margin(margin_line) {
-            open = false;
-            quiet = quiet.saturating_sub(1);
-        } else if is_undated_directive(body) {
-            open = false;
-            quiet = 0;
-        } else {
-            // A date, or a line that is a syntax error on its own.
-            open = true;
-            broken = false;
-            quiet = 0;
+            LineKind::Undated => {
+                open = false;
+                quiet = 0;
+            }
+            LineKind::Header => {
+                // A date, or a line that is a syntax error on its own.
+                open = true;
+                broken = false;
+                quiet = 0;
+            }
         }
         if restarts.binary_search(&line).is_ok() {
             broken = open;
@@ -1050,6 +1040,88 @@ pub(super) fn is_untagged_transaction_header(line: &str) -> bool {
                 || (flag.chars().count() == 1
                     && !flag.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()))
         })
+}
+
+/// What a line of a file is to the entry it stands in.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum LineKind {
+    /// The first line, when it starts with a byte-order mark: an error of its own, and no entry.
+    Bom,
+    /// Only blanks, or nothing. It ends the entry.
+    Blank,
+    /// Starts with a blank: metadata, a posting, a tag line, or a stray line.
+    Indented,
+    /// A margin line the reference reports (`is_margin_error`). It ends the entry.
+    MarginError,
+    /// A comment at the margin. It ends the entry.
+    MarginComment,
+    /// `option`, `plugin`, `include`, `pushtag`... It ends the entry.
+    Undated,
+    /// A date, or a line that is a syntax error on its own: an entry starts.
+    Header,
+}
+
+/// A line of a file that is not inside a string, with the number it has and what it is.
+pub(super) struct EntryLine<'a> {
+    /// 1-based.
+    pub number: u32,
+    /// Without its `\r` and, on the first line, its byte-order mark.
+    pub body: &'a str,
+    pub kind: LineKind,
+}
+
+/// The lines of a file that can start or continue an entry, in order: a line inside a string that
+/// spans lines is part of the string and left out.
+pub(super) fn entry_lines(text: &str) -> impl Iterator<Item = EntryLine<'_>> {
+    let bom = text.starts_with('\u{feff}');
+    text.split('\n')
+        .enumerate()
+        .scan(false, move |in_string, (index, raw)| {
+            let body = raw.strip_suffix('\r').unwrap_or(raw);
+            let body = if index == 0 {
+                body.strip_prefix('\u{feff}').unwrap_or(body)
+            } else {
+                body
+            };
+            // With its `\r`: after a lone character it makes the line a comment.
+            let margin_line = if index == 0 {
+                raw.strip_prefix('\u{feff}').unwrap_or(raw)
+            } else {
+                raw
+            };
+            let inside_string = *in_string;
+            *in_string = string_after_line(body, inside_string);
+            if inside_string {
+                return Some(None);
+            }
+            let Ok(number) = u32::try_from(index + 1) else {
+                return None;
+            };
+            let kind = if index == 0 && bom {
+                LineKind::Bom
+            } else {
+                kind_of(body, margin_line)
+            };
+            Some(Some(EntryLine { number, body, kind }))
+        })
+        .flatten()
+}
+
+/// What a line is, `margin_line` being it with its `\r`.
+fn kind_of(body: &str, margin_line: &str) -> LineKind {
+    if body.bytes().all(|b| matches!(b, b' ' | b'\t')) {
+        LineKind::Blank
+    } else if body.starts_with([' ', '\t']) {
+        LineKind::Indented
+    } else if is_margin_error(margin_line) {
+        LineKind::MarginError
+    } else if is_comment_at_margin(margin_line) {
+        LineKind::MarginComment
+    } else if is_undated_directive(body) {
+        LineKind::Undated
+    } else {
+        LineKind::Header
+    }
 }
 
 /// What [`stray_indent_errors`] found.
@@ -1093,7 +1165,7 @@ fn string_open_after(line: &str, mut open: bool) -> bool {
 
 /// Whether the line leaves a string open, given whether one was open when it began. A quote in a
 /// margin comment starts no string, whatever the comment begins with.
-pub(super) fn string_after_line(body: &str, was_in_string: bool) -> bool {
+fn string_after_line(body: &str, was_in_string: bool) -> bool {
     if !was_in_string && is_comment_at_margin(body) {
         false
     } else {

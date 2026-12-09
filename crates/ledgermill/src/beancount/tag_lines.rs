@@ -2,14 +2,12 @@
 //!
 //! The parser reads one tag or link per line, and objects to a repeat, so the text pass turns
 //! every such line into a comment and this scan reads them instead: it follows the entries of a
-//! file as `text::stray_indent_errors` does, and says what each tag line comes to.
+//! file (`text::entry_lines`, as `text::stray_indent_errors` does) and says what each tag line
+//! comes to.
 
 use foldhash::HashMap;
 
-use super::text::{
-    is_comment_at_margin, is_date_like, is_label_char, is_margin_error, is_undated_directive,
-    string_after_line,
-};
+use super::text::{EntryLine, LineKind, entry_lines, is_date_like, is_label_char};
 
 /// The tags and links of an indented line that holds nothing else, each with its `#` or `^`.
 /// A comment after them is no part of the line. A token is cut at every inner `#` or `^`
@@ -63,10 +61,10 @@ pub(super) struct Misplaced {
 
 /// What the tag lines of a file come to.
 #[derive(Default)]
-pub(super) struct TagLines {
+pub(super) struct TagLines<'a> {
     /// For the header line of a transaction, the tags and links (with their `#` and `^`) of the
     /// lines that stand before its first posting.
-    pub joined: HashMap<u32, Vec<String>>,
+    pub joined: HashMap<u32, Vec<&'a str>>,
     /// Lines after the first posting: an error on the header, one per line; the transaction is
     /// kept without them.
     pub late: Vec<Misplaced>,
@@ -125,53 +123,33 @@ struct Entry {
 
 /// Read the tag lines of a file. An indented line that follows no entry directly (a stray line)
 /// is not looked at: it is an error of its own (`text::stray_indent_errors`).
-pub(super) fn scan(text: &str) -> TagLines {
+pub(super) fn scan(text: &str) -> TagLines<'_> {
     let mut out = TagLines::default();
-    let mut in_string = false;
     let mut entry: Option<Entry> = None;
-    for (index, raw) in text.split('\n').enumerate() {
-        let body = raw.strip_suffix('\r').unwrap_or(raw);
-        let body = if index == 0 {
-            body.strip_prefix('\u{feff}').unwrap_or(body)
-        } else {
-            body
-        };
-        let margin_line = if index == 0 {
-            raw.strip_prefix('\u{feff}').unwrap_or(raw)
-        } else {
-            raw
-        };
-        let inside_string = in_string;
-        in_string = string_after_line(body, inside_string);
-        if inside_string {
-            continue;
-        }
-        let Ok(line) = u32::try_from(index + 1) else {
-            break;
-        };
-        let blank = body.bytes().all(|b| matches!(b, b' ' | b'\t'));
-        if (index == 0 && text.starts_with('\u{feff}'))
-            || blank
-            || is_margin_error(margin_line)
-            || is_comment_at_margin(margin_line)
-            || is_undated_directive(body)
-        {
-            close(&mut out, entry.take());
-        } else if body.starts_with([' ', '\t']) {
-            if let Some(entry) = &mut entry {
-                entry.last = line;
-                visit(&mut out, entry, line, body);
+    for EntryLine { number, body, kind } in entry_lines(text) {
+        match kind {
+            LineKind::Indented => {
+                if let Some(entry) = &mut entry {
+                    entry.last = number;
+                    visit(&mut out, entry, number, body);
+                }
             }
-        } else {
-            close(&mut out, entry.take());
-            entry = Some(Entry {
-                header_line: line,
-                kind: header_of(body),
-                last: line,
-                posting: false,
-                misplaced: false,
-                late_from: out.late.len(),
-            });
+            LineKind::Header => {
+                close(&mut out, entry.take());
+                entry = Some(Entry {
+                    header_line: number,
+                    kind: header_of(body),
+                    last: number,
+                    posting: false,
+                    misplaced: false,
+                    late_from: out.late.len(),
+                });
+            }
+            LineKind::Bom
+            | LineKind::Blank
+            | LineKind::MarginError
+            | LineKind::MarginComment
+            | LineKind::Undated => close(&mut out, entry.take()),
         }
     }
     close(&mut out, entry);
@@ -179,7 +157,7 @@ pub(super) fn scan(text: &str) -> TagLines {
 }
 
 /// One indented line of an entry.
-fn visit(out: &mut TagLines, entry: &mut Entry, line: u32, body: &str) {
+fn visit<'a>(out: &mut TagLines<'a>, entry: &mut Entry, line: u32, body: &'a str) {
     let Some(labels) = labels_of(body) else {
         entry.posting |= is_posting_line(body);
         return;
@@ -194,7 +172,7 @@ fn visit(out: &mut TagLines, entry: &mut Entry, line: u32, body: &str) {
             .joined
             .entry(entry.header_line)
             .or_default()
-            .extend(labels.into_iter().map(str::to_string)),
+            .extend(labels),
         Header::Directive if !entry.misplaced => {
             entry.misplaced = true;
             out.under_directive.push(Misplaced {
@@ -208,7 +186,7 @@ fn visit(out: &mut TagLines, entry: &mut Entry, line: u32, body: &str) {
 }
 
 /// The entry ends: its late lines now know how far it reaches.
-fn close(out: &mut TagLines, entry: Option<Entry>) {
+fn close(out: &mut TagLines<'_>, entry: Option<Entry>) {
     if let Some(entry) = entry {
         for late in out.late.iter_mut().skip(entry.late_from) {
             late.last = entry.last;
