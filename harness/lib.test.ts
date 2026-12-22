@@ -1088,6 +1088,14 @@ describe("runBeancountTool", () => {
     chmodSync(join(dir, tool), 0o755);
     process.env.PATH = `${dir}:${path}`;
   };
+  /** Leave on PATH only what run-ref.sh itself needs, so that no installed Beancount is found; returns the directory. */
+  const noBeancount = () => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(dir);
+    for (const name of ["sh", "awk", "sed", "mktemp", "cat", "rm"]) symlinkSync(Bun.which(name) as string, join(dir, name));
+    process.env.PATH = dir;
+    return dir;
+  };
   const traceback = (error: string) =>
     ["Traceback (most recent call last):", '  File "/made/up/pelican.py", line 3, in juggle', "    juggle(the_teapot)", error].join("\n");
 
@@ -1106,6 +1114,19 @@ describe("runBeancountTool", () => {
     expect(await runBeancountTool("bean-format", [])).toEqual({ stdout: "a\r\nb \tno newline", stderr: "also none", exitCode: 0 });
   });
 
+  // macOS awk gives up on such bytes in a UTF-8 locale, which lost the output and the tool's status.
+  test("invalid UTF-8 in the output keeps the tool's status and the text around it", async () => {
+    const locale = process.env.LC_ALL;
+    process.env.LC_ALL = "en_US.UTF-8";
+    try {
+      stub("bean-check", "printf 'before \\351\\377 after\\n'; printf 'err \\351 end\\n' >&2; exit 1");
+      expect(await runBeancountTool("bean-check", [])).toEqual({ stdout: "before \uFFFD\uFFFD after\n", stderr: "err \uFFFD end\n", exitCode: 1 });
+    } finally {
+      if (locale === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = locale;
+    }
+  });
+
   // compareFormat tells two rejections apart by their first line: a PID in it would make them always differ.
   test("a tool that crashes gives its status, with no word from the shell", async () => {
     stub("bean-check", "kill -SEGV $$");
@@ -1114,13 +1135,21 @@ describe("runBeancountTool", () => {
 
   // runBeanCheck reads a non-zero exit as "the journal is rejected", which agrees with a journal we reject too.
   test("a tool that is not on PATH throws instead of looking like a rejection", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
-    dirs.push(dir);
-    // Only what run-ref.sh itself needs, so that no installed Beancount is found.
-    for (const name of ["sh", "awk", "sed", "mktemp", "cat", "rm"]) symlinkSync(Bun.which(name) as string, join(dir, name));
-    process.env.PATH = dir;
+    noBeancount();
     for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
-      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool}`);
+      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool} (exit 127)`);
+  });
+
+  test("a tool that is not executable throws, unless an executable one comes later on PATH", async () => {
+    const dir = noBeancount();
+    for (const tool of ["bean-check", "bean-query", "bean-format"]) writeFileSync(join(dir, tool), "#!/bin/sh\n");
+    for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
+      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool} (exit 126)`);
+    const later = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(later);
+    writeFileSync(join(later, "bean-format"), "#!/bin/sh\necho later\n", { mode: 0o755 });
+    process.env.PATH = `${dir}:${later}`;
+    expect((await runBeancountTool("bean-format", [])).stdout).toBe("later\n");
   });
 
   // bean-query can exit 0 after a traceback, and no traceback header gets past run-ref.sh to be looked for.

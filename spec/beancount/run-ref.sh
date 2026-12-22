@@ -14,14 +14,41 @@ if [ $# -lt 1 ]; then
   exit 2
 fi
 
+# Set $found to the program that running NAME would start, or exit with the shell's status: 127 when there is none, 126
+# when it is not executable. Left to `exec`, macOS sh gives 1 for the latter; `command -v` differs between shells too.
+resolve() { # resolve NAME
+  found=
+  status=127
+  case $1 in
+    */*) dirs=${1%/*} ;;
+    *) dirs=$PATH ;;
+  esac
+  set -f
+  IFS=:
+  for dir in $dirs; do
+    file=${dir:-.}/${1##*/}
+    [ -f "$file" ] || continue
+    status=126
+    if [ -x "$file" ]; then
+      found=$file
+      break
+    fi
+  done
+  unset IFS
+  set +f
+  [ -n "$found" ] && return
+  if [ "$status" -eq 126 ]; then reason="not executable"; else reason="not found"; fi
+  echo "run-ref.sh: $1: $reason" >&2
+  exit "$status"
+}
+
 tool=$1
 shift
 case "$tool" in
   bean-check|bean-query|bean-format) ;;
   bean-python)
-    # Without this a missing bean-check would fail in sed, with status 1 instead of the shell's 127.
-    command -v bean-check >/dev/null || { echo "run-ref.sh: bean-check not found" >&2; exit 127; }
-    interp=$(sed -n '1s/^#![[:space:]]*//p' "$(command -v bean-check)")
+    resolve bean-check
+    interp=$(sed -n '1s/^#![[:space:]]*//p' "$found")
     case "$interp" in */env\ *) interp=${interp#* } ;; esac
     tool=${interp%% *}
     ;;
@@ -30,6 +57,8 @@ case "$tool" in
     exit 2
     ;;
 esac
+resolve "$tool"
+tool=$found
 
 out=$(mktemp)
 err=$(mktemp)
