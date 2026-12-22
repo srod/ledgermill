@@ -1106,6 +1106,12 @@ describe("runBeancountTool", () => {
     expect(await runBeancountTool("bean-format", [])).toEqual({ stdout: "a\r\nb \tno newline", stderr: "also none", exitCode: 0 });
   });
 
+  // compareFormat tells two rejections apart by their first line: a PID in it would make them always differ.
+  test("a tool that crashes gives its status, with no word from the shell", async () => {
+    stub("bean-check", "kill -SEGV $$");
+    expect(await runBeancountTool("bean-check", [])).toEqual({ stdout: "", stderr: "", exitCode: 139 });
+  });
+
   // runBeanCheck reads a non-zero exit as "the journal is rejected", which agrees with a journal we reject too.
   test("a tool that is not on PATH throws instead of looking like a rejection", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
@@ -1115,5 +1121,14 @@ describe("runBeancountTool", () => {
     process.env.PATH = dir;
     for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
       await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool}`);
+  });
+
+  // bean-query can exit 0 after a traceback, and no traceback header gets past run-ref.sh to be looked for.
+  test("a bean-query that exits 0 after a traceback fails the comparison, without its text", async () => {
+    stub("bean-query", `cat <<'END'\n${traceback("ValueError: teapot is empty")}\ndate,currency,number,currency\nEND`);
+    const verdict = await compareBeanPrices("made-up.beancount", []);
+    expect(verdict.status).toBe("FAIL");
+    expect(verdict.note).toContain("traceback");
+    expect(verdict.note).not.toContain("teapot");
   });
 });

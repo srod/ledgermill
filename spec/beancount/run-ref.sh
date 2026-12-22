@@ -35,10 +35,10 @@ out=$(mktemp)
 err=$(mktemp)
 kept=$(mktemp)
 trap 'rm -f "$out" "$err" "$kept"' EXIT
-set +e
-"$tool" "$@" >"$out" 2>"$err"
-status=$?
-set -e
+# A tool that a signal kills must add nothing to either stream, and the shell reports it (with a path and a PID in bash):
+# the subshell keeps that report out of "$err", the braces discard it. `||` also stops `set -e` here.
+status=0
+{ (exec "$tool" "$@" >"$out" 2>"$err") || status=$?; } 2>/dev/null
 
 # A traceback runs from its header to the first line that does not start with a blank: the
 # exception. An exception group's header and frames are indented (`  + Exception Group Traceback`,
