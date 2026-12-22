@@ -81,7 +81,8 @@ status=0
 stripped=0
 strip() {
   rc=0
-  awk '
+  # LC_ALL=C: in a UTF-8 locale macOS awk fails on bytes that are not UTF-8. The patterns are ASCII.
+  LC_ALL=C awk '
     /^[[:space:]+|]*(Exception Group )?Traceback \(most recent call last\):$/ || /: (Exception Group )?Traceback \(most recent call last\):$/ {
       head = $0
       sub(/[[:space:]]*(Exception Group )?Traceback \(most recent call last\):$/, "", head)

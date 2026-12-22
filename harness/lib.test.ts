@@ -1108,6 +1108,19 @@ describe("runBeancountTool", () => {
     expect(stdout + stderr).not.toMatch(/pelican|juggle|Traceback/);
   });
 
+  test("a traceback with CRLF line endings or blanks after its header is stripped too", async () => {
+    for (const end of ["\r", "  "]) {
+      const lines = traceback("ValueError: teapot is empty").replace("last):", `last):${end}`);
+      for (const text of [lines, `made-up.beancount:1: ${lines}`]) {
+        stub("bean-check", `cat >&2 <<'END'\n${end === "\r" ? text.replace(/\r?\n/g, "\r\n") : text}\nEND`);
+        const { stdout, stderr } = await runBeancountTool("bean-check", []);
+        expect(stdout + stderr).not.toMatch(/pelican|juggle|Traceback/);
+        expect(stderr).toContain("ValueError: teapot is empty");
+        expect(stderr).toContain("[run-ref.sh: Python source lines stripped");
+      }
+    }
+  });
+
   // compareFormat matches bean-format's text exactly, so the wrapper must not add or change a byte.
   test("output with no traceback comes back byte for byte", async () => {
     stub("bean-format", "printf 'a\\r\\nb \\tno newline'; printf 'also none' >&2");
