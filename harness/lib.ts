@@ -160,6 +160,30 @@ async function runHledger(paths: string[], extra: string[] = []): Promise<Refere
   return { ok: true, transactions: projectHledger(stdout) };
 }
 
+// ───────────── the Beancount reference ─────────────
+const RUN_REF = join(ROOT, "spec/beancount/run-ref.sh");
+
+/**
+ * Run a Beancount reference tool. Only through run-ref.sh: a traceback's frames quote upstream source, which must not
+ * reach the harness's output (CONTRIBUTING.md).
+ */
+export async function runBeancountTool(
+  tool: "bean-check" | "bean-query" | "bean-format" | "bean-python",
+  args: string[],
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  // `env`, or Bun looks `sh` and the tool up on the PATH the process started with.
+  const proc = Bun.spawn(["sh", RUN_REF, tool, ...args], { stdout: "pipe", stderr: "pipe", env: process.env });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  // The shell's "not found" and "not executable": as an exit status they would read as the tool rejecting the journal.
+  if (exitCode === 126 || exitCode === 127)
+    throw new Error(`cannot run ${tool} (exit ${exitCode}): is it installed and on PATH? See harness/README.md, Set up`);
+  return { stdout, stderr, exitCode };
+}
+
 // ───────────── our side ─────────────
 /** The names of a Beancount ledger's account roots (`Ledger::roots`), in the order of the options that set them. */
 export type AccountRoots = { assets: string; liabilities: string; equity: string; income: string; expenses: string };

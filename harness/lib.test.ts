@@ -1,6 +1,6 @@
 // bun test harness/lib.test.ts (needs the wasm built into pkg/, like the harness itself)
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
@@ -77,6 +77,7 @@ import {
   sumHoldingRows,
   summedShape,
   thinQueries,
+  runBeancountTool,
 } from "./lib.ts";
 
 test("decimalString keeps places and sign exactly", () => {
@@ -1068,4 +1069,51 @@ test("tally counts a set of several ledgers apart", () => {
   expect(t.multi.cost.PASS + t.multi.postings.PASS + t.multi.prices.PASS + t.multi.holdings.PASS).toBe(4);
   expect(t.multi.value.FAIL).toBe(1);
   expect(t.cost.PASS + t.holdings.PASS + t.beancount.cost.PASS).toBe(0);
+});
+
+// ───────────── the reference tools ─────────────
+describe("runBeancountTool", () => {
+  const path = process.env.PATH;
+  const dirs: string[] = [];
+  afterEach(() => {
+    process.env.PATH = path;
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Put a `tool` that runs `script` first on PATH. What it prints is made up: no line of the real tools. */
+  const stub = (tool: string, script: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, tool), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, tool), 0o755);
+    process.env.PATH = `${dir}:${path}`;
+  };
+  const traceback = (error: string) =>
+    ["Traceback (most recent call last):", '  File "/made/up/pelican.py", line 3, in juggle', "    juggle(the_teapot)", error].join("\n");
+
+  test("no frame of a traceback comes back, on either stream", async () => {
+    stub("bean-check", `cat <<'END'\nbefore\n${traceback("ValueError: on stdout")}\nEND\ncat >&2 <<'END'\n${traceback("KeyError: on stderr")}\nEND\nexit 3`);
+    const { stdout, stderr, exitCode } = await runBeancountTool("bean-check", []);
+    expect(exitCode).toBe(3);
+    expect(stdout).toBe("before\nValueError: on stdout\n");
+    expect(stderr).toStartWith("KeyError: on stderr\n");
+    expect(stdout + stderr).not.toMatch(/pelican|juggle|Traceback/);
+  });
+
+  // compareFormat matches bean-format's text exactly, so the wrapper must not add or change a byte.
+  test("output with no traceback comes back byte for byte", async () => {
+    stub("bean-format", "printf 'a\\r\\nb \\tno newline'; printf 'also none' >&2");
+    expect(await runBeancountTool("bean-format", [])).toEqual({ stdout: "a\r\nb \tno newline", stderr: "also none", exitCode: 0 });
+  });
+
+  // runBeanCheck reads a non-zero exit as "the journal is rejected", which agrees with a journal we reject too.
+  test("a tool that is not on PATH throws instead of looking like a rejection", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(dir);
+    // Only what run-ref.sh itself needs, so that no installed Beancount is found.
+    for (const name of ["sh", "awk", "sed", "mktemp", "cat", "rm"]) symlinkSync(Bun.which(name) as string, join(dir, name));
+    process.env.PATH = dir;
+    for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
+      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool}`);
+  });
 });

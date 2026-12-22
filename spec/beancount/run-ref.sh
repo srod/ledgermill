@@ -1,8 +1,8 @@
 #!/bin/sh
 # Run a Beancount reference CLI (bean-check, bean-query, bean-format) without ever printing the
 # frames of a Python traceback, which quote upstream source lines (CONTRIBUTING.md clean-room
-# rules). Standard output and standard error stay separate, each passed through the same filter,
-# and the exit status is the tool's. The last line of a traceback, the exception that was raised,
+# rules). Standard output and standard error stay separate, each passed through the same filter
+# (a stream with nothing to drop comes out byte for byte), and the exit status is the tool's. The last line of a traceback, the exception that was raised,
 # is kept; so is everything outside a traceback. A warning's message is kept and the source line
 # under it dropped. `bean-python` is the Python that runs bean-check (from its shebang), for the
 # few helpers that call the loader themselves.
@@ -19,6 +19,8 @@ shift
 case "$tool" in
   bean-check|bean-query|bean-format) ;;
   bean-python)
+    # Without this a missing bean-check would fail in sed, with status 1 instead of the shell's 127.
+    command -v bean-check >/dev/null || { echo "run-ref.sh: bean-check not found" >&2; exit 127; }
     interp=$(sed -n '1s/^#![[:space:]]*//p' "$(command -v bean-check)")
     case "$interp" in */env\ *) interp=${interp#* } ;; esac
     tool=${interp%% *}
@@ -31,7 +33,8 @@ esac
 
 out=$(mktemp)
 err=$(mktemp)
-trap 'rm -f "$out" "$err"' EXIT
+kept=$(mktemp)
+trap 'rm -f "$out" "$err" "$kept"' EXIT
 set +e
 "$tool" "$@" >"$out" 2>"$err"
 status=$?
@@ -45,7 +48,7 @@ set -e
 # (`<load>:0: Error applying plugin "x": Traceback (most recent call last):`): the message before
 # the header is kept, the header and the frames are dropped. Only a header at the start of a line, or
 # after a `: `, counts: a narration that merely ends in the same words does not. awk exits 10 when it
-# dropped anything.
+# dropped anything; else the original is printed, as awk adds a missing final newline to its copy.
 stripped=0
 strip() {
   rc=0
@@ -62,10 +65,13 @@ strip() {
     !tracing && /^[^[:space:]].*:[0-9]+: [A-Za-z]*Warning: / { print; warned = 1; next }
     !tracing { print }
     END { exit dropped ? 10 : 0 }
-  ' "$1" || rc=$?
+  ' "$1" >"$kept" || rc=$?
   if [ "$rc" -eq 10 ]; then
     stripped=1
-  elif [ "$rc" -ne 0 ]; then
+    cat "$kept"
+  elif [ "$rc" -eq 0 ]; then
+    cat "$1"
+  else
     exit "$rc"
   fi
 }
