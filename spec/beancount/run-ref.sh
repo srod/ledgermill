@@ -2,10 +2,11 @@
 # Run a Beancount reference CLI (bean-check, bean-query, bean-format) without ever printing the
 # frames of a Python traceback, which quote upstream source lines (CONTRIBUTING.md clean-room
 # rules). Standard output and standard error stay separate, each passed through the same filter
-# (a stream with nothing to drop comes out byte for byte), and the exit status is the tool's. The last line of a traceback, the exception that was raised,
-# is kept; so is everything outside a traceback. A warning's message is kept and the source line
-# under it dropped. `bean-python` is the Python that runs bean-check (from its shebang), for the
-# few helpers that call the loader themselves.
+# (a stream with nothing to drop comes out byte for byte), and the exit status is the tool's. The
+# last line of a traceback, the exception that was raised, is kept; so is everything outside a
+# traceback. A warning's message is kept and the source line under it dropped. `bean-python` is the
+# Python that runs bean-check (from its shebang), for the few helpers that call the loader
+# themselves.
 # usage: spec/beancount/run-ref.sh <bean-check|bean-query|bean-format|bean-python> [args...]
 set -eu
 
