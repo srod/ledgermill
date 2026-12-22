@@ -3,6 +3,7 @@
 # first error it printed (file name, line and message). Run from the repository root.
 # usage: spec/beancount/verdicts.sh [FILE...]    (default: the whole corpus)
 #        spec/beancount/verdicts.sh --write      replace everything from `## Output` on in check-verdicts.md
+#        spec/beancount/verdicts.sh --check      fail if a journal of the corpus has no row there, or a row no journal
 set -eu
 
 ref=spec/beancount/run-ref.sh
@@ -13,13 +14,15 @@ fail() {
 }
 [ -f "$ref" ] || fail "run from the repository root"
 
-write=
-if [ "${1-}" = --write ]; then
-  [ $# -eq 1 ] || fail "--write takes no files: the note lists the whole corpus"
-  grep -qx '## Output' "$note" || fail "no '## Output' heading in $note"
-  write=1
-  shift
-fi
+mode=
+case ${1-} in
+  --write|--check)
+    mode=$1
+    [ $# -eq 1 ] || fail "$mode takes no files: the note lists the whole corpus"
+    grep -qx '## Output' "$note" || fail "no '## Output' heading in $note"
+    shift
+    ;;
+esac
 
 # The list is found, not spelled out, so that a new folder of probes is never missed. No name in it has a blank.
 if [ $# -eq 0 ]; then
@@ -31,15 +34,23 @@ if [ $# -eq 0 ]; then
   set +f
 fi
 
-bin=$(command -v bean-check) || fail "bean-check: not found"
-ROOT=$(pwd -P) # without symlinks, as in the paths bean-check prints
-export ROOT
-
 rows=
 new=
 trap 'rm -f "$rows" "$new"' EXIT
 trap 'exit 1' HUP INT TERM
 rows=$(mktemp)
+
+# Names only, so that CI can check them without the reference tools: a verdict that changed is not seen.
+if [ "$mode" = --check ]; then
+  sed -n '/^## Output$/,$s/^| `\([^`]*\)` |.*/\1/p' "$note" >"$rows"
+  printf '%s\n' "$@" | diff "$rows" - >&2 ||
+    fail "$note is not current (> has no row, < has a row but no journal): run spec/beancount/verdicts.sh --write"
+  exit 0
+fi
+
+bin=$(command -v bean-check) || fail "bean-check: not found"
+ROOT=$(pwd -P) # without symlinks, as in the paths bean-check prints
+export ROOT
 
 journals=0 accepted=0 rejected=0 crashed=0
 for f in "$@"; do
@@ -102,7 +113,7 @@ table() {
   cat "$rows"
 }
 
-if [ -z "$write" ]; then
+if [ -z "$mode" ]; then
   table
 else
   new=$(mktemp "$note.XXXXXX")
