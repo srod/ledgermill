@@ -32,7 +32,7 @@ if [ $# -eq 0 ]; then
 fi
 
 bin=$(command -v bean-check) || fail "bean-check: not found"
-ROOT=$(pwd -P)
+ROOT=$(pwd -P) # without symlinks, as in the paths bean-check prints
 export ROOT
 
 rows=
@@ -54,8 +54,8 @@ for f in "$@"; do
   elif [ "$status" -eq 1 ]; then
     verdict=rejects
     rejected=$((rejected + 1))
-    # Absolute paths into this checkout are cut to the file name, and the two entries a duplicate's message dumps
-    # are left out: both differ from one machine to another.
+    # Absolute paths into this checkout are cut to the file name, and the entries a duplicate's message dumps are
+    # shortened to `...`: both differ from one machine to another.
     first=$(printf '%s\n' "$err" | awk '
       {
         root = ENVIRON["ROOT"] "/"
@@ -65,7 +65,7 @@ for f in "$@"; do
           $0 = substr($0, 1, i - 1) rest
         }
       }
-      /^([^ ]*|<load>):[0-9]+: / {
+      /^[^ :][^:]*:[0-9]+: / {
         sub(/Duplicate entry: .*/, "Duplicate entry: ...")
         sub(/[ \t]+$/, "")
         print

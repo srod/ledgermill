@@ -25,7 +25,7 @@ its folders. To regenerate the output below, run from the repository root:
 spec/beancount/verdicts.sh --write
 ```
 
-It is current when `git diff --exit-code spec/beancount/check-verdicts.md` then passes. Everything from the
+If `git diff` then shows no change to this file, the note was already current. Everything from the
 `## Output` heading on is generated: change the script, not the table. Without `--write` the script prints the same
 text to stdout, and it takes journal names to print only those.
 
