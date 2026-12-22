@@ -28,6 +28,10 @@ pipx inject beancount beanquery==0.2.0     # or: pip install beancount==3.2.3 be
 bean-query --version                       # beanquery 0.2.0, beancount 3.2.3
 ```
 
+Every Beancount tool the harness starts (`bean-format` too) goes through `spec/beancount/run-ref.sh`, which drops the
+frames of a Python traceback before the harness sees them: they quote upstream source. A tool that is missing stops the
+harness with an error.
+
 ## Run
 
 ```sh
@@ -290,8 +294,9 @@ Every Beancount journal that `bean-check` accepts and whose transactions and pos
 `prices()`, `at_cost()`, `value()` and `holdings()` too. Each is compared with `bean-query -f csv` run with the query texts
 Plainledger sends (`apps/server/lib/beancountQueries.ts`, `packages/ledger-domain/src/holdings/beancountHoldingsQueries.ts`),
 word for word, except where said. Numbers are compared as the exact strings the reference prints, places and exponents
-included (`1E-7`, `-0.00`), never by value. A tool that exits non-zero or prints a Python traceback is a FAIL whose message
-does not repeat its output: tracebacks are not read (`EXPOSURE.md`).
+included (`1E-7`, `-0.00`), never by value. A `bean-query` that exits non-zero, or whose output `run-ref.sh` had to cut
+(a traceback, or the source line under a Python warning), is a FAIL whose message does not repeat that output
+(`EXPOSURE.md`).
 
 - **prices**: `SELECT date, currency, number(amount), currency(amount) FROM prices` against `ledger.prices()`, in order,
   row by row (date, commodity, rate commodity and number), and `SELECT date, lineno, filename FROM entries WHERE type =

@@ -1,6 +1,6 @@
 // bun test harness/lib.test.ts (needs the wasm built into pkg/, like the harness itself)
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
@@ -77,6 +77,7 @@ import {
   sumHoldingRows,
   summedShape,
   thinQueries,
+  runBeancountTool,
 } from "./lib.ts";
 
 test("decimalString keeps places and sign exactly", () => {
@@ -1068,4 +1069,108 @@ test("tally counts a set of several ledgers apart", () => {
   expect(t.multi.cost.PASS + t.multi.postings.PASS + t.multi.prices.PASS + t.multi.holdings.PASS).toBe(4);
   expect(t.multi.value.FAIL).toBe(1);
   expect(t.cost.PASS + t.holdings.PASS + t.beancount.cost.PASS).toBe(0);
+});
+
+// ───────────── the reference tools ─────────────
+describe("runBeancountTool", () => {
+  const path = process.env.PATH;
+  const dirs: string[] = [];
+  afterEach(() => {
+    process.env.PATH = path;
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Put a `tool` that runs `script` first on PATH. What it prints is made up: no line of the real tools. */
+  const stub = (tool: string, script: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, tool), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, tool), 0o755);
+    process.env.PATH = `${dir}:${path}`;
+  };
+  /** Leave on PATH only what run-ref.sh itself needs, so that no installed Beancount is found; returns the directory. */
+  const noBeancount = () => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(dir);
+    for (const name of ["sh", "awk", "sed", "mktemp", "cat", "rm"]) symlinkSync(Bun.which(name) as string, join(dir, name));
+    process.env.PATH = dir;
+    return dir;
+  };
+  const traceback = (error: string) =>
+    ["Traceback (most recent call last):", '  File "/made/up/pelican.py", line 3, in juggle', "    juggle(the_teapot)", error].join("\n");
+
+  test("no frame of a traceback comes back, on either stream", async () => {
+    stub("bean-check", `cat <<'END'\nbefore\n${traceback("ValueError: on stdout")}\nEND\ncat >&2 <<'END'\n${traceback("KeyError: on stderr")}\nEND\nexit 3`);
+    const { stdout, stderr, exitCode } = await runBeancountTool("bean-check", []);
+    expect(exitCode).toBe(3);
+    expect(stdout).toBe("before\nValueError: on stdout\n");
+    expect(stderr).toStartWith("KeyError: on stderr\n");
+    expect(stdout + stderr).not.toMatch(/pelican|juggle|Traceback/);
+  });
+
+  test("a traceback with CRLF line endings or blanks after its header is stripped too", async () => {
+    for (const end of ["\r", "  "]) {
+      const lines = traceback("ValueError: teapot is empty").replace("last):", `last):${end}`);
+      for (const text of [lines, `made-up.beancount:1: ${lines}`]) {
+        stub("bean-check", `cat >&2 <<'END'\n${end === "\r" ? text.replace(/\r?\n/g, "\r\n") : text}\nEND`);
+        const { stdout, stderr } = await runBeancountTool("bean-check", []);
+        expect(stdout + stderr).not.toMatch(/pelican|juggle|Traceback/);
+        expect(stderr).toContain("ValueError: teapot is empty");
+        expect(stderr).toContain("[run-ref.sh: Python source lines stripped");
+      }
+    }
+  });
+
+  // compareFormat matches bean-format's text exactly, so the wrapper must not add or change a byte.
+  test("output with no traceback comes back byte for byte", async () => {
+    stub("bean-format", "printf 'a\\r\\nb \\tno newline'; printf 'also none' >&2");
+    expect(await runBeancountTool("bean-format", [])).toEqual({ stdout: "a\r\nb \tno newline", stderr: "also none", exitCode: 0 });
+  });
+
+  // macOS awk gives up on such bytes in a UTF-8 locale, which lost the output and the tool's status.
+  test("invalid UTF-8 in the output keeps the tool's status and the text around it", async () => {
+    const locale = process.env.LC_ALL;
+    process.env.LC_ALL = "en_US.UTF-8";
+    try {
+      stub("bean-check", "printf 'before \\351\\377 after\\n'; printf 'err \\351 end\\n' >&2; exit 1");
+      expect(await runBeancountTool("bean-check", [])).toEqual({ stdout: "before \uFFFD\uFFFD after\n", stderr: "err \uFFFD end\n", exitCode: 1 });
+    } finally {
+      if (locale === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = locale;
+    }
+  });
+
+  // compareFormat tells two rejections apart by their first line: a PID in it would make them always differ.
+  test("a tool that crashes gives its status, with no word from the shell", async () => {
+    stub("bean-check", "kill -SEGV $$");
+    expect(await runBeancountTool("bean-check", [])).toEqual({ stdout: "", stderr: "", exitCode: 139 });
+  });
+
+  // runBeanCheck reads a non-zero exit as "the journal is rejected", which agrees with a journal we reject too.
+  test("a tool that is not on PATH throws instead of looking like a rejection", async () => {
+    noBeancount();
+    for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
+      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool} (exit 127)`);
+  });
+
+  test("a tool that is not executable throws, unless an executable one comes later on PATH", async () => {
+    const dir = noBeancount();
+    for (const tool of ["bean-check", "bean-query", "bean-format"]) writeFileSync(join(dir, tool), "#!/bin/sh\n");
+    for (const tool of ["bean-check", "bean-query", "bean-format", "bean-python"] as const)
+      await expect(runBeancountTool(tool, [])).rejects.toThrow(`cannot run ${tool} (exit 126)`);
+    const later = mkdtempSync(join(tmpdir(), "ledgermill-stub-"));
+    dirs.push(later);
+    writeFileSync(join(later, "bean-format"), "#!/bin/sh\necho later\n", { mode: 0o755 });
+    process.env.PATH = `${dir}:${later}`;
+    expect((await runBeancountTool("bean-format", [])).stdout).toBe("later\n");
+  });
+
+  // bean-query can exit 0 after a traceback, and no traceback header gets past run-ref.sh to be looked for.
+  test("a bean-query that exits 0 after a traceback fails the comparison, without its text", async () => {
+    stub("bean-query", `cat <<'END'\n${traceback("ValueError: teapot is empty")}\ndate,currency,number,currency\nEND`);
+    const verdict = await compareBeanPrices("made-up.beancount", []);
+    expect(verdict.status).toBe("FAIL");
+    expect(verdict.note).toContain("traceback");
+    expect(verdict.note).not.toContain("teapot");
+  });
 });
