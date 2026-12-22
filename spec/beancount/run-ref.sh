@@ -21,7 +21,7 @@ resolve() { # resolve NAME
   found=
   status=127
   case $1 in
-    */*) dirs=${1%/*} ;;
+    */*) dirs=${1%/*}/ ;; # the slash, or `/python` would leave no directory to look in
     *) dirs=$PATH ;;
   esac
   set -f
