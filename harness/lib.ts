@@ -162,6 +162,8 @@ async function runHledger(paths: string[], extra: string[] = []): Promise<Refere
 
 // ───────────── the Beancount reference ─────────────
 const RUN_REF = join(ROOT, "spec/beancount/run-ref.sh");
+/** The start of the line run-ref.sh adds to stderr when it dropped anything. */
+const STRIPPED = "[run-ref.sh: Python source lines stripped";
 
 /**
  * Run a Beancount reference tool. Only through run-ref.sh: a traceback's frames quote upstream source, which must not
@@ -230,7 +232,7 @@ async function referenceRoots(path: string): Promise<AccountRoots> {
     "import json",
     "print(json.dumps({k: o['name_' + k] for k in ('assets', 'liabilities', 'equity', 'income', 'expenses')}))",
   ].join("\n");
-  const { stdout, exitCode } = await run(["sh", join(ROOT, "spec/beancount/run-ref.sh"), "bean-python", "-c", script, path]);
+  const { stdout, exitCode } = await runBeancountTool("bean-python", ["-c", script, path]);
   if (exitCode !== 0) throw new Error(`bean-python failed on ${path} (exit ${exitCode}; output not shown, see EXPOSURE.md)`);
   return JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}") as AccountRoots;
 }
@@ -460,16 +462,6 @@ export function projectBeancount(entriesCsv: string, postingsCsv: string): Trans
   });
 }
 
-async function run(cmd: string[]): Promise<{ stdout: string; exitCode: number }> {
-  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
-  const [stdout, , exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { stdout, exitCode };
-}
-
 /**
  * The file (basename) and line of the first error `bean-check` printed. Its errors are lines
  * `FILE:LINE: MESSAGE`, each followed by a copy of the directive it is about (indented) and a blank
@@ -489,14 +481,9 @@ type Rejection = { message: string; first: { file: string; line: number } | null
 /** What bean-check says: `null` when it accepts the journal, else its first line and its first error. */
 async function runBeanCheck(path: string): Promise<Rejection | null> {
   // bean-query exits 0 even for an invalid journal, so bean-check decides.
-  const check = await Bun.spawn(["bean-check", path], { stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([
-    new Response(check.stdout).text(),
-    new Response(check.stderr).text(),
-    check.exited,
-  ]);
-  if (code === 0) return null;
-  const printed = out + err;
+  const { stdout, stderr, exitCode } = await runBeancountTool("bean-check", [path]);
+  if (exitCode === 0) return null;
+  const printed = stdout + stderr;
   return {
     message: printed.split("\n").find((l) => l.trim()) ?? "",
     first: firstBeancountError(printed),
@@ -507,9 +494,9 @@ async function runBeanCheck(path: string): Promise<Rejection | null> {
 /** What bean-query lists for a journal (bean-query prints errors in front of the CSV, and still lists the rest). */
 async function queryBeancount(path: string): Promise<{ transactions: Transaction[]; postings: FlatPosting[] }> {
   const [entries, postings, flat] = await Promise.all([
-    run(["bean-query", "-f", "csv", path, ENTRIES_QUERY]),
-    run(["bean-query", "-f", "csv", path, POSTINGS_QUERY]),
-    run(["bean-query", "-f", "csv", path, FLAT_POSTINGS_QUERY]),
+    runBeancountTool("bean-query", ["-f", "csv", path, ENTRIES_QUERY]),
+    runBeancountTool("bean-query", ["-f", "csv", path, POSTINGS_QUERY]),
+    runBeancountTool("bean-query", ["-f", "csv", path, FLAT_POSTINGS_QUERY]),
   ]);
   return {
     transactions: projectBeancount(entries.stdout, postings.stdout),
@@ -686,9 +673,8 @@ async function runBeanFormat(path: string, bytes: Buffer): Promise<string | null
   } catch {
     return null;
   }
-  const proc = Bun.spawn(["bean-format", path], { stdout: "pipe", stderr: "ignore" });
-  const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return code === 0 ? out : null;
+  const { stdout, exitCode } = await runBeancountTool("bean-format", [path]);
+  return exitCode === 0 ? stdout : null;
 }
 
 function firstLineDiff(theirs: string, ours: string): string {
@@ -1533,9 +1519,9 @@ function holdingsQuery(commodity: string, through: string | null): string {
  * traceback in its output, is an error without its text: tracebacks are not read (EXPOSURE.md).
  */
 async function beanRows(path: string, query: string): Promise<string[][]> {
-  const proc = Bun.spawn(["bean-query", "-f", "csv", path, query], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  if (exitCode !== 0 || /Traceback \(most recent call last\)/.test(stdout + stderr))
+  const { stdout, stderr, exitCode } = await runBeancountTool("bean-query", ["-f", "csv", path, query]);
+  // run-ref.sh takes the traceback's header out, and says so instead (for a dropped warning line too).
+  if (exitCode !== 0 || stderr.includes(STRIPPED))
     throw new Error("bean-query failed or printed a traceback (not shown; EXPOSURE.md says what to do)");
   const [, ...rows] = decodeCsv(stdout);
   return rows.filter((r) => r.length > 1).map((r) => r.map((c) => c.trim()));
