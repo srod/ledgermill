@@ -431,6 +431,15 @@ fn every_booking_reason_that_a_journal_reaches() {
             5,
             "negative-price",
         ),
+        // Weights of about 1e28 next to four places leave a residual after booking.
+        (
+            include_str!(
+                "../../../spec/beancount/probes/refused/balance-fails-residual-1e28.beancount"
+            )
+            .to_string(),
+            4,
+            "unbalanced",
+        ),
     ];
     for (journal, line, reason) in cases {
         assert_eq!(
