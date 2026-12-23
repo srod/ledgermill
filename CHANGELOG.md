@@ -24,6 +24,15 @@ All notable changes to ledgermill are written here. The format follows
     longer reduces what another has just added.
 
   See `spec/beancount/lots-and-booking.md`.
+- Beancount booking takes the same lots as `bean-check` when several could be taken:
+  - lots a method ranks equal (one date under FIFO and LIFO, one cost under HIFO, one size under
+    STRICT_WITH_SIZE) are taken in the order they were added, not cheapest first. This changes the cost and
+    gain of some sales;
+  - `{}`, `{DATE}` and `{"label"}` match only lots whose cost is in the currency the posting balances in, so a
+    commodity bought in two currencies is no longer refused as ambiguous, and a purchase in one currency beside a
+    sale of lots bought in the other is accepted.
+
+  See `spec/beancount/lots-and-booking.md`.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;
