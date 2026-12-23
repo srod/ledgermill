@@ -6,16 +6,17 @@
 
 use crate::alias::{Alias, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
 use crate::amount::{Default, Styles, read_amount, read_symbol};
-use crate::balance::{Draft, Unbalanced};
+use crate::balance::Draft;
 use crate::chars::{is_blank, trim_blank};
 use crate::cost;
 use crate::cursor::Cursor;
 use crate::date::{Date, YearSource, parse_date};
+use crate::diagnostic::{Diagnostic, Ignored, issue_finding};
 use crate::exact::{Exact, ExactPosting};
 use crate::flat;
 use crate::model::{
-    Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, Quantity, Severity, Source,
-    SourceFile, Status, Transaction,
+    Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, Quantity, Source, SourceFile,
+    Status, Transaction,
 };
 use crate::number::Mark;
 use crate::period::{self, Verdict};
@@ -23,9 +24,8 @@ use crate::posting::{CostKind, Mode, WrittenAmount, parse_posting};
 use crate::prices::Price;
 use crate::problem::{Parsed, Problem, Unsupported, invalid};
 use crate::tags::{check_posting_comment, posting_date, tags};
-use crate::walk::{self, Assertion, Issue, PostingInfo, Tx};
+use crate::walk::{self, Assertion, PostingInfo, Tx};
 use regex_lite::Regex;
-use serde_json::json;
 use std::sync::OnceLock;
 
 pub(crate) struct Output {
@@ -298,36 +298,6 @@ fn other_format(name: &str) -> Option<Unsupported> {
     }
 }
 
-fn finding(
-    file: &str,
-    line: u32,
-    column: Option<u32>,
-    problem: Problem,
-    text: Option<&str>,
-) -> Finding {
-    let (code, details, message) = match problem {
-        Problem::Invalid(reason) => ("parse-error", json!({}), reason),
-        Problem::Unsupported(u) => (
-            "unsupported-syntax",
-            json!({ "construct": u.id() }),
-            u.message(),
-        ),
-    };
-    let mut details = details;
-    if let Some(text) = text {
-        details["text"] = json!(text);
-    }
-    Finding {
-        code: code.into(),
-        severity: Severity::Error,
-        file: file.into(),
-        line,
-        column,
-        details,
-        message: message.into(),
-    }
-}
-
 /// Join comment lines the way the reference tool reports them, then trim.
 fn join_comment(lines: &[String]) -> String {
     trim_blank(&lines.join("\n")).to_string()
@@ -352,7 +322,7 @@ impl FileParser<'_> {
         self.reported += 1;
         self.out.findings.push((
             self.file_index,
-            finding(&self.file.name, line_no, column, problem, text),
+            Diagnostic::from_problem(problem, text).at(&self.file.name, line_no, column),
         ));
     }
 
@@ -439,28 +409,14 @@ impl FileParser<'_> {
                 return State::Skipping;
             }
         }
-        let (construct, message) = if automated {
-            (
-                "automated-rule",
-                "An automated rule is read and left out: it only applies with --auto.",
-            )
+        let ignored = if automated {
+            Ignored::AutomatedRule
         } else {
-            (
-                "periodic-rule",
-                "A periodic rule is read and left out: it only applies with --forecast.",
-            )
+            Ignored::PeriodicRule
         };
         self.out.findings.push((
             self.file_index,
-            Finding {
-                code: "ignored-syntax".into(),
-                severity: Severity::Warning,
-                file: self.file.name.clone(),
-                line: line_no,
-                column: None,
-                details: json!({ "construct": construct }),
-                message: message.into(),
-            },
+            Diagnostic::IgnoredSyntax(ignored).at(&self.file.name, line_no, None),
         ));
         // An automated rule has no year at all; a periodic one takes the `Y` directive's, or
         // else the current year.
@@ -1207,8 +1163,8 @@ impl FileParser<'_> {
             .unzip();
         let issues = walk::process(&mut txs, self.reported == 0);
         self.out.findings.reserve(issues.len());
-        for issue in &issues {
-            let finding = self.issue_finding(issue);
+        for issue in issues {
+            let finding = issue_finding(&self.file.name, issue);
             self.out.findings.push((self.file_index, finding));
         }
         // A dropped transaction leaves a little unused room, which is cheaper than regrowing.
@@ -1276,92 +1232,6 @@ impl FileParser<'_> {
                 .transactions
                 .push((transaction, exact, rows, tx.date));
         }
-    }
-
-    fn issue_finding(&self, issue: &Issue) -> Finding {
-        let file = self.file.name.clone();
-        match issue {
-            Issue::Unbalanced { line, problem } => unbalanced_finding(&file, *line, problem),
-            Issue::AssertionFailed {
-                line,
-                column,
-                account,
-                commodity,
-                expected,
-                actual,
-                total,
-                inclusive,
-            } => Finding {
-                code: "assertion-failed".into(),
-                severity: Severity::Error,
-                file,
-                line: *line,
-                column: Some(*column),
-                details: json!({
-                    "account": account,
-                    "commodity": commodity,
-                    "expected": expected.to_string(),
-                    "actual": actual.to_string(),
-                    "total": total,
-                    "inclusive": inclusive,
-                }),
-                message: format!(
-                    "The balance of {account} in {commodity} is {actual}, not {expected}."
-                ),
-            },
-            Issue::AssignmentPostingDate { line, account } => Finding {
-                code: "assignment-with-posting-date".into(),
-                severity: Severity::Error,
-                file,
-                line: *line,
-                column: None,
-                details: json!({ "account": account }),
-                message: "A balance assignment cannot have a posting date.".into(),
-            },
-        }
-    }
-}
-
-/// The finding for a transaction that does not balance.
-fn unbalanced_finding(file: &str, line: u32, u: &Unbalanced) -> Finding {
-    let at = |code: &str, details: serde_json::Value, message: &str| Finding {
-        code: code.into(),
-        severity: Severity::Error,
-        file: file.into(),
-        line,
-        column: None,
-        details,
-        message: message.into(),
-    };
-    match u {
-        Unbalanced::UnsupportedConversion => finding(
-            file,
-            line,
-            None,
-            Problem::Unsupported(Unsupported::ConversionPostings),
-            None,
-        ),
-        Unbalanced::ConversionWithCost => at(
-            "unbalanced-transaction",
-            json!({ "reason": "conversion-posting-with-cost" }),
-            "Conversion postings must not have a price.",
-        ),
-        Unbalanced::TwoElided { group } => at(
-            "unbalanced-transaction",
-            json!({ "reason": "two-elided-amounts", "group": group.id() }),
-            "At most one posting per group may leave out its amount.",
-        ),
-        Unbalanced::Residual { group, residual } => at(
-            "unbalanced-transaction",
-            json!({
-                "group": group.id(),
-                "residual": residual
-                    .iter()
-                    .map(|(c, q)| json!({ "commodity": c, "quantity": q }))
-                    .collect::<Vec<_>>(),
-            }),
-            "The postings do not add up to zero.",
-        ),
     }
 }
 

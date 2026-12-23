@@ -12,6 +12,7 @@ mod cost;
 mod cursor;
 mod date;
 mod decimal;
+mod diagnostic;
 mod exact;
 mod flat;
 mod format;
