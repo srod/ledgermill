@@ -1167,9 +1167,11 @@ impl Books {
     /// earlier postings have reduced all of it. `None` stands for a posting that has no cost, or
     /// lacks its units or its currency; it adds none.
     ///
-    /// The booking crate decides the same from the earlier postings of the same currency group
-    /// (spec/beancount/lots-and-booking.md). The groups need no telling apart here: a transaction
-    /// in which another group's reductions would change an answer cannot be booked.
+    /// The booking crate decides the same from the earlier postings of the same currency group and
+    /// the lots held in other cost currencies, which that group cannot touch
+    /// (spec/beancount/lots-and-booking.md). The groups need no telling apart here: the crate
+    /// refuses a posting that reduces while its own group has no lot left for it, so in a booked
+    /// transaction both give one answer.
     pub(super) fn adds_lots<'a>(
         &self,
         postings: impl Iterator<Item = Option<(&'a str, &'a str, &'a Number)>>,
@@ -1396,21 +1398,7 @@ impl Books {
             match &p.cost {
                 Some(costs) => {
                     let account = feed.get(origin).map_or("", |f| f.account.as_str());
-                    let mut lots: Vec<_> = costs.iter().collect();
-                    // The crate lists the lots in its own order (oldest first) when a sale takes
-                    // everything held; the reference lists them in the order they were consumed,
-                    // and the sort is stable, so equal lots keep the order given.
-                    if adds.get(origin) != Some(&true) {
-                        match self.method_of(account) {
-                            Method::Fifo => lots.sort_by_key(|(_, c)| c.date),
-                            Method::Lifo => lots.sort_by_key(|(_, c)| std::cmp::Reverse(c.date)),
-                            Method::Hifo => {
-                                lots.sort_by_key(|(_, c)| std::cmp::Reverse(c.per_unit))
-                            }
-                            _ => {}
-                        }
-                    }
-                    for (cost_currency, c) in lots {
+                    for (cost_currency, c) in costs.iter() {
                         let label = c.label.as_ref().map(|l| l.to_string());
                         let key = cost_key(
                             account,

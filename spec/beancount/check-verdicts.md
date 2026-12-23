@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-511 journals: 222 accepted, 288 rejected, 1 crashed.
+514 journals: 224 accepted, 289 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -94,6 +94,8 @@ How to read it:
 | `spec/beancount/probes/balance-tolerance.beancount` | accepts | |
 | `spec/beancount/probes/balance-total-price-rounding.beancount` | rejects | `balance-total-price-rounding.beancount:4: Transaction does not balance: (-0.000000000000000000000000001 EUR)` |
 | `spec/beancount/probes/booking-bought-back-other-currency.beancount` | rejects | `booking-bought-back-other-currency.beancount:7: No position matches "Posting(account='Assets:Stock', units=5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='USD', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-bought-back-other-currency.beancount', 'lineno': 9})" against balance (-10 AAA {1 EUR, 2026-01-02})` |
+| `spec/beancount/probes/booking-cost-without-currency-errors.beancount` | rejects | `booking-cost-without-currency-errors.beancount:12: Not enough lots to reduce "-14 AAA {}": 10 AAA {1 EUR, 2026-01-02}` |
+| `spec/beancount/probes/booking-cost-without-currency.beancount` | accepts | |
 | `spec/beancount/probes/booking-currency-groups-errors.beancount` | rejects | `booking-currency-groups-errors.beancount:11: Not enough lots to reduce "-50 AAA {1 EUR}": 10 AAA {1 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-currency-groups-fifo-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-default-is-strict.beancount` | rejects | `booking-default-is-strict.beancount:9: Ambiguous matches for "-1 BTC {}": 1 BTC {10 EUR, 2026-01-02}, 1 BTC {20 EUR, 2026-01-02}` |
@@ -133,6 +135,7 @@ How to read it:
 | `spec/beancount/probes/booking-strict-ambiguous.beancount` | rejects | `booking-strict-ambiguous.beancount:9: Ambiguous matches for "-1 BTC {}": 1 BTC {10 EUR, 2026-01-02}, 1 BTC {20 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-strict-single-lot.beancount` | accepts | |
 | `spec/beancount/probes/booking-strict-with-size.beancount` | accepts | |
+| `spec/beancount/probes/booking-tied-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-zero-amount-at-cost-negative.beancount` | rejects | `booking-zero-amount-at-cost-negative.beancount:5: Amount is zero: "0 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-places.beancount` | rejects | `booking-zero-amount-at-cost-places.beancount:5: Amount is zero: "0.00 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-second.beancount` | rejects | `booking-zero-amount-at-cost-second.beancount:6: Amount is zero: "0 BTC"` |

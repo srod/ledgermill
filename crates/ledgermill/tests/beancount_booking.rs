@@ -147,6 +147,109 @@ fn a_short_sale_is_booked_after_a_sale_over_several_lots() {
     );
 }
 
+#[test]
+fn tied_lots_are_taken_in_the_order_they_were_added() {
+    let sale = |account: &str, units: &str, line: u32, lot: &str| {
+        json!([format!("Assets:{account}"), units, line, lot])
+    };
+    let cash = |units: &str, line: u32| json!(["Assets:Bank", units, line, null]);
+    assert_eq!(
+        sales_of("booking-tied-lots", 5),
+        vec![
+            vec![
+                sale("Fifo", "-1", 55, "3 EUR 2026-01-02"),
+                json!(["Assets:Fifo", "-1", 56, "9 EUR 2026-01-02"]),
+                cash("12", 57),
+            ],
+            vec![sale("Kept", "-2", 60, "3 EUR 2026-01-02"), cash("6", 61)],
+            vec![sale("Again", "-1", 64, "2 EUR 2026-01-02"), cash("2", 65)],
+            vec![sale("Booked", "-1", 68, "3 EUR 2026-01-04"), cash("3", 69)],
+            vec![
+                sale("Lifo", "-1", 72, "2 EUR 2026-01-02"),
+                sale("Lifo", "-1", 72, "3 EUR 2026-01-02"),
+                cash("5", 73),
+            ],
+            vec![
+                sale("Hifo", "-1", 76, "3 EUR 2026-01-02 z"),
+                sale("Hifo", "-1", 76, "3 EUR 2026-01-01 a"),
+                cash("6", 77),
+            ],
+            vec![sale("Sized", "-2", 80, "3 EUR 2026-01-02"), cash("6", 81)],
+            vec![
+                sale("All", "-1", 84, "3 EUR 2026-01-02"),
+                sale("All", "-1", 84, "2 EUR 2026-01-01"),
+                sale("All", "-1", 84, "4 EUR 2026-01-02"),
+                cash("9", 85),
+            ],
+            vec![sale("Short", "1", 88, "3 EUR 2026-01-02"), cash("-3", 89)],
+        ]
+    );
+}
+
+#[test]
+fn a_cost_without_a_currency_matches_only_lots_of_the_currency_it_balances_in() {
+    let posting = |account: &str, units: &str, line: u32, lot: Option<&str>| {
+        json!([account, units, line, lot])
+    };
+    assert_eq!(
+        sales_of("booking-cost-without-currency", 1),
+        vec![
+            vec![
+                posting("Assets:Empty", "-4", 30, Some("1 EUR 2026-01-02")),
+                posting("Assets:Bank", "4", 31, None),
+            ],
+            vec![
+                posting("Assets:Dated", "-10", 34, Some("1 EUR 2026-01-02")),
+                posting("Assets:Bank", "10", 35, None),
+            ],
+            vec![
+                posting("Assets:Labelled", "-4", 38, Some("2 USD 2026-01-02 x")),
+                posting("Assets:Bank", "8", 39, None),
+            ],
+            vec![
+                posting("Assets:Price", "-4", 42, Some("1 EUR 2026-01-02")),
+                posting("Assets:Bank", "12", 43, None),
+                posting("Income:Gain", "-8", 44, None),
+            ],
+            vec![
+                posting("Assets:Lifo", "-4", 47, Some("2 USD 2026-01-02")),
+                posting("Assets:Bank", "8", 48, None),
+            ],
+            vec![
+                posting("Assets:Short", "4", 51, Some("1 EUR 2026-01-02")),
+                posting("Assets:Bank", "-4", 52, None),
+            ],
+            vec![
+                posting("Assets:Beside", "3", 55, Some("1.25 USD 2026-01-02")),
+                posting("Assets:Bank", "-3.75", 58, None),
+                posting("Assets:Beside", "-8", 56, Some("1 EUR 2026-01-02")),
+                posting("Assets:Beside", "-5", 56, Some("2 EUR 2026-01-02")),
+                posting("Assets:Bank", "18", 57, None),
+            ],
+        ]
+    );
+    // the purchase and the sale by date were refused on some loads only
+    let journal = probe("booking-cost-without-currency");
+    for load in 0..200 {
+        assert_eq!(findings("b.beancount", &journal), json!([]), "load {load}");
+    }
+}
+
+#[test]
+fn a_cost_without_a_currency_is_refused_without_a_lot_of_the_currency_it_balances_in() {
+    assert_eq!(
+        short_findings(
+            "b.beancount",
+            &probe("booking-cost-without-currency-errors")
+        ),
+        json!([
+            [12, "booking-error", "not-enough-lots"],
+            [16, "booking-error", "no-matching-lot"],
+            [20, "booking-error", "no-matching-lot"],
+        ])
+    );
+}
+
 /// Journals whose answer depended on the order of a hash map, each with the lines and reasons of
 /// `bean-check`'s errors (the first of each transaction that booking rejects).
 fn once_unstable() -> [(&'static str, String, Value); 3] {
