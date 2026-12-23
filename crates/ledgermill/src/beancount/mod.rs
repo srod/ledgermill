@@ -29,17 +29,19 @@ mod unique_prices;
 mod value;
 
 pub(crate) use align::realign;
+pub(crate) use plugins::refusal_message as plugin_refusal_message;
 pub(crate) use value::{at_cost, both_ways_refusal, holdings, value};
 
+use crate::diagnostic::Diagnostic;
 use crate::model::{
     AccountRoots, Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, PriceDirective,
     Quantity, Severity, Source, SourceFile, Status, Transaction,
 };
+use crate::problem::Unsupported;
 use foldhash::{HashMap, HashSet};
 use plain::{BookFailure, Day, IssueKind, Item, Method, ParseIssue};
 use plugins::Plugin;
 use serde_json::{Value, json};
-use std::borrow::Cow;
 
 /// Files ending in `.beancount` or `.bean` are Beancount.
 pub(crate) fn is_beancount(name: &str) -> bool {
@@ -78,47 +80,6 @@ fn finding(
         details,
         message: message.into(),
     }
-}
-
-fn unsupported(
-    file: &str,
-    line: u32,
-    construct: &str,
-    extra: Value,
-    message: impl Into<String>,
-) -> Finding {
-    let mut details = json!({ "construct": construct });
-    if let (Some(map), Some(extra)) = (details.as_object_mut(), extra.as_object()) {
-        for (k, v) in extra {
-            map.insert(k.clone(), v.clone());
-        }
-    }
-    finding(file, line, "unsupported-syntax", details, message)
-}
-
-fn refusal_message(construct: &str) -> Cow<'static, str> {
-    if construct == "plugin" {
-        return plugins::refusal_message().into();
-    }
-    if let Some(message) = plugins::limit_message(construct) {
-        return message.into();
-    }
-    match construct {
-        "include" => "Including other files is not supported.",
-        "option" => "This option is not supported yet.",
-        "number-expression" => {
-            "This arithmetic is not supported yet: put a sign in front of a sign, or a sum after `~`, in parentheses."
-        }
-        "number-too-large" => "This number is too large to handle.",
-        "inferred-price" => "A price to work out next to a cost is not supported.",
-        "cost-partial" => "A cost with one part of `#` left out is not supported yet.",
-        "cost-merge" => "Merging lots with {*} is not supported.",
-        "inferred-cost" => "A lot cost to work out is not supported in this form.",
-        "average-booking" => "AVERAGE booking is not supported.",
-        "number-too-precise" => "This number needs more digits than are handled.",
-        _ => "This is not supported yet.",
-    }
-    .into()
 }
 
 /// The message of a price written with a minus sign, reported by the parser and by booking alike.
@@ -302,17 +263,11 @@ fn flatten<'a>(
 fn too_many(
     files: &[&SourceFile],
     mut findings: Vec<Finding>,
-    construct: &str,
+    construct: Unsupported,
     roots: AccountRoots,
 ) -> Loaded {
     let root_name = files.first().map_or("", |f| f.name.as_str());
-    findings.push(unsupported(
-        root_name,
-        0,
-        construct,
-        json!({}),
-        refusal_message(construct),
-    ));
+    findings.push(Diagnostic::unsupported(construct).at(root_name, 0, None));
     let ranks = ranks(files);
     findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
     nothing_but(findings, roots)
@@ -359,19 +314,12 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             root_names = prescan.roots.finished();
         }
         file_roots.push((prescan.roots, prescan.bad_root_names));
-        for refusal in prescan.refusals {
-            let extra = match &refusal.name {
-                Some(name) => json!({ "name": name }),
-                None => json!({}),
-            };
-            findings.push(unsupported(
-                &file.name,
-                refusal.line,
-                refusal.construct,
-                extra,
-                refusal_message(refusal.construct),
-            ));
-        }
+        findings.extend(
+            prescan
+                .refusals
+                .into_iter()
+                .map(|r| r.diagnostic.at(&file.name, r.line, None)),
+        );
     }
     if !findings.is_empty() {
         return nothing_but(findings, root_names);
@@ -487,13 +435,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             | Item::Document { .. } => {}
             Item::Refused { line, construct } => {
                 refused = true;
-                findings.push(unsupported(
-                    &file.name,
-                    *line,
-                    construct,
-                    json!({}),
-                    refusal_message(construct),
-                ));
+                findings.push(Diagnostic::unsupported(*construct).at(&file.name, *line, None));
             }
             Item::Transaction(tx) => {
                 if tx
@@ -502,47 +444,27 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     .any(|p| p.cost.as_ref().is_some_and(|c| c.merge))
                 {
                     refused = true;
-                    findings.push(unsupported(
-                        &file.name,
-                        tx.line,
-                        "cost-merge",
-                        json!({}),
-                        refusal_message("cost-merge"),
-                    ));
+                    let refusal = Diagnostic::unsupported(Unsupported::CostMerge);
+                    findings.push(refusal.at(&file.name, tx.line, None));
                     continue;
                 }
                 match book::book(&mut books, tx.date, tx) {
                     Err(BookFailure::Average(account)) => {
                         refused = true;
                         if average_accounts.insert(account.clone()) {
-                            findings.push(unsupported(
-                                &file.name,
-                                tx.line,
-                                "average-booking",
-                                json!({ "account": account }),
-                                refusal_message("average-booking"),
-                            ));
+                            let refusal = Diagnostic::UnsupportedAverageBooking { account };
+                            findings.push(refusal.at(&file.name, tx.line, None));
                         }
                     }
                     Err(BookFailure::Unsupported(construct)) => {
                         refused = true;
-                        findings.push(unsupported(
-                            &file.name,
-                            tx.line,
-                            construct,
-                            json!({}),
-                            refusal_message(construct),
-                        ));
+                        let refusal = Diagnostic::unsupported(construct);
+                        findings.push(refusal.at(&file.name, tx.line, None));
                     }
                     Err(BookFailure::TooPrecise) => {
                         refused = true;
-                        findings.push(unsupported(
-                            &file.name,
-                            tx.line,
-                            "number-too-precise",
-                            json!({}),
-                            refusal_message("number-too-precise"),
-                        ));
+                        let refusal = Diagnostic::unsupported(Unsupported::NumberTooPrecise);
+                        findings.push(refusal.at(&file.name, tx.line, None));
                     }
                     Err(failure) => {
                         let (reason, line) = match failure {
@@ -691,7 +613,8 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .checked_div(duplicate_runs)
             .unwrap_or(0);
         let Some(duplicates) = noduplicates::find(compared, per_run) else {
-            return too_many(files, findings, "noduplicates-limit", root_names);
+            let construct = Unsupported::NoDuplicatesLimit;
+            return too_many(files, findings, construct, root_names);
         };
         duplicate_findings = duplicates
             .iter()
@@ -714,7 +637,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
     }
     if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
-        return too_many(files, findings, "sellgains-limit", root_names);
+        return too_many(files, findings, Unsupported::SellGainsLimit, root_names);
     }
     let sale_findings: Vec<Finding> = mismatches
         .iter()
@@ -738,7 +661,8 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         }
         let missing = uses.missing();
         if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
-            return too_many(files, findings, "check-commodity-limit", root_names);
+            let construct = Unsupported::CheckCommodityLimit;
+            return too_many(files, findings, construct, root_names);
         }
         // No file of the journal holds these, as in the reference.
         commodity_findings = missing
@@ -791,7 +715,10 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         None => Vec::new(),
         Some(run) => match run.repeated(implicit_runs) {
             Some(implied) => implied,
-            None => return too_many(files, findings, "implicit-prices-limit", root_names),
+            None => {
+                let construct = Unsupported::ImplicitPricesLimit;
+                return too_many(files, findings, construct, root_names);
+            }
         },
     };
     // A refused file never gets here, so this is the same answer as "no `unsupported-syntax`

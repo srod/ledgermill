@@ -17,6 +17,7 @@ use super::plain::{
 use super::pydec::Num as Number;
 use super::tag_lines::{self, is_posting_line};
 use super::text::{line_of, line_starts};
+use crate::problem::Unsupported;
 use beancount_parser_lima as parser;
 use beancount_parser_lima::Report;
 use foldhash::HashMap;
@@ -108,20 +109,20 @@ fn posting(
     p: &parser::Spanned<parser::Posting<'_>>,
     starts: &[usize],
     found: &Expressions,
-) -> Result<RawPosting, &'static str> {
+) -> Result<RawPosting, Unsupported> {
     let units = match p.amount() {
-        Some(value) => Some(literal(value.item(), found).ok_or("number-expression")?),
+        Some(value) => Some(literal(value.item(), found).ok_or(Unsupported::NumberExpression)?),
         None => None,
     };
     let cost = match p.cost_spec() {
         Some(spec) => {
             let spec = spec.item();
             let per_unit = match spec.per_unit() {
-                Some(v) => Some(literal(v.item(), found).ok_or("number-expression")?),
+                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NumberExpression)?),
                 None => None,
             };
             let total = match spec.total() {
-                Some(v) => Some(literal(v.item(), found).ok_or("number-expression")?),
+                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NumberExpression)?),
                 None => None,
             };
             Some(RawCost {
@@ -141,7 +142,7 @@ fn posting(
             parser::PriceSpec::CurrencyAmount(s, currency) => {
                 let (value, total) = scoped(s);
                 RawPrice {
-                    number: Some(literal(value, found).ok_or("number-expression")?),
+                    number: Some(literal(value, found).ok_or(Unsupported::NumberExpression)?),
                     total,
                     currency: Some(owned(currency)),
                 }
@@ -149,7 +150,7 @@ fn posting(
             parser::PriceSpec::BareAmount(s) => {
                 let (value, total) = scoped(s);
                 RawPrice {
-                    number: Some(literal(value, found).ok_or("number-expression")?),
+                    number: Some(literal(value, found).ok_or(Unsupported::NumberExpression)?),
                     total,
                     currency: None,
                 }
@@ -172,7 +173,7 @@ fn posting(
             .as_ref()
             .is_some_and(|p| p.number.is_none() || p.currency.is_none())
     {
-        return Err("inferred-price");
+        return Err(Unsupported::InferredPrice);
     }
     Ok(RawPosting {
         account: owned(p.account().item()),
@@ -703,7 +704,7 @@ pub(super) fn read(
         .collect();
     items.extend(found.unsupported.iter().map(|&line| Item::Refused {
         line,
-        construct: "number-expression",
+        construct: Unsupported::NumberExpression,
     }));
     // By value: each directive is freed once converted, so the parse result and the items are
     // never both whole in memory (that was the peak on a big ledger).
@@ -806,7 +807,7 @@ pub(super) fn read(
                     }),
                     None => items.push(Item::Refused {
                         line,
-                        construct: "number-expression",
+                        construct: Unsupported::NumberExpression,
                     }),
                 }
             }
@@ -850,7 +851,7 @@ pub(super) fn read(
                     }),
                     None => items.push(Item::Refused {
                         line,
-                        construct: "number-expression",
+                        construct: Unsupported::NumberExpression,
                     }),
                 }
             }
@@ -1384,7 +1385,7 @@ impl Books {
                                 .costs
                                 .get(&key)
                                 .cloned()
-                                .ok_or(BookFailure::Unsupported("inferred-cost"))?,
+                                .ok_or(BookFailure::Unsupported(Unsupported::InferredCost))?,
                         };
                         // A lot added by a posting is that posting's units as written.
                         let units = match (adds.get(origin), feed.get(origin)) {

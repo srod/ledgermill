@@ -3,6 +3,7 @@
 //! message all follow from the variant. Only the location is given by the caller.
 
 use crate::balance::{Group, Unbalanced};
+use crate::beancount::plugin_refusal_message;
 use crate::decimal::Decimal;
 use crate::model::{Finding, Severity};
 use crate::problem::{Problem, Unsupported};
@@ -25,6 +26,19 @@ pub(crate) enum Diagnostic {
         construct: Unsupported,
         /// The posting line that was not read.
         text: Option<String>,
+    },
+    /// A Beancount `plugin` line that is not run.
+    UnsupportedPlugin {
+        module: String,
+    },
+    /// A Beancount `option` line that is not read.
+    UnsupportedOption {
+        /// `None` when the line names no option that can be read.
+        name: Option<String>,
+    },
+    /// A Beancount account booked with AVERAGE.
+    UnsupportedAverageBooking {
+        account: String,
     },
     /// Something that is read and left out.
     IgnoredSyntax(Ignored),
@@ -130,7 +144,10 @@ impl Diagnostic {
     fn code(&self) -> &'static str {
         match self {
             Diagnostic::HledgerParseError { .. } => "parse-error",
-            Diagnostic::UnsupportedSyntax { .. } => UNSUPPORTED_SYNTAX,
+            Diagnostic::UnsupportedSyntax { .. }
+            | Diagnostic::UnsupportedPlugin { .. }
+            | Diagnostic::UnsupportedOption { .. }
+            | Diagnostic::UnsupportedAverageBooking { .. } => UNSUPPORTED_SYNTAX,
             Diagnostic::IgnoredSyntax(_) => "ignored-syntax",
             Diagnostic::InvalidArgument { .. } => "invalid-argument",
             Diagnostic::HledgerAssertionFailed { .. } => "assertion-failed",
@@ -146,6 +163,9 @@ impl Diagnostic {
             Diagnostic::IgnoredSyntax(_) => Severity::Warning,
             Diagnostic::HledgerParseError { .. }
             | Diagnostic::UnsupportedSyntax { .. }
+            | Diagnostic::UnsupportedPlugin { .. }
+            | Diagnostic::UnsupportedOption { .. }
+            | Diagnostic::UnsupportedAverageBooking { .. }
             | Diagnostic::InvalidArgument { .. }
             | Diagnostic::HledgerAssertionFailed { .. }
             | Diagnostic::AssignmentWithPostingDate { .. }
@@ -160,6 +180,16 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { text, .. } => with_text(json!({}), text.as_deref()),
             Diagnostic::UnsupportedSyntax { construct, text } => {
                 with_text(json!({ "construct": construct.id() }), text.as_deref())
+            }
+            Diagnostic::UnsupportedPlugin { module } => {
+                json!({ "construct": "plugin", "name": module })
+            }
+            Diagnostic::UnsupportedOption { name: Some(name) } => {
+                json!({ "construct": "option", "name": name })
+            }
+            Diagnostic::UnsupportedOption { name: None } => json!({ "construct": "option" }),
+            Diagnostic::UnsupportedAverageBooking { account } => {
+                json!({ "construct": "average-booking", "account": account })
             }
             Diagnostic::IgnoredSyntax(ignored) => json!({ "construct": ignored.id() }),
             Diagnostic::InvalidArgument { argument, value } => {
@@ -201,6 +231,11 @@ impl Diagnostic {
         match self {
             Diagnostic::HledgerParseError { reason, .. } => (*reason).into(),
             Diagnostic::UnsupportedSyntax { construct, .. } => construct.message().into(),
+            Diagnostic::UnsupportedPlugin { .. } => plugin_refusal_message(),
+            Diagnostic::UnsupportedOption { .. } => "This option is not supported yet.".into(),
+            Diagnostic::UnsupportedAverageBooking { .. } => {
+                "AVERAGE booking is not supported.".into()
+            }
             Diagnostic::IgnoredSyntax(ignored) => ignored.message().into(),
             Diagnostic::InvalidArgument { argument, .. } => match argument {
                 Argument::Date | Argument::End | Argument::Today => {

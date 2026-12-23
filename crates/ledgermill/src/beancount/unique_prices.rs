@@ -14,6 +14,7 @@ use super::plain::{Day, Item};
 use super::plugins::{self, Plugin};
 use super::pydec::Num;
 use crate::model::{Finding, SourceFile};
+use crate::problem::Unsupported;
 use foldhash::HashMap;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
@@ -274,7 +275,7 @@ pub(super) fn findings_by_line(
     items: &[&[Item]],
     implicit: Option<&implicit_prices::Run>,
     files: &[&SourceFile],
-) -> Result<Vec<Vec<Finding>>, &'static str> {
+) -> Result<Vec<Vec<Finding>>, Unsupported> {
     // For each line, how many `implicit_prices` lines come before it.
     let mut before = 0;
     let mut runs_before: Vec<usize> = Vec::new();
@@ -289,7 +290,7 @@ pub(super) fn findings_by_line(
         return Ok(Vec::new());
     }
     if implicit.is_some_and(|run| !run.fits(before)) {
-        return Err("implicit-prices-limit");
+        return Err(Unsupported::ImplicitPricesLimit);
     }
     let mut lines_left: HashMap<usize, usize> = HashMap::default();
     for runs in &runs_before {
@@ -301,7 +302,9 @@ pub(super) fn findings_by_line(
     let mut reports: HashMap<usize, Vec<Finding>> = HashMap::default();
     for (&runs, &lines) in &lines_left {
         let limit = budget.checked_div(lines).unwrap_or(0);
-        let found = walk.report(runs, limit).ok_or("unique-prices-limit")?;
+        let found = walk
+            .report(runs, limit)
+            .ok_or(Unsupported::UniquePricesLimit)?;
         let held: usize = found.iter().map(|d| d.entries.len()).sum();
         budget = budget.saturating_sub(held.saturating_mul(lines));
         reports.insert(runs, found.iter().map(|d| to_finding(d, files)).collect());

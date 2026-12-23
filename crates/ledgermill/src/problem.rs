@@ -38,6 +38,28 @@ pub(crate) enum Unsupported {
     HoldingsSum,
     /// A zero price in a Beancount pair that is priced both ways.
     PriceBothWays,
+    /// Beancount arithmetic the parser cannot read.
+    NumberExpression,
+    /// A price to work out next to a cost, or with zero units.
+    InferredPrice,
+    /// A lot cost to work out in a shape that is not built.
+    InferredCost,
+    /// A cost with one part of `#` left out.
+    CostPartial,
+    /// A cost that merges lots (`{*}`).
+    CostMerge,
+    /// A figure with more digits than are handled.
+    NumberTooPrecise,
+    /// Too many `check_commodity` lines, or errors from them.
+    CheckCommodityLimit,
+    /// Too many `implicit_prices` lines, or price entries from them.
+    ImplicitPricesLimit,
+    /// Too many `noduplicates` lines, or errors from them.
+    NoDuplicatesLimit,
+    /// Too many `sellgains` lines, or errors from them.
+    SellGainsLimit,
+    /// Too many `unique_prices` lines, or price entries in their errors.
+    UniquePricesLimit,
 }
 
 impl Unsupported {
@@ -60,6 +82,17 @@ impl Unsupported {
             Unsupported::PricePathTooLarge => "number-too-large",
             Unsupported::HoldingsSum => "holdings-sum",
             Unsupported::PriceBothWays => "price-both-ways",
+            Unsupported::NumberExpression => "number-expression",
+            Unsupported::InferredPrice => "inferred-price",
+            Unsupported::InferredCost => "inferred-cost",
+            Unsupported::CostPartial => "cost-partial",
+            Unsupported::CostMerge => "cost-merge",
+            Unsupported::NumberTooPrecise => "number-too-precise",
+            Unsupported::CheckCommodityLimit => "check-commodity-limit",
+            Unsupported::ImplicitPricesLimit => "implicit-prices-limit",
+            Unsupported::NoDuplicatesLimit => "noduplicates-limit",
+            Unsupported::SellGainsLimit => "sellgains-limit",
+            Unsupported::UniquePricesLimit => "unique-prices-limit",
         }
     }
 
@@ -99,6 +132,31 @@ impl Unsupported {
             }
             Unsupported::PriceBothWays => {
                 "A price of zero in a pair that is priced both ways is not supported."
+            }
+            Unsupported::NumberExpression => {
+                "This arithmetic is not supported yet: put a sign in front of a sign, or a sum after `~`, in parentheses."
+            }
+            Unsupported::InferredPrice => "A price to work out next to a cost is not supported.",
+            Unsupported::InferredCost => "A lot cost to work out is not supported in this form.",
+            Unsupported::CostPartial => {
+                "A cost with one part of `#` left out is not supported yet."
+            }
+            Unsupported::CostMerge => "Merging lots with {*} is not supported.",
+            Unsupported::NumberTooPrecise => "This number needs more digits than are handled.",
+            Unsupported::CheckCommodityLimit => {
+                "Repeating check_commodity produces too many errors to handle."
+            }
+            Unsupported::ImplicitPricesLimit => {
+                "Repeating implicit_prices produces too many price entries to handle."
+            }
+            Unsupported::NoDuplicatesLimit => {
+                "Repeating noduplicates produces too many errors to handle."
+            }
+            Unsupported::SellGainsLimit => {
+                "Repeating sellgains produces too many errors to handle."
+            }
+            Unsupported::UniquePricesLimit => {
+                "Repeating unique_prices produces too many errors to handle."
             }
         }
     }

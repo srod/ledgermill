@@ -5,6 +5,8 @@
 use super::expr::{self, Expressions};
 use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
+use crate::diagnostic::Diagnostic;
+use crate::problem::Unsupported;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -21,11 +23,10 @@ pub(super) fn line_of(starts: &[usize], offset: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
 
+/// A line refused before the parser runs.
 pub(super) struct Refusal {
     pub line: u32,
-    pub construct: &'static str,
-    /// The option name for `option`, the module name for `plugin`.
-    pub name: Option<String>,
+    pub diagnostic: Diagnostic,
 }
 
 /// Options checked to change nothing transactions or postings show
@@ -282,13 +283,10 @@ pub(super) fn prescan(text: &str) -> Prescan {
         if !was_in_string && is_comment_at_margin(raw) {
             continue;
         }
-        let refuse = |construct, name| Refusal {
-            line,
-            construct,
-            name,
-        };
+        let refuse = |diagnostic| Refusal { line, diagnostic };
+        let unsupported = |construct| refuse(Diagnostic::unsupported(construct));
         if !was_in_string && starts_with_keyword(raw, "include") {
-            out.push(refuse("include", None));
+            out.push(unsupported(Unsupported::Include));
         } else if !was_in_string && starts_with_keyword(raw, "plugin") {
             // Any configuration string makes the reference fail to apply the plugin.
             match plugin_line(from_line) {
@@ -306,10 +304,12 @@ pub(super) fn prescan(text: &str) -> Prescan {
                                 && !past
                                 && plugins::lines_of(&asked, supported.plugin) > limit.lines
                             {
-                                out.push(refuse(limit.construct, None));
+                                out.push(unsupported(limit.construct));
                             }
                         }
-                        None => out.push(refuse("plugin", Some(module.to_string()))),
+                        None => out.push(refuse(Diagnostic::UnsupportedPlugin {
+                            module: module.to_string(),
+                        })),
                     }
                 }
                 // The parser gives the syntax error, on the line the reference gives it.
@@ -321,29 +321,31 @@ pub(super) fn prescan(text: &str) -> Prescan {
                 Some(name) if roots::is_option(&name) => match roots.option(line, raw) {
                     roots::Outcome::Fine => {}
                     roots::Outcome::NotAName => bad_root_names.push(line),
-                    roots::Outcome::Unsupported => out.push(refuse("option", Some(name))),
+                    roots::Outcome::Unsupported => {
+                        out.push(refuse(Diagnostic::UnsupportedOption { name: Some(name) }));
+                    }
                 },
                 // The keyword alone: the parser gives the syntax error, where the reference does.
                 None if raw.strip_prefix("option").is_some_and(nothing_more) => {}
-                name => out.push(refuse("option", name)),
+                name => out.push(refuse(Diagnostic::UnsupportedOption { name })),
             }
         } else if plainly_fine(raw) || (was_in_string && in_string && !raw.contains('"')) {
             // Nothing to refuse: the checks below would find nothing (or the line is all string).
         } else if raw.starts_with([' ', '\t']) {
             let code = code_of(raw, was_in_string);
             if longest_number(&code) > MAX_NUMBER_CHARS {
-                out.push(refuse("number-too-large", None));
+                out.push(unsupported(Unsupported::NumberTooLarge));
             } else if has_partial_cost(&code) {
-                out.push(refuse("cost-partial", None));
+                out.push(unsupported(Unsupported::CostPartial));
             } else if unreadable_sign(&code) {
-                out.push(refuse("number-expression", None));
+                out.push(unsupported(Unsupported::NumberExpression));
             }
         } else {
             let code = code_of(raw, was_in_string);
             if longest_number(&code) > MAX_NUMBER_CHARS {
-                out.push(refuse("number-too-large", None));
+                out.push(unsupported(Unsupported::NumberTooLarge));
             } else if !was_in_string && is_amount_header(&code) && unreadable_sign(&code) {
-                out.push(refuse("number-expression", None));
+                out.push(unsupported(Unsupported::NumberExpression));
             }
         }
     }

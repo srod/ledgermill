@@ -4,6 +4,7 @@
 use super::{
     auto_accounts, check_commodity, implicit_prices, noduplicates, sellgains, unique_prices,
 };
+use crate::problem::Unsupported;
 
 /// Upper bound on the errors one plugin reports over all its runs, so a file repeating the plugin
 /// line cannot exhaust memory.
@@ -25,8 +26,7 @@ pub(super) enum Plugin {
 pub(super) struct Limit {
     pub lines: usize,
     /// The `construct` of the refusal.
-    pub construct: &'static str,
-    pub message: &'static str,
+    pub construct: Unsupported,
 }
 
 pub(super) struct Supported {
@@ -51,8 +51,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: "check-commodity-limit",
-            message: "Repeating check_commodity produces too many errors to handle.",
+            construct: Unsupported::CheckCommodityLimit,
         }),
     },
     Supported {
@@ -61,8 +60,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: "implicit-prices-limit",
-            message: "Repeating implicit_prices produces too many price entries to handle.",
+            construct: Unsupported::ImplicitPricesLimit,
         }),
     },
     Supported {
@@ -71,8 +69,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: "noduplicates-limit",
-            message: "Repeating noduplicates produces too many errors to handle.",
+            construct: Unsupported::NoDuplicatesLimit,
         }),
     },
     Supported {
@@ -81,8 +78,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: "sellgains-limit",
-            message: "Repeating sellgains produces too many errors to handle.",
+            construct: Unsupported::SellGainsLimit,
         }),
     },
     Supported {
@@ -91,8 +87,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: "unique-prices-limit",
-            message: "Repeating unique_prices produces too many errors to handle.",
+            construct: Unsupported::UniquePricesLimit,
         }),
     },
 ];
@@ -108,7 +103,7 @@ pub(super) fn lines_of(plugins: &[Plugin], plugin: Plugin) -> usize {
 }
 
 /// The message of a refused `plugin` line: the supported modules are named from the table.
-pub(super) fn refusal_message() -> String {
+pub(crate) fn refusal_message() -> String {
     let names: Vec<&str> = SUPPORTED.iter().map(|s| s.module).collect();
     let list = match names.split_last() {
         Some((last, [])) => (*last).to_string(),
@@ -116,13 +111,4 @@ pub(super) fn refusal_message() -> String {
         None => String::new(),
     };
     format!("This plugin is not supported: only {list} are, without a configuration string.")
-}
-
-/// The message of the refusal a [`Limit`] makes.
-pub(super) fn limit_message(construct: &str) -> Option<&'static str> {
-    SUPPORTED
-        .iter()
-        .filter_map(|s| s.limit.as_ref())
-        .find(|l| l.construct == construct)
-        .map(|l| l.message)
 }

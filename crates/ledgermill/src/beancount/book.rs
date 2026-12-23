@@ -7,6 +7,7 @@
 use super::lima::{Books, Feed, FeedCost};
 use super::plain::{BookFailure, Day, Lot, RawPosting, RawPrice, RawTransaction, Row};
 use super::pydec::Num as Decimal;
+use crate::problem::Unsupported;
 use foldhash::HashMap;
 use std::borrow::Cow;
 
@@ -84,7 +85,7 @@ fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
             }
         }
         // `infer` fills every part in before a posting is fed.
-        Some(_) => return Err(BookFailure::Unsupported("inferred-price")),
+        Some(_) => return Err(BookFailure::Unsupported(Unsupported::InferredPrice)),
     };
     Ok(Feed {
         account: p.account.clone(),
@@ -147,7 +148,7 @@ fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
             }),
             _,
         ) => Ok((cost_currency, units.mul(&value))),
-        (Some(_), _) => Err(BookFailure::Unsupported("inferred-cost")),
+        (Some(_), _) => Err(BookFailure::Unsupported(Unsupported::InferredCost)),
         (None, Some((value, price_currency))) => Ok((price_currency, units.mul(&value))),
         (None, None) => Ok((currency.clone(), units.clone())),
     }
@@ -189,9 +190,9 @@ fn infer<'t>(
     let target = &tx.postings[at];
     let is_cost = open_cost(target);
     let construct = if is_cost {
-        "inferred-cost"
+        Unsupported::InferredCost
     } else {
-        "inferred-price"
+        Unsupported::InferredPrice
     };
     let Some(units) = &target.units else {
         return Err(BookFailure::OnPosting("too-many-missing-numbers", at));

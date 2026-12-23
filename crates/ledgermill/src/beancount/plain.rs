@@ -2,6 +2,7 @@
 //! and booking crates (those stay inside `lima.rs`).
 
 use super::pydec::Num as Decimal;
+use crate::problem::Unsupported;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -148,7 +149,7 @@ pub(super) enum Item {
     /// A directive that changes what transactions come out and is not built yet.
     Refused {
         line: u32,
-        construct: &'static str,
+        construct: Unsupported,
     },
 }
 
@@ -247,8 +248,8 @@ pub(super) enum BookFailure {
     TooPrecise,
     /// An elided posting with several currencies to balance: it stands for one posting each.
     SeveralCurrencies(Vec<String>),
-    /// A shape the reference accepts and this does not build; the construct's name.
-    Unsupported(&'static str),
+    /// A shape the reference accepts and this does not build.
+    Unsupported(Unsupported),
     /// An account books by AVERAGE, which the booking code does not implement.
     Average(String),
 }
