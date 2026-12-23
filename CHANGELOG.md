@@ -8,6 +8,13 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Fixed
 
+- Beancount booking with several commodities or currencies in an account:
+  - a FIFO, LIFO or HIFO sale over several lots no longer turns the account's other commodities into the one sold;
+  - a short sale of a commodity not held is no longer refused after such a sale in the same transaction;
+  - a transaction with several currencies gets the same answer on every load; before, it could be refused in
+    some loads and accepted in others.
+
+  See `spec/beancount/lots-and-booking.md`.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;
