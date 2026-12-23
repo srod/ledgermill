@@ -1,0 +1,23 @@
+2026-01-01 open Assets:Stock "LIFO"
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "buy both"
+  Assets:Stock  10 AAA {1 EUR}
+  Assets:Stock  5 BBB {7 EUR}
+  Assets:Bank  -45 EUR
+2026-01-03 * "buy more of the first"
+  Assets:Stock  10 AAA {2 EUR}
+  Assets:Bank  -20 EUR
+2026-01-10 * "sell part of the first, spanning two lots"
+  Assets:Stock  -12 AAA {} @ 3 EUR
+  Assets:Bank   36 EUR
+  Income:Gain
+2026-01-11 * "sell it again"
+  Assets:Stock  -4 AAA {} @ 3 EUR
+  Assets:Bank   12 EUR
+  Income:Gain
+2026-01-12 * "the other commodity is still all there"
+  Assets:Stock  -5 BBB {} @ 9 EUR
+  Assets:Bank   45 EUR
+  Income:Gain

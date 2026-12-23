@@ -1,0 +1,25 @@
+2026-01-01 open Assets:Euro
+2026-01-01 open Assets:Dollar
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "buy in euros"
+  Assets:Euro  10 AAA {1 EUR}
+  Assets:Bank  -10 EUR
+2026-01-03 * "buy in dollars"
+  Assets:Dollar  10 BBB {1 USD}
+  Assets:Bank  -10 USD
+2026-01-10 * "euros written first: too many sold; dollars: no such lot"
+  Assets:Euro    -50 AAA {1 EUR}
+  Assets:Dollar  -4 BBB {5 USD}
+  Assets:Bank    50 EUR
+  Assets:Bank    20 USD
+2026-01-11 * "the same, dollars written first"
+  Assets:Dollar  -4 BBB {5 USD}
+  Assets:Euro    -50 AAA {1 EUR}
+  Assets:Bank    50 EUR
+  Assets:Bank    20 USD
+2026-01-12 * "euros written first but left to the account to infer"
+  Assets:Euro    -50 AAA {}
+  Assets:Dollar  -4 BBB {5 USD}
+  Assets:Bank    50 EUR
+  Assets:Bank    20 USD

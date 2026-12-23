@@ -1,6 +1,7 @@
 # Lots and booking
 
-Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-10-21.
+Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-10-21; the probes on several commodities
+and currencies, 2026-12-23.
 
 ## Rule
 
@@ -37,9 +38,22 @@ then leaves out of its results. ledgermill reports `booking-error` (`details.rea
 ambiguous-lot-match`) and does not return the transaction. The lot matching itself is done by
 the booking crate (through `lima.rs`); the figures are ours.
 
+One account, several commodities. A sale changes only the lots of its own commodity, also when
+FIFO, LIFO or HIFO find several lots and some stay. Later sales, in the same transaction or
+after, find every other lot as it was, and a commodity not held can still be sold short in the
+same transaction, after a sale over several lots.
+
+Several currencies in one transaction. Booking takes the postings one currency at a time (the
+cost or price currency, else that of the units). The currencies written in the transaction come
+first, in the order written; a currency the account has to supply (`{}`) comes after them, even
+when its posting is written higher up. So `{}` above `{5 USD}` books the dollars first, and
+`{EUR}` or `{1 EUR}` count as written. The order decides what a later posting finds and which
+error comes first. bean-check prints an error for each currency that fails; ledgermill gives one
+finding per transaction, the first. The answer is the same on every load.
+
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`
 
 Command:
 
@@ -56,6 +70,12 @@ spec/beancount/show.sh spec/beancount/probes/booking-hifo.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-none.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-option.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-selectors.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-lifo-several-lots-twice.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-fifo-then-another-commodity.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-hifo-then-another-commodity-at-cost.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-fifo-several-lots-then-short-sale.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-currency-groups-fifo-lots.beancount
+spec/beancount/run-ref.sh bean-check spec/beancount/probes/booking-currency-groups-errors.beancount
 ```
 
 `show.sh` prints one row per posting: `id` (the first 6 characters of its transaction's id), account, posting flag, number, currency, cost number, cost currency, cost date, cost label, price number, price currency, line (here without the file name). A transaction row is `id,type,line,date,flag,payee,narration`. `bean-check:` is the first line it printed, if any.
@@ -252,3 +272,94 @@ c658b0,Assets:Bank,,20,EUR,,,,,,,24
 c658b0,Income:Gain,,-10,EUR,,,,,,,25
 ```
 
+
+booking-lifo-several-lots-twice:
+
+```text
+bean-check: (no output, exit 0)
+c8bd96,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,6
+c8bd96,Assets:Stock,,5,BBB,7,EUR,2026-01-02,,,,7
+c8bd96,Assets:Bank,,-45,EUR,,,,,,,8
+8478e9,Assets:Stock,,10,AAA,2,EUR,2026-01-03,,,,10
+8478e9,Assets:Bank,,-20,EUR,,,,,,,11
+5c7d02,Assets:Stock,,-10,AAA,2,EUR,2026-01-03,,3,EUR,13
+5c7d02,Assets:Stock,,-2,AAA,1,EUR,2026-01-02,,3,EUR,13
+5c7d02,Assets:Bank,,36,EUR,,,,,,,14
+5c7d02,Income:Gain,,-14,EUR,,,,,,,15
+695bdd,Assets:Stock,,-4,AAA,1,EUR,2026-01-02,,3,EUR,17
+695bdd,Assets:Bank,,12,EUR,,,,,,,18
+695bdd,Income:Gain,,-8,EUR,,,,,,,19
+0a80ae,Assets:Stock,,-5,BBB,7,EUR,2026-01-02,,9,EUR,21
+0a80ae,Assets:Bank,,45,EUR,,,,,,,22
+0a80ae,Income:Gain,,-10,EUR,,,,,,,23
+```
+
+booking-fifo-then-another-commodity:
+
+```text
+bean-check: (no output, exit 0)
+bba4f7,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,6
+bba4f7,Assets:Stock,,10,BBB,7,EUR,2026-01-02,,,,7
+bba4f7,Assets:Bank,,-80,EUR,,,,,,,8
+82f512,Assets:Stock,,10,AAA,2,EUR,2026-01-03,,,,10
+82f512,Assets:Bank,,-20,EUR,,,,,,,11
+91f8ff,Assets:Stock,,-4,AAA,1,EUR,2026-01-02,,3,EUR,13
+91f8ff,Assets:Bank,,12,EUR,,,,,,,14
+91f8ff,Income:Gain,,-8,EUR,,,,,,,15
+68f6a4,Assets:Stock,,-4,BBB,7,EUR,2026-01-02,,9,EUR,17
+68f6a4,Assets:Bank,,36,EUR,,,,,,,18
+68f6a4,Income:Gain,,-8,EUR,,,,,,,19
+```
+
+booking-hifo-then-another-commodity-at-cost:
+
+```text
+bean-check: (no output, exit 0)
+5e3b53,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,6
+5e3b53,Assets:Stock,,10,BBB,7,EUR,2026-01-02,,,,7
+5e3b53,Assets:Bank,,-80,EUR,,,,,,,8
+461cf1,Assets:Stock,,10,AAA,2,EUR,2026-01-03,,,,10
+461cf1,Assets:Bank,,-20,EUR,,,,,,,11
+a62f05,Assets:Stock,,-4,AAA,2,EUR,2026-01-03,,3,EUR,13
+a62f05,Assets:Bank,,12,EUR,,,,,,,14
+a62f05,Income:Gain,,-4,EUR,,,,,,,15
+4f7658,Assets:Stock,,-4,BBB,7,EUR,2026-01-02,,9,EUR,17
+4f7658,Assets:Bank,,36,EUR,,,,,,,18
+4f7658,Income:Gain,,-8,EUR,,,,,,,19
+```
+
+booking-fifo-several-lots-then-short-sale:
+
+```text
+bean-check: (no output, exit 0)
+739de4,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,6
+739de4,Assets:Bank,,-10,EUR,,,,,,,7
+1d5a6d,Assets:Stock,,10,AAA,2,EUR,2026-01-03,,,,9
+1d5a6d,Assets:Bank,,-20,EUR,,,,,,,10
+4e1ac0,Assets:Stock,,-10,AAA,1,EUR,2026-01-02,,,,12
+4e1ac0,Assets:Stock,,-2,AAA,2,EUR,2026-01-03,,,,12
+4e1ac0,Assets:Stock,,-4,ZZZ,5,EUR,2026-01-10,,,,13
+4e1ac0,Assets:Bank,,34,EUR,,,,,,,14
+```
+
+booking-currency-groups-fifo-lots:
+
+```text
+bean-check: (no output, exit 0)
+12fd76,Assets:S,,1,AAA,0,EUR,2026-01-02,,,,3
+12fd76,Assets:S,,1,AAA,0,EUR,2026-01-01,,,,4
+12fd76,Assets:S,,1,BBB,0,USD,2026-01-02,,,,5
+a0579c,Assets:S,,-1,AAA,0,EUR,2026-01-01,,,,7
+a0579c,Assets:S,,-1,BBB,0,USD,2026-01-02,,,,8
+```
+
+booking-currency-groups-errors, the error lines only (the directory is cut from the file name, and `"..."` stands for the dump of the posting). Lines 11, 16 and 21 are the three sales: two errors each, the one of the currency booked first on top:
+
+```text
+booking-currency-groups-errors.beancount:11: Not enough lots to reduce "-50 AAA {1 EUR}": 10 AAA {1 EUR, 2026-01-02}
+booking-currency-groups-errors.beancount:11: No position matches "..." against balance (10 BBB {1 USD, 2026-01-03})
+booking-currency-groups-errors.beancount:16: No position matches "..." against balance (10 BBB {1 USD, 2026-01-03})
+booking-currency-groups-errors.beancount:16: Not enough lots to reduce "-50 AAA {1 EUR}": 10 AAA {1 EUR, 2026-01-02}
+booking-currency-groups-errors.beancount:21: No position matches "..." against balance (10 BBB {1 USD, 2026-01-03})
+booking-currency-groups-errors.beancount:21: Not enough lots to reduce "-50 AAA {}": 10 AAA {1 EUR, 2026-01-02}
+```

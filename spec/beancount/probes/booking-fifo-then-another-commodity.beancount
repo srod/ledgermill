@@ -1,0 +1,19 @@
+2026-01-01 open Assets:Stock "FIFO"
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "buy both"
+  Assets:Stock  10 AAA {1 EUR}
+  Assets:Stock  10 BBB {7 EUR}
+  Assets:Bank  -80 EUR
+2026-01-03 * "buy more of the first"
+  Assets:Stock  10 AAA {2 EUR}
+  Assets:Bank  -20 EUR
+2026-01-10 * "sell part of the first, which has two lots"
+  Assets:Stock  -4 AAA {} @ 3 EUR
+  Assets:Bank   12 EUR
+  Income:Gain
+2026-01-11 * "sell the other, the gain left out"
+  Assets:Stock  -4 BBB {} @ 9 EUR
+  Assets:Bank   36 EUR
+  Income:Gain

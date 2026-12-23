@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-492 journals: 212 accepted, 279 rejected, 1 crashed.
+498 journals: 217 accepted, 280 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -93,11 +93,17 @@ How to read it:
 | `spec/beancount/probes/balance-fails-two-elided.beancount` | rejects | `balance-fails-two-elided.beancount:6: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/balance-tolerance.beancount` | accepts | |
 | `spec/beancount/probes/balance-total-price-rounding.beancount` | rejects | `balance-total-price-rounding.beancount:4: Transaction does not balance: (-0.000000000000000000000000001 EUR)` |
+| `spec/beancount/probes/booking-currency-groups-errors.beancount` | rejects | `booking-currency-groups-errors.beancount:11: Not enough lots to reduce "-50 AAA {1 EUR}": 10 AAA {1 EUR, 2026-01-02}` |
+| `spec/beancount/probes/booking-currency-groups-fifo-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-default-is-strict.beancount` | rejects | `booking-default-is-strict.beancount:9: Ambiguous matches for "-1 BTC {}": 1 BTC {10 EUR, 2026-01-02}, 1 BTC {20 EUR, 2026-01-02}` |
+| `spec/beancount/probes/booking-fifo-several-lots-then-short-sale.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo-several-lots.beancount` | accepts | |
+| `spec/beancount/probes/booking-fifo-then-another-commodity.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo.beancount` | accepts | |
+| `spec/beancount/probes/booking-hifo-then-another-commodity-at-cost.beancount` | accepts | |
 | `spec/beancount/probes/booking-hifo-tie-none-mixed.beancount` | accepts | |
 | `spec/beancount/probes/booking-hifo.beancount` | accepts | |
+| `spec/beancount/probes/booking-lifo-several-lots-twice.beancount` | accepts | |
 | `spec/beancount/probes/booking-lifo.beancount` | accepts | |
 | `spec/beancount/probes/booking-line-elided-after-amounts.beancount` | rejects | `booking-line-elided-after-amounts.beancount:8: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/booking-line-missing-number-first.beancount` | rejects | `booking-line-missing-number-first.beancount:6: Too many missing numbers for currency group 'EUR'` |

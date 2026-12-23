@@ -1,0 +1,14 @@
+2026-01-01 open Assets:Stock "FIFO"
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "buy"
+  Assets:Stock  10 AAA {1 EUR}
+  Assets:Bank  -10 EUR
+2026-01-03 * "buy again"
+  Assets:Stock  10 AAA {2 EUR}
+  Assets:Bank  -20 EUR
+2026-01-10 * "sell over both lots, then sell short a commodity not held"
+  Assets:Stock  -12 AAA {EUR}
+  Assets:Stock  -4 ZZZ {5 EUR}
+  Assets:Bank   34 EUR

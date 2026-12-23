@@ -1,0 +1,8 @@
+2026-01-01 open Assets:S "FIFO"
+2026-01-02 *
+  Assets:S  1 AAA {0 EUR}
+  Assets:S  1 AAA {0 EUR, 2026-01-01}
+  Assets:S  1 BBB {0 USD}
+2026-01-03 *
+  Assets:S  -1 AAA {EUR}
+  Assets:S  -1 BBB {USD}

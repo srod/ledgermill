@@ -75,6 +75,146 @@ fn the_next_sale_sees_what_the_last_one_left() {
     );
 }
 
+/// The postings of the transactions from `first` on of the probe `name`, which `bean-check` accepts.
+fn sales_of(name: &str, first: usize) -> Vec<Vec<Value>> {
+    let journal = probe(name);
+    assert_eq!(findings("b.beancount", &journal), json!([]), "{name}");
+    let rows = beancount_rows("b.beancount", &journal);
+    (first..rows.as_array().unwrap().len())
+        .map(|at| postings_of(&rows, at))
+        .collect()
+}
+
+#[test]
+fn lifo_sells_one_commodity_over_several_lots_twice_and_leaves_the_other() {
+    assert_eq!(
+        sales_of("booking-lifo-several-lots-twice", 2),
+        vec![
+            vec![
+                json!(["Assets:Stock", "-10", 13, "2 EUR 2026-01-03"]),
+                json!(["Assets:Stock", "-2", 13, "1 EUR 2026-01-02"]),
+                json!(["Assets:Bank", "36", 14, null]),
+                json!(["Income:Gain", "-14", 15, null]),
+            ],
+            vec![
+                json!(["Assets:Stock", "-4", 17, "1 EUR 2026-01-02"]),
+                json!(["Assets:Bank", "12", 18, null]),
+                json!(["Income:Gain", "-8", 19, null]),
+            ],
+            vec![
+                json!(["Assets:Stock", "-5", 21, "7 EUR 2026-01-02"]),
+                json!(["Assets:Bank", "45", 22, null]),
+                json!(["Income:Gain", "-10", 23, null]),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn fifo_sells_another_commodity_after_part_of_one_with_several_lots() {
+    assert_eq!(
+        sales_of("booking-fifo-then-another-commodity", 3),
+        vec![vec![
+            json!(["Assets:Stock", "-4", 17, "7 EUR 2026-01-02"]),
+            json!(["Assets:Bank", "36", 18, null]),
+            json!(["Income:Gain", "-8", 19, null]),
+        ]]
+    );
+}
+
+#[test]
+fn hifo_sells_another_commodity_at_cost_from_the_lot_it_was_bought_in() {
+    assert_eq!(
+        sales_of("booking-hifo-then-another-commodity-at-cost", 3),
+        vec![vec![
+            json!(["Assets:Stock", "-4", 17, "7 EUR 2026-01-02"]),
+            json!(["Assets:Bank", "36", 18, null]),
+            json!(["Income:Gain", "-8", 19, null]),
+        ]]
+    );
+}
+
+#[test]
+fn a_short_sale_is_booked_after_a_sale_over_several_lots() {
+    assert_eq!(
+        sales_of("booking-fifo-several-lots-then-short-sale", 2),
+        vec![vec![
+            json!(["Assets:Stock", "-10", 12, "1 EUR 2026-01-02"]),
+            json!(["Assets:Stock", "-2", 12, "2 EUR 2026-01-03"]),
+            json!(["Assets:Stock", "-4", 13, "5 EUR 2026-01-10"]),
+            json!(["Assets:Bank", "34", 14, null]),
+        ]]
+    );
+}
+
+/// Journals whose answer depended on the order of a hash map, each with the lines and reasons of
+/// `bean-check`'s errors (the first of each transaction that booking rejects).
+fn once_unstable() -> [(&'static str, String, Value); 3] {
+    // Line 43 of the sellgains probe, which sells 5, sells nothing instead.
+    let sellgains: String = probe("sellgains-currencies")
+        .lines()
+        .enumerate()
+        .map(|(index, line)| match index {
+            42 => "  Assets:Stock    -0 STOCK {10 EUR} @ 12 EUR\n".to_string(),
+            _ => format!("{line}\n"),
+        })
+        .collect();
+    let mismatch = |line: u32| json!([line, "proceeds-mismatch", null]);
+    [
+        (
+            "booking-currency-groups-fifo-lots",
+            probe("booking-currency-groups-fifo-lots"),
+            json!([]),
+        ),
+        (
+            "booking-currency-groups-errors",
+            probe("booking-currency-groups-errors"),
+            json!([
+                [11, "booking-error", "not-enough-lots"],
+                [16, "booking-error", "no-matching-lot"],
+                [21, "booking-error", "no-matching-lot"],
+            ]),
+        ),
+        (
+            "sellgains-currencies, a sale of nothing",
+            sellgains,
+            json!([
+                [43, "booking-error", "zero-amount-at-cost"],
+                mismatch(36),
+                mismatch(42),
+                mismatch(48),
+                mismatch(62),
+                mismatch(70),
+                mismatch(78),
+                mismatch(84),
+                mismatch(96),
+                mismatch(101),
+                [42, "unbalanced-transaction", null],
+            ]),
+        ),
+    ]
+}
+
+#[test]
+fn every_load_of_a_journal_with_two_currency_groups_gives_the_reference_answer() {
+    for (name, journal, expected) in once_unstable() {
+        let mut first = None;
+        for load in 0..200 {
+            assert_eq!(
+                short_findings("b.beancount", &journal),
+                expected,
+                "{name}, load {load}"
+            );
+            let rows = beancount_rows("b.beancount", &journal);
+            assert_eq!(
+                &rows,
+                first.get_or_insert_with(|| rows.clone()),
+                "{name}, load {load}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");
