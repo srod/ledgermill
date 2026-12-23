@@ -9,13 +9,16 @@ engines. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its clean-room rules bin
   Ledger, including on GitHub, Hackage, PyPI, crates.io source views, docs.rs source pages, or
   in caches. If a tool result shows such source, stop, tell the human, and record it in
   `EXPOSURE.md`.
+- The clean-room rules also bind skills and subagents: repeat them in every subagent prompt. For
+  these projects, read the official manuals directly, not through documentation-search tools
+  such as Context7, whose snippets can quote source code.
 - Never put text from the hledger manual or Beancount docs in code, tests, docs or commits. You
   may read them to learn rules; write everything in your own words.
-- Learn behaviour only by running the reference tools (`hledger`, `bean-check`, `bean-query`,
-  `bean-format`) on journals you write, and record it as a spec note in `spec/`. Run Beancount
-  tools through `spec/beancount/run-ref.sh` (the helper scripts in that folder do) so the frames
-  of Python tracebacks, which quote upstream source lines, are stripped before reaching the
-  session.
+- Confirm behaviour by running the reference tools (`hledger`, `bean-check`, `bean-query`,
+  `bean-format`) on journals you write, even when the docs describe it, and record it as a spec
+  note in `spec/`. Run Beancount tools through `spec/beancount/run-ref.sh` (the helper scripts in
+  that folder do) so the frames of Python tracebacks, which quote upstream source lines, are
+  stripped before reaching the session.
 - Never copy test journals from upstream. Write your own.
 - Commits: `git commit -s`, plus an `Assisted-by: <tool> (<model>, <vendor>)` trailer, e.g.
   `Assisted-by: pi (Claude, Anthropic)`.
@@ -61,4 +64,7 @@ the mechanical ones are enforced by `[workspace.lints]` in `Cargo.toml`.
   `deny.toml`'s allow-list; never widen the list to admit a copyleft licence other than `MPL-2.0`.
 - `cargo test --workspace`
 - the harness (`harness/README.md`)
-- builds for wasm32, `aarch64-apple-ios` and `aarch64-linux-android`, and the size budget
+- builds: wasm32 with `crates/ledgermill-wasm/build.sh`; `aarch64-apple-ios` and
+  `aarch64-linux-android` with `cargo build --release --target <target> -p ledgermill --locked`.
+  `.github/workflows/ci.yml` has the NDK variables Android needs and the wasm size budget
+  (`WASM_SIZE_BUDGET`, brotli-compressed bytes)
