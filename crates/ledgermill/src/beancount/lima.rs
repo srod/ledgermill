@@ -17,6 +17,7 @@ use super::plain::{
 use super::pydec::Num as Number;
 use super::tag_lines::{self, is_posting_line};
 use super::text::{line_of, line_starts};
+use crate::diagnostic::{BookingReason, EntryKind, MetadataScope, Pushed};
 use crate::problem::Unsupported;
 use beancount_parser_lima as parser;
 use beancount_parser_lima::Report;
@@ -263,20 +264,33 @@ fn issue(
     } else if reason == "missing corresponding pushtag"
         || reason == "missing corresponding pushmeta"
     {
-        let metadata = reason.ends_with("pushmeta");
+        let kind = if reason.ends_with("pushmeta") {
+            Pushed::Metadata
+        } else {
+            Pushed::Tag
+        };
         let name = bare(written);
-        (IssueKind::PopWithoutPush { metadata, name }, line)
+        (IssueKind::PopWithoutPush { kind, name }, line)
     } else if reason == "missing corresponding poptag" || reason == "missing corresponding popmeta"
     {
-        let metadata = reason.ends_with("popmeta");
+        let kind = if reason.ends_with("popmeta") {
+            Pushed::Metadata
+        } else {
+            Pushed::Tag
+        };
         let name = bare(written);
-        (IssueKind::PushNotPopped { metadata, name }, 0)
+        (IssueKind::PushNotPopped { kind, name }, 0)
     } else if let Some(key) = reason.strip_prefix("duplicate key ") {
         let (header, posting) = entries.get_or_init(|| Entries::new(text, starts)).of(line);
+        let scope = if posting {
+            MetadataScope::Posting
+        } else {
+            MetadataScope::Entry
+        };
         (
             IssueKind::DuplicateMetadata {
                 key: key.to_string(),
-                posting,
+                scope,
             },
             header,
         )
@@ -404,32 +418,32 @@ fn fingerprint(
     found: &Expressions,
 ) -> Option<Fingerprint> {
     use parser::DirectiveVariant as V;
-    let (kind, mut fields): (&'static str, Vec<String>) = match (directive.variant(), pushed) {
+    let (kind, mut fields): (EntryKind, Vec<String>) = match (directive.variant(), pushed) {
         (V::Event(e), _) => (
-            "Event",
+            EntryKind::Event,
             vec![
                 e.event_type().item().to_string(),
                 e.description().item().to_string(),
             ],
         ),
         (V::Query(q), _) => (
-            "Query",
+            EntryKind::Query,
             vec![q.name().item().to_string(), q.content().item().to_string()],
         ),
         (V::Custom(c), _) => {
             let mut fields = vec![c.type_().item().to_string()];
             fields.extend(c.values().map(|v| meta_value(v.item(), found)));
-            ("Custom", fields)
+            (EntryKind::Custom, fields)
         }
         (V::Note(n), _) => (
-            "Note",
+            EntryKind::Note,
             vec![
                 n.account().item().to_string(),
                 n.comment().item().to_string(),
             ],
         ),
         (V::Document(d), _) => (
-            "Document",
+            EntryKind::Document,
             vec![d.account().item().to_string(), d.path().item().to_string()],
         ),
         (
@@ -445,18 +459,20 @@ fn fingerprint(
             currencies.sort_unstable();
             currencies.dedup();
             (
-                "Open",
+                EntryKind::Open,
                 vec![account.clone(), format!("{currencies:?} {method:?}")],
             )
         }
-        (_, Some(Item::Close { account, .. })) => ("Close", vec![account.clone()]),
-        (_, Some(Item::Commodity { currency, .. })) => ("Commodity", vec![currency.clone()]),
+        (_, Some(Item::Close { account, .. })) => (EntryKind::Close, vec![account.clone()]),
+        (_, Some(Item::Commodity { currency, .. })) => {
+            (EntryKind::Commodity, vec![currency.clone()])
+        }
         (
             _,
             Some(Item::Pad {
                 account, source, ..
             }),
-        ) => ("Pad", vec![account.clone(), source.clone()]),
+        ) => (EntryKind::Pad, vec![account.clone(), source.clone()]),
         (
             _,
             Some(Item::Balance {
@@ -467,7 +483,7 @@ fn fingerprint(
                 ..
             }),
         ) => (
-            "Balance",
+            EntryKind::Balance,
             vec![
                 account.clone(),
                 expected.to_string(),
@@ -478,7 +494,7 @@ fn fingerprint(
         _ => return None,
     };
     // Only these three kinds carry tags and links: a tag a `pushtag` gives to the others is not theirs.
-    if matches!(kind, "Note" | "Document") {
+    if matches!(kind, EntryKind::Note | EntryKind::Document) {
         fields.push(format!("{:?}", labels(directive.metadata())));
     }
     Some(Fingerprint {
@@ -670,8 +686,8 @@ pub(super) fn read(
             // The reference reports in file order, and the pushes left open last, after the file:
             // tags before metadata.
             issues.sort_by_key(|i| match i.kind {
-                IssueKind::PushNotPopped { metadata, .. } => (true, 0, metadata),
-                _ => (false, i.line, false),
+                IssueKind::PushNotPopped { kind, .. } => (true, 0, kind),
+                _ => (false, i.line, Pushed::Tag),
             });
             return Err(issues);
         }
@@ -1032,14 +1048,14 @@ fn failure(error: &booking::BookingError) -> BookFailure {
     use booking::{BookingError as E, PostingBookingError as P, TransactionBookingError as T};
     match error {
         E::Transaction(T::UnsupportedBookingMethod(..)) => {
-            BookFailure::Booking("unsupported-booking-method")
+            BookFailure::Booking(BookingReason::UnsupportedBookingMethod)
         }
         E::Transaction(T::TooManyMissingNumbers) => {
-            BookFailure::Booking("too-many-missing-numbers")
+            BookFailure::Booking(BookingReason::TooManyMissingNumbers)
         }
-        E::Transaction(T::Unbalanced(_)) => BookFailure::Booking("unbalanced"),
+        E::Transaction(T::Unbalanced(_)) => BookFailure::Booking(BookingReason::Unbalanced),
         E::Transaction(T::CannotDetermineCurrencyForBalancing) => {
-            BookFailure::Booking("cannot-determine-currency")
+            BookFailure::Booking(BookingReason::CannotDetermineCurrency)
         }
         E::Transaction(T::AutoPostMultipleBuckets(currencies)) => {
             BookFailure::SeveralCurrencies(currencies.clone())
@@ -1050,34 +1066,40 @@ fn failure(error: &booking::BookingError) -> BookFailure {
         // characters, which this is not: each figure here was accepted.
         E::Transaction(T::Overflow) => BookFailure::TooPrecise,
         // Matching a reduction against the lots is reported at the transaction.
-        E::Posting(_, P::AmbiguousMatches) => BookFailure::Booking("ambiguous-lot-match"),
-        E::Posting(_, P::MultipleCostCurrenciesMatch) => {
-            BookFailure::Booking("several-cost-currencies-match")
+        E::Posting(_, P::AmbiguousMatches) => {
+            BookFailure::Booking(BookingReason::AmbiguousLotMatch)
         }
-        E::Posting(_, P::NotEnoughLotsToReduce) => BookFailure::Booking("not-enough-lots"),
-        E::Posting(_, P::NoPositionMatches) => BookFailure::Booking("no-matching-lot"),
+        E::Posting(_, P::MultipleCostCurrenciesMatch) => {
+            BookFailure::Booking(BookingReason::SeveralCostCurrenciesMatch)
+        }
+        E::Posting(_, P::NotEnoughLotsToReduce) => {
+            BookFailure::Booking(BookingReason::NotEnoughLots)
+        }
+        E::Posting(_, P::NoPositionMatches) => BookFailure::Booking(BookingReason::NoMatchingLot),
         // Probed (spec/beancount/check-errors.md): these are reported at their posting.
         E::Posting(at, P::AmbiguousAutoPost) => {
-            BookFailure::OnPosting("ambiguous-auto-posting", *at)
+            BookFailure::OnPosting(BookingReason::AmbiguousAutoPosting, *at)
         }
         E::Posting(at, P::CannotInferCurrency) => {
-            BookFailure::OnPosting("cannot-infer-currency", *at)
+            BookFailure::OnPosting(BookingReason::CannotInferCurrency, *at)
         }
         E::Posting(at, P::InferredNegativeCostPerUnit) => {
-            BookFailure::OnPosting("negative-cost", *at)
+            BookFailure::OnPosting(BookingReason::NegativeCost, *at)
         }
         E::Posting(at, P::InferredNegativePricePerUnit) => {
-            BookFailure::OnPosting("negative-price", *at)
+            BookFailure::OnPosting(BookingReason::NegativePrice, *at)
         }
         // No probe journal produces these (ordinary shapes are caught earlier, the others make the
         // reference crash), so they keep the transaction's line rather than a guess.
-        E::Posting(_, P::CannotInferUnits) => BookFailure::Booking("cannot-infer-units"),
-        E::Posting(_, P::CannotInferAnything) => BookFailure::Booking("cannot-infer-anything"),
+        E::Posting(_, P::CannotInferUnits) => BookFailure::Booking(BookingReason::CannotInferUnits),
+        E::Posting(_, P::CannotInferAnything) => {
+            BookFailure::Booking(BookingReason::CannotInferAnything)
+        }
         E::Posting(_, P::CannotInferPricePerUnit | P::CannotInferPrice) => {
-            BookFailure::Booking("cannot-infer-price")
+            BookFailure::Booking(BookingReason::CannotInferPrice)
         }
         E::Posting(_, P::CannotInferPriceCurrency) => {
-            BookFailure::Booking("cannot-infer-price-currency")
+            BookFailure::Booking(BookingReason::CannotInferPriceCurrency)
         }
     }
 }

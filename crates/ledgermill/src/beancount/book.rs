@@ -7,6 +7,7 @@
 use super::lima::{Books, Feed, FeedCost};
 use super::plain::{BookFailure, Day, Lot, RawPosting, RawPrice, RawTransaction, Row};
 use super::pydec::Num as Decimal;
+use crate::diagnostic::BookingReason;
 use crate::problem::Unsupported;
 use foldhash::HashMap;
 use std::borrow::Cow;
@@ -136,7 +137,7 @@ fn open_price(p: &RawPosting) -> bool {
 /// The currency a posting balances in and its weight; a cost or price must be complete.
 fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
     let (Some(units), Some(currency)) = (&p.units, &p.currency) else {
-        return Err(BookFailure::Booking("too-many-missing-numbers"));
+        return Err(BookFailure::Booking(BookingReason::TooManyMissingNumbers));
     };
     let feed = feed_of(p)?;
     match (feed.cost, feed.price) {
@@ -185,7 +186,10 @@ fn infer<'t>(
         return Ok(Cow::Borrowed(tx));
     };
     if wanted.len() > 1 {
-        return Err(BookFailure::OnPosting("too-many-missing-numbers", at));
+        return Err(BookFailure::OnPosting(
+            BookingReason::TooManyMissingNumbers,
+            at,
+        ));
     }
     let target = &tx.postings[at];
     let is_cost = open_cost(target);
@@ -195,7 +199,10 @@ fn infer<'t>(
         Unsupported::InferredPrice
     };
     let Some(units) = &target.units else {
-        return Err(BookFailure::OnPosting("too-many-missing-numbers", at));
+        return Err(BookFailure::OnPosting(
+            BookingReason::TooManyMissingNumbers,
+            at,
+        ));
     };
     let others = || tx.postings.iter().enumerate().filter(|(i, _)| *i != at);
     // A reduction with an open cost weighs what its lots cost, known only after matching.
@@ -206,9 +213,9 @@ fn infer<'t>(
     if let Some((first, _)) = others().find(|(_, p)| is_auto(p) || p.units.is_none()) {
         return Err(BookFailure::OnPosting(
             if is_cost {
-                "cannot-infer-currency"
+                BookingReason::CannotInferCurrency
             } else {
-                "too-many-missing-numbers"
+                BookingReason::TooManyMissingNumbers
             },
             at.min(first),
         ));
@@ -233,7 +240,12 @@ fn infer<'t>(
     let group = match (written, sums.as_slice()) {
         (Some(currency), _) => currency,
         (None, [(currency, _)]) => currency.clone(),
-        _ => return Err(BookFailure::OnPosting("cannot-infer-currency", at)),
+        _ => {
+            return Err(BookFailure::OnPosting(
+                BookingReason::CannotInferCurrency,
+                at,
+            ));
+        }
     };
     let sum = sums
         .iter()
@@ -260,7 +272,7 @@ fn infer<'t>(
     let slot = &mut out.postings[at];
     if is_cost {
         if value.is_negative() {
-            return Err(BookFailure::OnPosting("negative-cost", at));
+            return Err(BookFailure::OnPosting(BookingReason::NegativeCost, at));
         }
         if let Some(cost) = slot.cost.as_mut() {
             cost.per_unit = Some(value);
@@ -359,8 +371,8 @@ fn through_the_crate(
     }
     // The crate counts the postings it was fed; the reference blames them as written.
     let rows = rows.map_err(|failure| match failure {
-        BookFailure::OnPosting("ambiguous-auto-posting", _) => {
-            BookFailure::OnPosting("ambiguous-auto-posting", last_auto(&tx.postings))
+        BookFailure::OnPosting(reason @ BookingReason::AmbiguousAutoPosting, _) => {
+            BookFailure::OnPosting(reason, last_auto(&tx.postings))
         }
         BookFailure::OnPosting(reason, fed) => {
             BookFailure::OnPosting(reason, origins.get(fed).copied().unwrap_or(fed))
@@ -394,7 +406,7 @@ pub(super) fn book(
                 residuals: Vec::new(),
             }),
             _ => Err(BookFailure::OnPosting(
-                "ambiguous-auto-posting",
+                BookingReason::AmbiguousAutoPosting,
                 last_auto(&tx.postings),
             )),
         };

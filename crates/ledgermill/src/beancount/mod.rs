@@ -29,19 +29,19 @@ mod unique_prices;
 mod value;
 
 pub(crate) use align::realign;
+pub(crate) use check_commodity::PRICE_CONTEXT;
 pub(crate) use plugins::refusal_message as plugin_refusal_message;
 pub(crate) use value::{at_cost, both_ways_refusal, holdings, value};
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{BookingReason, Diagnostic, EntryKind, Ignored, PushFault};
 use crate::model::{
     AccountRoots, Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, PriceDirective,
-    Quantity, Severity, Source, SourceFile, Status, Transaction,
+    Quantity, Source, SourceFile, Status, Transaction,
 };
 use crate::problem::Unsupported;
 use foldhash::{HashMap, HashSet};
 use plain::{BookFailure, Day, IssueKind, Item, Method, ParseIssue};
 use plugins::Plugin;
-use serde_json::{Value, json};
 
 /// Files ending in `.beancount` or `.bean` are Beancount.
 pub(crate) fn is_beancount(name: &str) -> bool {
@@ -64,76 +64,32 @@ pub(crate) struct Loaded {
     pub prices: Vec<PriceDirective>,
 }
 
-fn finding(
-    file: &str,
-    line: u32,
-    code: &str,
-    details: Value,
-    message: impl Into<String>,
-) -> Finding {
-    Finding {
-        code: code.into(),
-        severity: Severity::Error,
-        file: file.into(),
-        line,
-        column: None,
-        details,
-        message: message.into(),
-    }
-}
-
-/// The message of a price written with a minus sign, reported by the parser and by booking alike.
-const NEGATIVE_PRICE_MESSAGE: &str = "This transaction cannot be booked.";
-
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
 /// their own (spec/README.md).
 fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding {
-    let (code, details, message): (_, _, std::borrow::Cow<str>) = match issue.kind {
-        IssueKind::Syntax => (
-            "parse-error",
-            json!({ "reason": issue.reason }),
-            "Beancount does not accept this.".into(),
-        ),
-        IssueKind::InvalidAccount(account) => (
-            "invalid-account-name",
-            json!({ "account": account }),
-            format!(
-                "The first part of an account name must be {}.",
-                roots.on(issue.line).describe()
-            )
-            .into(),
-        ),
-        IssueKind::PopWithoutPush { metadata, name } => (
-            "unbalanced-push",
-            json!({ "kind": push_kind(metadata), "name": name, "reason": "pop-without-push" }),
-            "This pops a tag or metadata key that was not pushed.".into(),
-        ),
-        IssueKind::PushNotPopped { metadata, name } => (
-            "unbalanced-push",
-            json!({ "kind": push_kind(metadata), "name": name, "reason": "push-not-popped" }),
-            "This tag or metadata key is pushed and never popped.".into(),
-        ),
-        IssueKind::DivisionByZero => (
-            "division-by-zero",
-            json!({}),
-            "A number is divided by zero. The entry is left out.".into(),
-        ),
-        IssueKind::NegativePrice => (
-            "booking-error",
-            json!({ "reason": "negative-price" }),
-            NEGATIVE_PRICE_MESSAGE.into(),
-        ),
-        IssueKind::DuplicateMetadata { key, posting } => (
-            "duplicate-metadata",
-            json!({ "key": key, "scope": if posting { "posting" } else { "entry" } }),
-            "The same metadata key is given twice.".into(),
-        ),
+    let diagnostic = match issue.kind {
+        IssueKind::Syntax => Diagnostic::BeancountParseError {
+            reason: issue.reason,
+        },
+        IssueKind::InvalidAccount(account) => Diagnostic::InvalidAccountName {
+            account,
+            allowed: roots.on(issue.line).describe(),
+        },
+        IssueKind::PopWithoutPush { kind, name } => Diagnostic::UnbalancedPush {
+            kind,
+            name,
+            fault: PushFault::PopWithoutPush,
+        },
+        IssueKind::PushNotPopped { kind, name } => Diagnostic::UnbalancedPush {
+            kind,
+            name,
+            fault: PushFault::PushNotPopped,
+        },
+        IssueKind::DivisionByZero => Diagnostic::DivisionByZero,
+        IssueKind::NegativePrice => Diagnostic::BookingError(BookingReason::NegativePrice),
+        IssueKind::DuplicateMetadata { key, scope } => Diagnostic::DuplicateMetadata { key, scope },
     };
-    finding(file, issue.line, code, details, message)
-}
-
-fn push_kind(metadata: bool) -> &'static str {
-    if metadata { "metadata" } else { "tag" }
+    diagnostic.at(file, issue.line, None)
 }
 
 fn status_of(flag: char) -> Status {
@@ -361,16 +317,8 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             if let Item::Transaction(tx) = item {
                 for line in book::negative_prices(tx) {
                     negative.insert((index, tx.line));
-                    early.push((
-                        line,
-                        finding(
-                            &file.name,
-                            line,
-                            "booking-error",
-                            json!({ "reason": "negative-price" }),
-                            NEGATIVE_PRICE_MESSAGE,
-                        ),
-                    ));
+                    let error = Diagnostic::BookingError(BookingReason::NegativePrice);
+                    early.push((line, error.at(&file.name, line, None)));
                 }
             }
         }
@@ -449,67 +397,59 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     continue;
                 }
                 match book::book(&mut books, tx.date, tx) {
-                    Err(BookFailure::Average(account)) => {
-                        refused = true;
-                        if average_accounts.insert(account.clone()) {
-                            let refusal = Diagnostic::UnsupportedAverageBooking { account };
-                            findings.push(refusal.at(&file.name, tx.line, None));
-                        }
-                    }
-                    Err(BookFailure::Unsupported(construct)) => {
-                        refused = true;
-                        let refusal = Diagnostic::unsupported(construct);
-                        findings.push(refusal.at(&file.name, tx.line, None));
-                    }
-                    Err(BookFailure::TooPrecise) => {
-                        refused = true;
-                        let refusal = Diagnostic::unsupported(Unsupported::NumberTooPrecise);
-                        findings.push(refusal.at(&file.name, tx.line, None));
-                    }
                     Err(failure) => {
                         let (reason, line) = match failure {
                             BookFailure::Booking(reason) => (reason, tx.line),
                             BookFailure::OnPosting(reason, at) => {
                                 (reason, tx.postings.get(at).map_or(tx.line, |p| p.line))
                             }
-                            _ => ("auto-posting-with-several-currencies", tx.line),
+                            BookFailure::SeveralCurrencies(_) => {
+                                (BookingReason::AutoPostingWithSeveralCurrencies, tx.line)
+                            }
+                            BookFailure::Average(account) => {
+                                refused = true;
+                                if average_accounts.insert(account.clone()) {
+                                    let refusal = Diagnostic::UnsupportedAverageBooking { account };
+                                    findings.push(refusal.at(&file.name, tx.line, None));
+                                }
+                                continue;
+                            }
+                            BookFailure::Unsupported(construct) => {
+                                refused = true;
+                                let refusal = Diagnostic::unsupported(construct);
+                                findings.push(refusal.at(&file.name, tx.line, None));
+                                continue;
+                            }
+                            BookFailure::TooPrecise => {
+                                refused = true;
+                                let construct = Unsupported::NumberTooPrecise;
+                                let refusal = Diagnostic::unsupported(construct);
+                                findings.push(refusal.at(&file.name, tx.line, None));
+                                continue;
+                            }
                         };
                         // Said already, with the errors of the parser.
-                        if reason == "negative-price" && negative.contains(&(index, tx.line)) {
+                        if reason == BookingReason::NegativePrice
+                            && negative.contains(&(index, tx.line))
+                        {
                             continue;
                         }
-                        findings.push(finding(
-                            &file.name,
-                            line,
-                            "booking-error",
-                            json!({ "reason": reason }),
-                            "This transaction cannot be booked.",
-                        ));
+                        let error = Diagnostic::BookingError(reason);
+                        findings.push(error.at(&file.name, line, None));
                     }
                     Ok(booked) => {
                         for line in book::zero_units_at_cost(tx) {
                             // The transaction stays: bean-query lists it, unlike other booking errors.
-                            findings.push(finding(
-                                &file.name,
-                                line,
-                                "booking-error",
-                                json!({ "reason": "zero-amount-at-cost" }),
-                                "A posting of zero units cannot have a cost.",
-                            ));
+                            findings.push(Diagnostic::ZeroUnitsAtCost.at(&file.name, line, None));
                         }
                         if !booked.residuals.is_empty() {
-                            let residual: Vec<Value> = booked
+                            let residual = booked
                                 .residuals
                                 .iter()
-                                .map(|(c, q)| json!({ "commodity": c, "quantity": q.to_string() }))
+                                .map(|(c, q)| (c.clone(), q.to_string()))
                                 .collect();
-                            unbalanced.push(finding(
-                                &file.name,
-                                tx.line,
-                                "unbalanced-transaction",
-                                json!({ "residual": residual }),
-                                "The postings do not add up to zero.",
-                            ));
+                            let error = Diagnostic::BeancountResidual { residual };
+                            unbalanced.push(error.at(&file.name, tx.line, None));
                         }
                         if let Some(run) = implicit.as_mut() {
                             run.transaction(index, tx.date, tx.line, &booked.postings);
@@ -520,7 +460,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                                 print: plain::Fingerprint {
                                     date: tx.date,
                                     line: tx.line,
-                                    kind: "Transaction",
+                                    kind: EntryKind::Transaction,
                                     key: noduplicates::transaction_key(tx, &booked.postings),
                                 },
                             });
@@ -587,15 +527,12 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // The checks come in the order the reference prints them, not in line order.
     let checked = check::run(&items, &added, &kept);
     let name_of = |at: check::At| files.get(at.file).map_or("", |file| file.name.as_str());
-    findings.extend(checked.documents.iter().map(|&at| Finding {
-        code: "ignored-syntax".into(),
-        severity: Severity::Warning,
-        file: name_of(at).into(),
-        line: at.line,
-        column: None,
-        details: json!({ "construct": "document" }),
-        message: "The file of a document is not looked for; a missing one is not reported.".into(),
-    }));
+    findings.extend(
+        checked
+            .documents
+            .iter()
+            .map(|&at| Diagnostic::IgnoredSyntax(Ignored::Document).at(name_of(at), at.line, None)),
+    );
     // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
     // same again, in the order of the lines.
     let mut duplicate_findings: Vec<Finding> = Vec::new();
@@ -619,20 +556,17 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         duplicate_findings = duplicates
             .iter()
             .map(|d| {
-                finding(
-                    name_of(check::At {
-                        file: d.file,
-                        line: d.line,
-                    }),
-                    d.line,
-                    "duplicate-entry",
-                    json!({
-                        "type": d.kind,
-                        "previous": d.previous_line,
-                        "previous_file": files.get(d.previous_file).map_or("", |f| f.name.as_str()),
-                    }),
-                    "This entry is the same as an earlier one.",
-                )
+                let previous_file = files.get(d.previous_file).map_or("", |f| f.name.as_str());
+                let file = name_of(check::At {
+                    file: d.file,
+                    line: d.line,
+                });
+                Diagnostic::DuplicateEntry {
+                    kind: d.kind,
+                    previous: d.previous_line,
+                    previous_file: previous_file.to_string(),
+                }
+                .at(file, d.line, None)
             })
             .collect();
     }
@@ -642,16 +576,11 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let sale_findings: Vec<Finding> = mismatches
         .iter()
         .map(|(file, line, mismatch)| {
-            finding(
-                name_of(check::At {
-                    file: *file,
-                    line: *line,
-                }),
-                *line,
-                "proceeds-mismatch",
-                mismatch.details(),
-                "The cash and gains of this transaction are not the units times the price of its sales.",
-            )
+            let file = name_of(check::At {
+                file: *file,
+                line: *line,
+            });
+            mismatch.diagnostic().at(file, *line, None)
         })
         .collect();
     let mut commodity_findings: Vec<Finding> = Vec::new();
@@ -668,18 +597,11 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         commodity_findings = missing
             .into_iter()
             .map(|m| {
-                let account = m.account.as_deref().unwrap_or(check_commodity::PRICE_CONTEXT);
-                let message = format!(
-                    "The currency {} is used and no commodity directive declares it (in {account}).",
-                    m.currency
-                );
-                finding(
-                    check_commodity::PLACE,
-                    0,
-                    "missing-commodity",
-                    json!({ "commodity": m.currency, "account": m.account }),
-                    message,
-                )
+                Diagnostic::MissingCommodity {
+                    currency: m.currency,
+                    account: m.account,
+                }
+                .at(check_commodity::PLACE, 0, None)
             })
             .collect();
     }
@@ -702,7 +624,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         checked
             .problems
             .into_iter()
-            .map(|p| finding(name_of(p.at), p.at.line, p.code, p.details, p.message)),
+            .map(|p| p.diagnostic.at(name_of(p.at), p.at.line, None)),
     );
     findings.extend(unbalanced);
     let paddings: Vec<Transaction> = checked

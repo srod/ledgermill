@@ -2,6 +2,7 @@
 //! and booking crates (those stay inside `lima.rs`).
 
 use super::pydec::Num as Decimal;
+use crate::diagnostic::{BookingReason, EntryKind, MetadataScope, Pushed};
 use crate::problem::Unsupported;
 use std::fmt;
 
@@ -85,7 +86,7 @@ pub(super) struct RawTransaction {
 pub(super) struct Fingerprint {
     pub date: Day,
     pub line: u32,
-    pub kind: &'static str,
+    pub kind: EntryKind,
     pub key: String,
 }
 
@@ -193,11 +194,11 @@ pub(super) enum IssueKind {
     /// An account whose first component is not one of the five roots.
     InvalidAccount(String),
     /// A `poptag` or `popmeta` of something not pushed.
-    PopWithoutPush { metadata: bool, name: String },
+    PopWithoutPush { kind: Pushed, name: String },
     /// A `pushtag` or `pushmeta` still open at the end of the file.
-    PushNotPopped { metadata: bool, name: String },
+    PushNotPopped { kind: Pushed, name: String },
     /// A key given twice under one entry or one posting.
-    DuplicateMetadata { key: String, posting: bool },
+    DuplicateMetadata { key: String, scope: MetadataScope },
     /// A number divided by zero in an expression; the entry is left out and the file is read on.
     DivisionByZero,
     /// A price written with a minus sign: found in the text of a file that does not read, where
@@ -240,11 +241,11 @@ pub(super) struct Lot {
 /// Why booking a transaction failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum BookFailure {
-    /// The fork's own message, in kebab case, reported at the transaction's line.
-    Booking(&'static str),
+    /// What the booking code objects to, reported at the transaction's line.
+    Booking(BookingReason),
     /// The same, reported at the line of the posting with this index (as written): the reference
     /// blames the posting for what it cannot categorize or work out.
-    OnPosting(&'static str, usize),
+    OnPosting(BookingReason, usize),
     TooPrecise,
     /// An elided posting with several currencies to balance: it stands for one posting each.
     SeveralCurrencies(Vec<String>),

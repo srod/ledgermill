@@ -3,7 +3,7 @@
 //! message all follow from the variant. Only the location is given by the caller.
 
 use crate::balance::{Group, Unbalanced};
-use crate::beancount::plugin_refusal_message;
+use crate::beancount::{PRICE_CONTEXT, plugin_refusal_message};
 use crate::decimal::Decimal;
 use crate::model::{Finding, Severity};
 use crate::problem::{Problem, Unsupported};
@@ -71,6 +71,284 @@ pub(crate) enum Diagnostic {
         /// `(commodity, quantity)`, the quantity as reported.
         residual: Vec<(String, String)>,
     },
+    /// What the Beancount parser rejects.
+    BeancountParseError {
+        /// The parser's own words.
+        reason: String,
+    },
+    InvalidAccountName {
+        account: String,
+        /// The root names that would have been accepted, as a sentence lists them.
+        allowed: String,
+    },
+    /// A tag or metadata key popped without a push, or pushed and never popped.
+    UnbalancedPush {
+        kind: Pushed,
+        name: String,
+        fault: PushFault,
+    },
+    DivisionByZero,
+    DuplicateMetadata {
+        key: String,
+        scope: MetadataScope,
+    },
+    /// A Beancount transaction that cannot be booked.
+    BookingError(BookingReason),
+    ZeroUnitsAtCost,
+    /// A Beancount transaction whose amounts do not add up to zero.
+    BeancountResidual {
+        /// `(commodity, quantity)`, the quantity as reported.
+        residual: Vec<(String, String)>,
+    },
+    AccountNotOpen {
+        account: String,
+        reason: Inactive,
+    },
+    CurrencyNotAllowed {
+        account: String,
+        currency: String,
+        directive: CurrencyUse,
+    },
+    PadWithCost {
+        account: String,
+        currency: String,
+    },
+    UnusedPad {
+        account: String,
+        source: String,
+    },
+    /// A Beancount `balance` that does not hold; the figures as reported.
+    BeancountAssertionFailed {
+        account: String,
+        currency: String,
+        expected: String,
+        accumulated: String,
+        difference: String,
+    },
+    DuplicateOpen {
+        account: String,
+    },
+    CloseWithoutOpen {
+        account: String,
+    },
+    DuplicateClose {
+        account: String,
+    },
+    /// Two `balance` of one day that expect different amounts.
+    DuplicateAssertion {
+        account: String,
+        currency: String,
+        expected: String,
+        first: String,
+    },
+    DuplicateCommodity {
+        currency: String,
+    },
+    /// What `noduplicates` reports.
+    DuplicateEntry {
+        kind: EntryKind,
+        /// The line and file of the copy just before.
+        previous: u32,
+        previous_file: String,
+    },
+    /// What `sellgains` reports: `(commodity, quantity)` lists.
+    ProceedsMismatch {
+        expected: Vec<(String, String)>,
+        proceeds: Vec<(String, String)>,
+        difference: Vec<(String, String)>,
+    },
+    /// What `check_commodity` reports.
+    MissingCommodity {
+        currency: String,
+        /// `None` for a currency only `price` directives use.
+        account: Option<String>,
+    },
+    /// What `unique_prices` reports.
+    DisagreeingPrices {
+        commodity: String,
+        /// The quote currency.
+        currency: String,
+        date: String,
+        entries: Vec<PriceEntry>,
+    },
+}
+
+/// One of the `price` entries that disagree.
+pub(crate) struct PriceEntry {
+    pub file: String,
+    pub line: u32,
+    pub rate: String,
+}
+
+/// What `pushtag` or `pushmeta` pushes; tags come first where both are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Pushed {
+    Tag,
+    Metadata,
+}
+
+impl Pushed {
+    fn id(self) -> &'static str {
+        match self {
+            Pushed::Tag => "tag",
+            Pushed::Metadata => "metadata",
+        }
+    }
+}
+
+/// How a push and its pop do not match.
+#[derive(Clone, Copy)]
+pub(crate) enum PushFault {
+    PopWithoutPush,
+    PushNotPopped,
+}
+
+impl PushFault {
+    fn id(self) -> &'static str {
+        match self {
+            PushFault::PopWithoutPush => "pop-without-push",
+            PushFault::PushNotPopped => "push-not-popped",
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            PushFault::PopWithoutPush => "This pops a tag or metadata key that was not pushed.",
+            PushFault::PushNotPopped => "This tag or metadata key is pushed and never popped.",
+        }
+    }
+}
+
+/// Where a metadata key is given twice.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum MetadataScope {
+    Entry,
+    Posting,
+}
+
+impl MetadataScope {
+    fn id(self) -> &'static str {
+        match self {
+            MetadataScope::Entry => "entry",
+            MetadataScope::Posting => "posting",
+        }
+    }
+}
+
+/// Why a Beancount transaction cannot be booked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BookingReason {
+    AmbiguousAutoPosting,
+    AmbiguousLotMatch,
+    AutoPostingWithSeveralCurrencies,
+    CannotDetermineCurrency,
+    CannotInferAnything,
+    CannotInferCurrency,
+    CannotInferPrice,
+    CannotInferPriceCurrency,
+    CannotInferUnits,
+    NegativeCost,
+    NegativePrice,
+    NoMatchingLot,
+    NotEnoughLots,
+    SeveralCostCurrenciesMatch,
+    TooManyMissingNumbers,
+    Unbalanced,
+    UnsupportedBookingMethod,
+}
+
+impl BookingReason {
+    fn id(self) -> &'static str {
+        match self {
+            BookingReason::AmbiguousAutoPosting => "ambiguous-auto-posting",
+            BookingReason::AmbiguousLotMatch => "ambiguous-lot-match",
+            BookingReason::AutoPostingWithSeveralCurrencies => {
+                "auto-posting-with-several-currencies"
+            }
+            BookingReason::CannotDetermineCurrency => "cannot-determine-currency",
+            BookingReason::CannotInferAnything => "cannot-infer-anything",
+            BookingReason::CannotInferCurrency => "cannot-infer-currency",
+            BookingReason::CannotInferPrice => "cannot-infer-price",
+            BookingReason::CannotInferPriceCurrency => "cannot-infer-price-currency",
+            BookingReason::CannotInferUnits => "cannot-infer-units",
+            BookingReason::NegativeCost => "negative-cost",
+            BookingReason::NegativePrice => "negative-price",
+            BookingReason::NoMatchingLot => "no-matching-lot",
+            BookingReason::NotEnoughLots => "not-enough-lots",
+            BookingReason::SeveralCostCurrenciesMatch => "several-cost-currencies-match",
+            BookingReason::TooManyMissingNumbers => "too-many-missing-numbers",
+            BookingReason::Unbalanced => "unbalanced",
+            BookingReason::UnsupportedBookingMethod => "unsupported-booking-method",
+        }
+    }
+}
+
+/// Why an account cannot be used on a date.
+#[derive(Clone, Copy)]
+pub(crate) enum Inactive {
+    NeverOpened,
+    NotYetOpen,
+    Closed,
+}
+
+impl Inactive {
+    fn id(self) -> &'static str {
+        match self {
+            Inactive::NeverOpened => "never-opened",
+            Inactive::NotYetOpen => "not-yet-open",
+            Inactive::Closed => "closed",
+        }
+    }
+}
+
+/// The directive that uses a currency its account does not allow.
+#[derive(Clone, Copy)]
+pub(crate) enum CurrencyUse {
+    Balance,
+    Transaction,
+}
+
+impl CurrencyUse {
+    fn id(self) -> &'static str {
+        match self {
+            CurrencyUse::Balance => "balance",
+            CurrencyUse::Transaction => "transaction",
+        }
+    }
+}
+
+/// The kinds of entry `noduplicates` compares, named as the reference names them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum EntryKind {
+    Balance,
+    Close,
+    Commodity,
+    Custom,
+    Document,
+    Event,
+    Note,
+    Open,
+    Pad,
+    Query,
+    Transaction,
+}
+
+impl EntryKind {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            EntryKind::Balance => "Balance",
+            EntryKind::Close => "Close",
+            EntryKind::Commodity => "Commodity",
+            EntryKind::Custom => "Custom",
+            EntryKind::Document => "Document",
+            EntryKind::Event => "Event",
+            EntryKind::Note => "Note",
+            EntryKind::Open => "Open",
+            EntryKind::Pad => "Pad",
+            EntryKind::Query => "Query",
+            EntryKind::Transaction => "Transaction",
+        }
+    }
 }
 
 /// What is read and left out.
@@ -78,6 +356,8 @@ pub(crate) enum Diagnostic {
 pub(crate) enum Ignored {
     AutomatedRule,
     PeriodicRule,
+    /// A Beancount `document`: its file is not looked for.
+    Document,
 }
 
 impl Ignored {
@@ -85,6 +365,7 @@ impl Ignored {
         match self {
             Ignored::AutomatedRule => "automated-rule",
             Ignored::PeriodicRule => "periodic-rule",
+            Ignored::Document => "document",
         }
     }
 
@@ -95,6 +376,9 @@ impl Ignored {
             }
             Ignored::PeriodicRule => {
                 "A periodic rule is read and left out: it only applies with --forecast."
+            }
+            Ignored::Document => {
+                "The file of a document is not looked for; a missing one is not reported."
             }
         }
     }
@@ -143,18 +427,40 @@ impl Diagnostic {
 
     fn code(&self) -> &'static str {
         match self {
-            Diagnostic::HledgerParseError { .. } => "parse-error",
+            Diagnostic::HledgerParseError { .. } | Diagnostic::BeancountParseError { .. } => {
+                "parse-error"
+            }
             Diagnostic::UnsupportedSyntax { .. }
             | Diagnostic::UnsupportedPlugin { .. }
             | Diagnostic::UnsupportedOption { .. }
             | Diagnostic::UnsupportedAverageBooking { .. } => UNSUPPORTED_SYNTAX,
             Diagnostic::IgnoredSyntax(_) => "ignored-syntax",
             Diagnostic::InvalidArgument { .. } => "invalid-argument",
-            Diagnostic::HledgerAssertionFailed { .. } => "assertion-failed",
+            Diagnostic::HledgerAssertionFailed { .. }
+            | Diagnostic::BeancountAssertionFailed { .. } => "assertion-failed",
             Diagnostic::AssignmentWithPostingDate { .. } => "assignment-with-posting-date",
             Diagnostic::ConversionPostingWithCost
             | Diagnostic::TwoElidedAmounts { .. }
-            | Diagnostic::HledgerResidual { .. } => "unbalanced-transaction",
+            | Diagnostic::HledgerResidual { .. }
+            | Diagnostic::BeancountResidual { .. } => "unbalanced-transaction",
+            Diagnostic::InvalidAccountName { .. } => "invalid-account-name",
+            Diagnostic::UnbalancedPush { .. } => "unbalanced-push",
+            Diagnostic::DivisionByZero => "division-by-zero",
+            Diagnostic::DuplicateMetadata { .. } => "duplicate-metadata",
+            Diagnostic::BookingError(_) | Diagnostic::ZeroUnitsAtCost => "booking-error",
+            Diagnostic::AccountNotOpen { .. } => "account-not-open",
+            Diagnostic::CurrencyNotAllowed { .. } => "currency-not-allowed",
+            Diagnostic::PadWithCost { .. } => "pad-with-cost",
+            Diagnostic::UnusedPad { .. } => "unused-pad",
+            Diagnostic::DuplicateOpen { .. } => "duplicate-open",
+            Diagnostic::CloseWithoutOpen { .. } => "close-without-open",
+            Diagnostic::DuplicateClose { .. } => "duplicate-close",
+            Diagnostic::DuplicateAssertion { .. } => "duplicate-assertion",
+            Diagnostic::DuplicateCommodity { .. } => "duplicate-commodity",
+            Diagnostic::DuplicateEntry { .. } => "duplicate-entry",
+            Diagnostic::ProceedsMismatch { .. } => "proceeds-mismatch",
+            Diagnostic::MissingCommodity { .. } => "missing-commodity",
+            Diagnostic::DisagreeingPrices { .. } => "disagreeing-prices",
         }
     }
 
@@ -171,7 +477,29 @@ impl Diagnostic {
             | Diagnostic::AssignmentWithPostingDate { .. }
             | Diagnostic::ConversionPostingWithCost
             | Diagnostic::TwoElidedAmounts { .. }
-            | Diagnostic::HledgerResidual { .. } => Severity::Error,
+            | Diagnostic::HledgerResidual { .. }
+            | Diagnostic::BeancountParseError { .. }
+            | Diagnostic::InvalidAccountName { .. }
+            | Diagnostic::UnbalancedPush { .. }
+            | Diagnostic::DivisionByZero
+            | Diagnostic::DuplicateMetadata { .. }
+            | Diagnostic::BookingError(_)
+            | Diagnostic::ZeroUnitsAtCost
+            | Diagnostic::BeancountResidual { .. }
+            | Diagnostic::AccountNotOpen { .. }
+            | Diagnostic::CurrencyNotAllowed { .. }
+            | Diagnostic::PadWithCost { .. }
+            | Diagnostic::UnusedPad { .. }
+            | Diagnostic::BeancountAssertionFailed { .. }
+            | Diagnostic::DuplicateOpen { .. }
+            | Diagnostic::CloseWithoutOpen { .. }
+            | Diagnostic::DuplicateClose { .. }
+            | Diagnostic::DuplicateAssertion { .. }
+            | Diagnostic::DuplicateCommodity { .. }
+            | Diagnostic::DuplicateEntry { .. }
+            | Diagnostic::ProceedsMismatch { .. }
+            | Diagnostic::MissingCommodity { .. }
+            | Diagnostic::DisagreeingPrices { .. } => Severity::Error,
         }
     }
 
@@ -217,13 +545,105 @@ impl Diagnostic {
             Diagnostic::TwoElidedAmounts { group } => {
                 json!({ "reason": "two-elided-amounts", "group": group.id() })
             }
-            Diagnostic::HledgerResidual { group, residual } => json!({
-                "group": group.id(),
-                "residual": residual
-                    .iter()
-                    .map(|(c, q)| json!({ "commodity": c, "quantity": q }))
-                    .collect::<Vec<_>>(),
+            Diagnostic::HledgerResidual { group, residual } => {
+                json!({ "group": group.id(), "residual": quantities(residual) })
+            }
+            Diagnostic::BeancountParseError { reason } => json!({ "reason": reason }),
+            Diagnostic::InvalidAccountName { account, .. }
+            | Diagnostic::DuplicateOpen { account }
+            | Diagnostic::CloseWithoutOpen { account }
+            | Diagnostic::DuplicateClose { account } => json!({ "account": account }),
+            Diagnostic::UnbalancedPush { kind, name, fault } => {
+                json!({ "kind": kind.id(), "name": name, "reason": fault.id() })
+            }
+            Diagnostic::DivisionByZero => json!({}),
+            Diagnostic::DuplicateMetadata { key, scope } => {
+                json!({ "key": key, "scope": scope.id() })
+            }
+            Diagnostic::BookingError(reason) => json!({ "reason": reason.id() }),
+            Diagnostic::ZeroUnitsAtCost => json!({ "reason": "zero-amount-at-cost" }),
+            Diagnostic::BeancountResidual { residual } => {
+                json!({ "residual": quantities(residual) })
+            }
+            Diagnostic::AccountNotOpen { account, reason } => {
+                json!({ "account": account, "reason": reason.id() })
+            }
+            Diagnostic::CurrencyNotAllowed {
+                account,
+                currency,
+                directive,
+            } => json!({
+                "account": account,
+                "currency": currency,
+                "directive": directive.id(),
             }),
+            Diagnostic::PadWithCost { account, currency } => {
+                json!({ "account": account, "currency": currency })
+            }
+            Diagnostic::UnusedPad { account, source } => {
+                json!({ "account": account, "source": source })
+            }
+            Diagnostic::BeancountAssertionFailed {
+                account,
+                currency,
+                expected,
+                accumulated,
+                difference,
+            } => json!({
+                "account": account,
+                "currency": currency,
+                "expected": expected,
+                "accumulated": accumulated,
+                "difference": difference,
+            }),
+            Diagnostic::DuplicateAssertion {
+                account,
+                currency,
+                expected,
+                first,
+            } => json!({
+                "account": account,
+                "currency": currency,
+                "expected": expected,
+                "first": first,
+            }),
+            Diagnostic::DuplicateCommodity { currency } => json!({ "currency": currency }),
+            Diagnostic::DuplicateEntry {
+                kind,
+                previous,
+                previous_file,
+            } => json!({
+                "type": kind.id(),
+                "previous": previous,
+                "previous_file": previous_file,
+            }),
+            Diagnostic::ProceedsMismatch {
+                expected,
+                proceeds,
+                difference,
+            } => json!({
+                "expected": quantities(expected),
+                "proceeds": quantities(proceeds),
+                "difference": quantities(difference),
+            }),
+            Diagnostic::MissingCommodity { currency, account } => {
+                json!({ "commodity": currency, "account": account })
+            }
+            Diagnostic::DisagreeingPrices {
+                commodity,
+                currency,
+                date,
+                entries,
+            } => {
+                let mut details =
+                    json!({ "commodity": commodity, "currency": currency, "date": date });
+                // Not through `json!`, which would copy the list: it can hold a million entries.
+                details["entries"] = entries
+                    .iter()
+                    .map(|e| json!({ "file": e.file, "line": e.line, "rate": e.rate }))
+                    .collect();
+                details
+            }
         }
     }
 
@@ -259,7 +679,56 @@ impl Diagnostic {
             Diagnostic::TwoElidedAmounts { .. } => {
                 "At most one posting per group may leave out its amount.".into()
             }
-            Diagnostic::HledgerResidual { .. } => "The postings do not add up to zero.".into(),
+            Diagnostic::HledgerResidual { .. } | Diagnostic::BeancountResidual { .. } => {
+                "The postings do not add up to zero.".into()
+            }
+            Diagnostic::BeancountParseError { .. } => "Beancount does not accept this.".into(),
+            Diagnostic::InvalidAccountName { allowed, .. } => {
+                format!("The first part of an account name must be {allowed}.")
+            }
+            Diagnostic::UnbalancedPush { fault, .. } => fault.message().into(),
+            Diagnostic::DivisionByZero => {
+                "A number is divided by zero. The entry is left out.".into()
+            }
+            Diagnostic::DuplicateMetadata { .. } => "The same metadata key is given twice.".into(),
+            Diagnostic::BookingError(_) => "This transaction cannot be booked.".into(),
+            Diagnostic::ZeroUnitsAtCost => "A posting of zero units cannot have a cost.".into(),
+            Diagnostic::AccountNotOpen { .. } => "This account is not open on this date.".into(),
+            Diagnostic::CurrencyNotAllowed { .. } => {
+                "The account does not allow this currency.".into()
+            }
+            Diagnostic::PadWithCost { .. } => {
+                "The account holds lots with a cost, which a pad does not respect.".into()
+            }
+            Diagnostic::UnusedPad { .. } => "This pad never added a transaction.".into(),
+            Diagnostic::BeancountAssertionFailed { .. } => {
+                "The account does not hold what the assertion says.".into()
+            }
+            Diagnostic::DuplicateOpen { .. } => "This account was opened before.".into(),
+            Diagnostic::CloseWithoutOpen { .. } => {
+                "This account is closed without having been opened.".into()
+            }
+            Diagnostic::DuplicateClose { .. } => "This account was closed before.".into(),
+            Diagnostic::DuplicateAssertion { .. } => {
+                "Another assertion of the same day expects a different amount.".into()
+            }
+            Diagnostic::DuplicateCommodity { .. } => "This commodity was declared before.".into(),
+            Diagnostic::DuplicateEntry { .. } => "This entry is the same as an earlier one.".into(),
+            Diagnostic::ProceedsMismatch { .. } => {
+                "The cash and gains of this transaction are not the units times the price of its sales.".into()
+            }
+            Diagnostic::MissingCommodity { currency, account } => {
+                let account = account.as_deref().unwrap_or(PRICE_CONTEXT);
+                format!(
+                    "The currency {currency} is used and no commodity directive declares it (in {account})."
+                )
+            }
+            Diagnostic::DisagreeingPrices {
+                commodity,
+                currency,
+                date,
+                ..
+            } => format!("The price entries of {commodity} in {currency} on {date} disagree."),
         }
     }
 
@@ -280,6 +749,14 @@ impl Diagnostic {
             message: self.message(),
         }
     }
+}
+
+/// A list of `{commodity, quantity}`.
+fn quantities(amounts: &[(String, String)]) -> Vec<Value> {
+    amounts
+        .iter()
+        .map(|(c, q)| json!({ "commodity": c, "quantity": q }))
+        .collect()
 }
 
 /// `details` with the line that was not read, when it is reported.

@@ -9,8 +9,8 @@
 
 use super::plain::{Day, Item, Lot};
 use super::pydec::Num;
+use crate::diagnostic::{CurrencyUse, Diagnostic, Inactive};
 use foldhash::{HashMap, HashSet};
-use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Bound;
@@ -37,12 +37,10 @@ pub(super) struct Kept {
     pub postings: Vec<Posted>,
 }
 
-/// A problem found here, before it is given its severity.
+/// A problem found here and where it stands.
 pub(super) struct Problem {
     pub at: At,
-    pub code: &'static str,
-    pub details: Value,
-    pub message: &'static str,
+    pub diagnostic: Diagnostic,
 }
 
 /// The transaction a `pad` adds for one `balance` (spec/beancount/pad.md).
@@ -306,23 +304,6 @@ struct Accounts<'a> {
     closes: HashMap<&'a str, Day>,
 }
 
-/// Why an account cannot be used on a date.
-enum Inactive {
-    NeverOpened,
-    NotYetOpen,
-    Closed,
-}
-
-impl Inactive {
-    fn name(&self) -> &'static str {
-        match self {
-            Inactive::NeverOpened => "never-opened",
-            Inactive::NotYetOpen => "not-yet-open",
-            Inactive::Closed => "closed",
-        }
-    }
-}
-
 impl<'a> Accounts<'a> {
     fn of(entries: &[Entry<'a>]) -> Accounts<'a> {
         let mut accounts = Accounts {
@@ -373,21 +354,24 @@ impl<'a> Accounts<'a> {
     }
 }
 
-fn not_open(account: &str, why: &Inactive, at: At) -> Problem {
+fn not_open(account: &str, reason: Inactive, at: At) -> Problem {
     Problem {
         at,
-        code: "account-not-open",
-        details: json!({ "account": account, "reason": why.name() }),
-        message: "This account is not open on this date.",
+        diagnostic: Diagnostic::AccountNotOpen {
+            account: account.to_string(),
+            reason,
+        },
     }
 }
 
-fn currency_not_allowed(account: &str, currency: &str, directive: &str, at: At) -> Problem {
+fn currency_not_allowed(account: &str, currency: &str, directive: CurrencyUse, at: At) -> Problem {
     Problem {
         at,
-        code: "currency-not-allowed",
-        details: json!({ "account": account, "currency": currency, "directive": directive }),
-        message: "The account does not allow this currency.",
+        diagnostic: Diagnostic::CurrencyNotAllowed {
+            account: account.to_string(),
+            currency: currency.to_string(),
+            directive,
+        },
     }
 }
 
@@ -456,9 +440,10 @@ fn pad_step(entries: &[Entry], problems: &mut Vec<Problem>) -> Vec<Padding> {
                     if sums.holds_cost(pad.account, currency) {
                         problems.push(Problem {
                             at: *balance_at,
-                            code: "pad-with-cost",
-                            details: json!({ "account": pad.account, "currency": currency }),
-                            message: "The account holds lots with a cost, which a pad does not respect.",
+                            diagnostic: Diagnostic::PadWithCost {
+                                account: pad.account.to_string(),
+                                currency: currency.clone(),
+                            },
                         });
                     }
                     pad.made = true;
@@ -484,9 +469,10 @@ fn pad_step(entries: &[Entry], problems: &mut Vec<Problem>) -> Vec<Padding> {
     }
     problems.extend(pads.iter().filter(|p| !p.made).map(|p| Problem {
         at: p.at,
-        code: "unused-pad",
-        details: json!({ "account": p.account, "source": p.source }),
-        message: "This pad never added a transaction.",
+        diagnostic: Diagnostic::UnusedPad {
+            account: p.account.to_string(),
+            source: p.source.to_string(),
+        },
     }));
     paddings
 }
@@ -511,26 +497,25 @@ fn balance_assertions(entries: &[Entry], accounts: &Accounts, problems: &mut Vec
                 if let Some(why @ (Inactive::NeverOpened | Inactive::NotYetOpen)) =
                     accounts.inactive(account, *date, false)
                 {
-                    problems.push(not_open(account, &why, *at));
+                    problems.push(not_open(account, why, *at));
                 }
                 let allowed = accounts.currencies(account);
                 if !allowed.is_empty() && !allowed.contains(currency) {
-                    problems.push(currency_not_allowed(account, currency, "balance", *at));
+                    let directive = CurrencyUse::Balance;
+                    problems.push(currency_not_allowed(account, currency, directive, *at));
                 }
                 let accumulated = sums.total(account, currency);
                 let difference = accumulated.add(&expected.negated());
                 if !within_tolerance(&difference, &tolerance(expected, written.as_ref())) {
                     problems.push(Problem {
                         at: *at,
-                        code: "assertion-failed",
-                        details: json!({
-                            "account": account,
-                            "currency": currency,
-                            "expected": expected.to_string(),
-                            "accumulated": accumulated.to_string(),
-                            "difference": difference.to_string(),
-                        }),
-                        message: "The account does not hold what the assertion says.",
+                        diagnostic: Diagnostic::BeancountAssertionFailed {
+                            account: account.clone(),
+                            currency: currency.clone(),
+                            expected: expected.to_string(),
+                            accumulated: accumulated.to_string(),
+                            difference: difference.to_string(),
+                        },
                     });
                 }
             }
@@ -547,28 +532,25 @@ fn open_and_close(entries: &[Entry], problems: &mut Vec<Problem>) {
         match entry {
             Entry::Directive(Item::Open { account, .. }, _, at) => {
                 if !opened.insert(account) {
+                    let account = account.clone();
                     problems.push(Problem {
                         at: *at,
-                        code: "duplicate-open",
-                        details: json!({ "account": account }),
-                        message: "This account was opened before.",
+                        diagnostic: Diagnostic::DuplicateOpen { account },
                     });
                 }
             }
             Entry::Directive(Item::Close { account, .. }, _, at) => {
                 if !opened.contains(account.as_str()) {
+                    let account = account.clone();
                     problems.push(Problem {
                         at: *at,
-                        code: "close-without-open",
-                        details: json!({ "account": account }),
-                        message: "This account is closed without having been opened.",
+                        diagnostic: Diagnostic::CloseWithoutOpen { account },
                     });
                 } else if !closed.insert(account) {
+                    let account = account.clone();
                     problems.push(Problem {
                         at: *at,
-                        code: "duplicate-close",
-                        details: json!({ "account": account }),
-                        message: "This account was closed before.",
+                        diagnostic: Diagnostic::DuplicateClose { account },
                     });
                 }
             }
@@ -590,7 +572,7 @@ fn accounts_used<'a>(entries: &[Entry<'a>], accounts: &Accounts, problems: &mut 
             }
             seen.push(name);
             if let Some(why) = accounts.inactive(name, date, until_close) {
-                problems.push(not_open(name, &why, at));
+                problems.push(not_open(name, why, at));
             }
         }
     };
@@ -636,7 +618,7 @@ fn currencies_allowed(entries: &[Entry], accounts: &Accounts, problems: &mut Vec
                 problems.push(currency_not_allowed(
                     &p.account,
                     &p.currency,
-                    "transaction",
+                    CurrencyUse::Transaction,
                     kept.at,
                 ));
             }
@@ -667,14 +649,12 @@ fn duplicate_assertions(entries: &[Entry], problems: &mut Vec<Problem>) {
         if earlier.cmp_value(expected) != Ordering::Equal {
             problems.push(Problem {
                 at: *at,
-                code: "duplicate-assertion",
-                details: json!({
-                    "account": account,
-                    "currency": currency,
-                    "expected": expected.to_string(),
-                    "first": earlier.to_string(),
-                }),
-                message: "Another assertion of the same day expects a different amount.",
+                diagnostic: Diagnostic::DuplicateAssertion {
+                    account: account.clone(),
+                    currency: currency.clone(),
+                    expected: expected.to_string(),
+                    first: earlier.to_string(),
+                },
             });
         }
     }
@@ -687,11 +667,10 @@ fn duplicate_commodities(entries: &[Entry], problems: &mut Vec<Problem>) {
         if let Entry::Directive(Item::Commodity { currency, .. }, _, at) = entry
             && !seen.insert(currency)
         {
+            let currency = currency.clone();
             problems.push(Problem {
                 at: *at,
-                code: "duplicate-commodity",
-                details: json!({ "currency": currency }),
-                message: "This commodity was declared before.",
+                diagnostic: Diagnostic::DuplicateCommodity { currency },
             });
         }
     }

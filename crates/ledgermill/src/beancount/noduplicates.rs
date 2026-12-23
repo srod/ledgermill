@@ -7,6 +7,7 @@
 
 use super::book::BookedPosting;
 use super::plain::{Day, Fingerprint, RawTransaction};
+use crate::diagnostic::EntryKind;
 use foldhash::HashMap;
 
 /// The module name that turns the plugin on.
@@ -22,19 +23,25 @@ pub(super) struct Seen {
 pub(super) struct Duplicate {
     pub file: usize,
     pub line: u32,
-    pub kind: &'static str,
+    pub kind: EntryKind,
     pub previous_file: usize,
     pub previous_line: u32,
 }
 
 /// Where an entry stands in the walk of the checks (spec/beancount/check-order.md): `open`, then
 /// `balance`, then the rest by line, then `close` and `document`. Kept in step with `check.rs`.
-fn group(kind: &str) -> u8 {
+fn group(kind: EntryKind) -> u8 {
     match kind {
-        "Open" => 0,
-        "Balance" => 1,
-        "Close" | "Document" => 3,
-        _ => 2,
+        EntryKind::Open => 0,
+        EntryKind::Balance => 1,
+        EntryKind::Close | EntryKind::Document => 3,
+        EntryKind::Commodity
+        | EntryKind::Custom
+        | EntryKind::Event
+        | EntryKind::Note
+        | EntryKind::Pad
+        | EntryKind::Query
+        | EntryKind::Transaction => 2,
     }
 }
 
@@ -77,8 +84,8 @@ pub(super) fn transaction_key(tx: &RawTransaction, postings: &[BookedPosting]) -
 }
 
 /// The key of a directive that is not a transaction: its kind and fields.
-pub(super) fn key(kind: &str, fields: &[String]) -> String {
-    format!("{kind}{fields:?}")
+pub(super) fn key(kind: EntryKind, fields: &[String]) -> String {
+    format!("{}{fields:?}", kind.id())
 }
 
 /// Walk the entries in the order of the checks and report each one equal to an earlier one,
