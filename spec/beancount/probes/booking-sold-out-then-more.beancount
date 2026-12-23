@@ -1,0 +1,72 @@
+plugin "beancount.plugins.implicit_prices"
+
+2026-01-01 open Assets:Newcost
+2026-01-01 open Assets:Open
+2026-01-01 open Assets:Digits
+2026-01-01 open Assets:Both "FIFO"
+2026-01-01 open Assets:Back
+2026-01-01 open Assets:Inferred
+2026-01-01 open Assets:Part
+2026-01-01 open Assets:Between
+2026-01-01 open Assets:Currencies
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "buy"
+  Assets:Newcost   10 AAA {1.00 EUR}
+  Assets:Open      10 AAA {1.00 EUR}
+  Assets:Digits    10 DDD {1.00 EUR}
+  Assets:Both      10 AAA {1 EUR}
+  Assets:Inferred -10 AAA {1 EUR}
+  Assets:Back     -10 CCC {1 EUR}
+  Assets:Part      10 AAA {1 EUR}
+  Assets:Between   10 AAA {1 EUR}
+  Assets:Bank     -40 EUR
+2026-01-03 * "buy again"
+  Assets:Both      10 AAA {2 EUR}
+  Assets:Between   10 AAA {2 EUR}
+  Assets:Bank     -40 EUR
+
+2026-01-04 * "sell out, then sell short at a new cost"
+  Assets:Newcost  -10 AAA {1 EUR}
+  Assets:Newcost   -5 AAA {2 EUR}
+  Assets:Newcost   -2 AAA {2 EUR}
+  Assets:Bank      24 EUR
+2026-01-04 * "sell out, then sell short at a cost left to balancing"
+  Assets:Open     -10 AAA {1.00 EUR}
+  Assets:Open      -5 AAA {}
+  Assets:Bank      15 EUR
+2026-01-04 * "sell out, then sell short at the same cost with other digits"
+  Assets:Digits   -10 DDD {}
+  Assets:Digits    -5 DDD {1.0 EUR}
+  Assets:Bank      15 EUR
+2026-01-04 * "sell out over two lots in two postings, then sell short"
+  Assets:Both     -14 AAA {}
+  Assets:Both      -6 AAA {}
+  Assets:Both      -5 AAA {3 EUR}
+  Assets:Bank      45 EUR
+2026-01-04 * "buy back, then buy at the same cost with other digits"
+  Assets:Back      10 CCC {1 EUR}
+  Assets:Back       5 CCC {1.0 EUR}
+  Assets:Bank     -15 EUR
+2026-01-04 * "buy back, then buy at a cost left to balancing"
+  Assets:Inferred  10 AAA {1 EUR}
+  Assets:Inferred   5 AAA {EUR}
+  Assets:Bank     -20 EUR
+2026-01-04 * "sell out, sell short, buy part of that back"
+  Assets:Part     -10 AAA {1 EUR}
+  Assets:Part      -5 AAA {2 EUR}
+  Assets:Part       2 AAA {2 EUR}
+  Assets:Bank      16 EUR
+2026-01-04 * "an empty cost between two written ones"
+  Assets:Between  -10 AAA {1 EUR}
+  Assets:Between  -10 AAA {}
+  Assets:Between   -5 AAA {3 EUR}
+  Assets:Bank      45 EUR
+2026-01-04 * "nothing held: one currency buys, another sells short"
+  Assets:Currencies   5 BBB {1 EUR}
+  Assets:Currencies  -3 BBB {1 USD}
+  Assets:Bank        -5 EUR
+  Assets:Bank         3 USD
+2026-01-09 * "buy that short lot back: its cost has the digits written when it was added"
+  Assets:Digits     5 DDD {}
+  Assets:Bank      -5.0 EUR

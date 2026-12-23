@@ -166,19 +166,24 @@ fn infer<'t>(
     if tx.postings.iter().any(|p| books.averages(&p.account)) {
         return Ok(Cow::Borrowed(tx));
     }
+    let adds =
+        books.adds_lots(
+            tx.postings
+                .iter()
+                .map(|p| match (&p.cost, &p.units, &p.currency) {
+                    (Some(_), Some(units), Some(currency)) => {
+                        Some((p.account.as_str(), currency.as_str(), units))
+                    }
+                    _ => None,
+                }),
+        );
     let wanted: Vec<usize> = tx
         .postings
         .iter()
+        .zip(adds)
         .enumerate()
-        .filter(|(_, p)| {
-            open_price(p)
-                || (open_cost(p)
-                    && match (&p.units, &p.currency) {
-                        (Some(units), Some(currency)) => {
-                            books.adds_lot(&p.account, currency, units)
-                        }
-                        _ => true,
-                    })
+        .filter(|(_, (p, adds))| {
+            open_price(p) || (open_cost(p) && (*adds || p.units.is_none() || p.currency.is_none()))
         })
         .map(|(i, _)| i)
         .collect();

@@ -1,0 +1,12 @@
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "buy"
+  Assets:Stock   10 AAA {1 EUR}
+  Assets:Bank   -10 EUR
+2026-01-04 * "a new short lot with no cost, and the gain left out"
+  Assets:Stock  -10 AAA {1 EUR}
+  Assets:Stock   -5 AAA {}
+  Assets:Bank    15 EUR
+  Income:Gain

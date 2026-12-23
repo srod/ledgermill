@@ -216,6 +216,196 @@ fn every_load_of_a_journal_with_two_currency_groups_gives_the_reference_answer()
 }
 
 #[test]
+fn fifo_buys_back_a_short_position_over_several_lots() {
+    let rows = sales_of("booking-fifo-short-lots", 3);
+    assert_eq!(
+        rows[0],
+        vec![
+            json!(["Assets:Stock", "10", 16, "1 EUR 2026-01-02"]),
+            json!(["Assets:Stock", "4", 16, "1 EUR 2026-01-03"]),
+            json!(["Assets:Bank", "-14", 17, null]),
+        ]
+    );
+    // The other commodity is as it was.
+    assert_eq!(
+        rows[1][0],
+        json!(["Assets:Stock", "-5", 19, "7 EUR 2026-01-02"])
+    );
+    assert_eq!(
+        rows[2],
+        vec![
+            json!(["Assets:Stock", "6", 22, "1 EUR 2026-01-03"]),
+            json!(["Assets:Stock", "10", 22, "2 EUR 2026-01-04"]),
+            json!(["Assets:Stock", "5", 23, "3 EUR 2026-01-12"]),
+            json!(["Assets:Bank", "-41", 24, null]),
+        ]
+    );
+}
+
+#[test]
+fn lifo_buys_back_the_newest_short_lots_first() {
+    assert_eq!(
+        sales_of("booking-lifo-short-lots", 2),
+        vec![
+            vec![
+                json!(["Assets:Stock", "10", 12, "2 EUR 2026-01-03"]),
+                json!(["Assets:Stock", "4", 12, "1 EUR 2026-01-02"]),
+                json!(["Assets:Bank", "-14", 13, null]),
+                json!(["Income:Gain", "-10", 14, null]),
+            ],
+            vec![
+                json!(["Assets:Stock", "6", 16, "1 EUR 2026-01-02"]),
+                json!(["Assets:Bank", "-6", 17, null]),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn hifo_buys_back_the_dearest_short_lots_first() {
+    assert_eq!(
+        sales_of("booking-hifo-short-lots", 3),
+        vec![vec![
+            json!(["Assets:Stock", "10", 14, "3 EUR 2026-01-03"]),
+            json!(["Assets:Stock", "4", 14, "2 EUR 2026-01-04"]),
+            json!(["Assets:Bank", "-38", 15, null]),
+        ]]
+    );
+}
+
+#[test]
+fn once_everything_is_sold_out_the_next_posting_adds_a_lot() {
+    let rows = sales_of("booking-sold-out-then-more", 2);
+    let stock = |transaction: usize| -> Vec<Value> {
+        rows[transaction]
+            .iter()
+            .filter(|row| row[0] != "Assets:Bank")
+            .map(|row| json!([row[1], row[2], row[3]]))
+            .collect()
+    };
+    let expected = [
+        // at a new cost, twice
+        json!([
+            ["-10", 30, "1.00 EUR 2026-01-02"],
+            ["-5", 31, "2 EUR 2026-01-04"],
+            ["-2", 32, "2 EUR 2026-01-04"]
+        ]),
+        // at a cost left to balancing
+        json!([
+            ["-10", 35, "1.00 EUR 2026-01-02"],
+            ["-5", 36, "1.00 EUR 2026-01-04"]
+        ]),
+        // the digits as written, though an equal lot was held
+        json!([
+            ["-10", 39, "1.00 EUR 2026-01-02"],
+            ["-5", 40, "1.0 EUR 2026-01-04"]
+        ]),
+        // over two lots, in two postings
+        json!([
+            ["-10", 43, "1 EUR 2026-01-02"],
+            ["-4", 43, "2 EUR 2026-01-03"],
+            ["-6", 44, "2 EUR 2026-01-03"],
+            ["-5", 45, "3 EUR 2026-01-04"]
+        ]),
+        // a short position bought back, then bought
+        json!([
+            ["10", 48, "1 EUR 2026-01-02"],
+            ["5", 49, "1.0 EUR 2026-01-04"]
+        ]),
+        json!([
+            ["10", 52, "1 EUR 2026-01-02"],
+            ["5", 53, "2 EUR 2026-01-04"]
+        ]),
+        // sold short, then part of that bought: no lot of the other sign was held
+        json!([
+            ["-10", 56, "1 EUR 2026-01-02"],
+            ["-5", 57, "2 EUR 2026-01-04"],
+            ["2", 58, "2 EUR 2026-01-04"]
+        ]),
+        // an empty cost in the place it was written
+        json!([
+            ["-10", 61, "1 EUR 2026-01-02"],
+            ["-10", 62, "2 EUR 2026-01-03"],
+            ["-5", 63, "3 EUR 2026-01-04"]
+        ]),
+        // another cost currency, with nothing held before
+        json!([
+            ["5", 66, "1 EUR 2026-01-04"],
+            ["-3", 67, "1 USD 2026-01-04"]
+        ]),
+        // the lot added with other digits shows them when it is reduced later
+        json!([["5", 71, "1.0 EUR 2026-01-04"]]),
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for (at, expected) in expected.iter().enumerate() {
+        assert_eq!(&json!(stock(at)), expected, "transaction {at}");
+    }
+}
+
+#[test]
+fn a_lot_added_after_selling_out_gives_a_price_with_the_digits_written() {
+    let ledger = ledgermill::load(&[file("b.beancount", &probe("booking-sold-out-then-more"))]);
+    let added: Vec<String> = ledger
+        .prices()
+        .iter()
+        .filter(|p| p.date == "2026-01-04" && ["CCC", "DDD"].contains(&&*p.commodity))
+        .map(|p| format!("{} {}", p.commodity, p.rate.quantity))
+        .collect();
+    assert_eq!(added, ["DDD 1.0", "CCC 1.0"]);
+}
+
+#[test]
+fn booking_refuses_what_the_reference_refuses() {
+    for (name, line, reason) in [
+        ("booking-short-lots-not-enough", 10, "not-enough-lots"),
+        ("booking-sold-out-lot-left", 8, "no-matching-lot"),
+        ("booking-sold-out-other-currency", 7, "no-matching-lot"),
+        ("booking-bought-back-other-currency", 7, "no-matching-lot"),
+        (
+            "booking-sold-short-before-selling-out",
+            7,
+            "no-matching-lot",
+        ),
+        ("booking-empty-cost-written-first", 10, "no-matching-lot"),
+        ("booking-lots-of-both-signs", 14, "not-enough-lots"),
+    ] {
+        assert_eq!(
+            short_findings("b.beancount", &probe(name)),
+            json!([[line, "booking-error", reason]]),
+            "{name}"
+        );
+    }
+    // The reference blames the posting; any line of the transaction will do here.
+    let findings = short_findings("b.beancount", &probe("booking-sold-out-open-cost-and-gain"));
+    assert_eq!(findings[0][1], json!("booking-error"));
+    assert_eq!(findings.as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn lots_of_both_signs_are_each_reduced_only_by_the_other_sign() {
+    let rows = beancount_rows("b.beancount", &probe("booking-lots-of-both-signs"));
+    assert_eq!(
+        postings_of(&rows, 1)[0],
+        json!(["Assets:Stock", "1", 9, "2 EUR 2026-01-02"])
+    );
+    assert_eq!(
+        postings_of(&rows, 2)[0],
+        json!(["Assets:Stock", "-7", 12, "1 EUR 2026-01-02"])
+    );
+}
+
+#[test]
+fn two_open_costs_after_selling_out_are_refused_as_unsupported() {
+    let journal = include_str!(
+        "../../../spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount"
+    );
+    assert_eq!(
+        short_findings("b.beancount", journal),
+        json!([[7, "unsupported-syntax", "inferred-cost"]])
+    );
+}
+
+#[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");
     let rows = beancount_rows("o.beancount", journal);

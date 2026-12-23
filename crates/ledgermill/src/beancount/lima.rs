@@ -1162,17 +1162,50 @@ impl Books {
         self.method_of(account) == Method::Average
     }
 
-    /// Whether a posting of these units adds a lot: the account holds none of the commodity with
-    /// the opposite sign (which the posting would reduce).
-    pub(super) fn adds_lot(&self, account: &str, currency: &str, units: &Number) -> bool {
-        let negative = units.is_negative();
-        self.inventory.get(account).is_none_or(|positions| {
-            !positions.iter().any(|p| {
-                &*p.currency == currency
-                    && !p.units.is_zero()
-                    && p.units.is_sign_negative() != negative
+    /// For each posting of a transaction, in the order written, whether it adds a lot: its account
+    /// holds none of the commodity with the opposite sign (which the posting would reduce), or the
+    /// earlier postings have reduced all of it. `None` stands for a posting that has no cost, or
+    /// lacks its units or its currency; it adds none.
+    ///
+    /// The booking crate decides the same from the earlier postings of the same currency group
+    /// (spec/beancount/lots-and-booking.md). The groups need no telling apart here: a transaction
+    /// in which another group's reductions would change an answer cannot be booked.
+    pub(super) fn adds_lots<'a>(
+        &self,
+        postings: impl Iterator<Item = Option<(&'a str, &'a str, &'a Number)>>,
+    ) -> Vec<bool> {
+        // What the postings so far took from the lots, by account, commodity and their own sign.
+        let mut taken: HashMap<(&str, &str, bool), rust_decimal::Decimal> = HashMap::default();
+        postings
+            .map(|posting| {
+                let Some((account, currency, units)) = posting else {
+                    return false;
+                };
+                let negative = units.is_negative();
+                let held = self
+                    .inventory
+                    .get(account)
+                    .into_iter()
+                    .flat_map(|positions| positions.iter())
+                    .filter(|p| {
+                        &*p.currency == currency
+                            && !p.units.is_zero()
+                            && p.units.is_sign_negative() != negative
+                    })
+                    .fold(rust_decimal::Decimal::ZERO, |sum, p| {
+                        sum.saturating_add(p.units.abs())
+                    });
+                let taken = taken.entry((account, currency, negative)).or_default();
+                let adds = *taken >= held;
+                // Under NONE booking nothing is matched, so nothing is taken.
+                if !adds && self.method_of(account) != Method::None {
+                    // Units the crate cannot hold are refused when the postings are booked.
+                    let units = to_decimal(units).map_or(rust_decimal::Decimal::MAX, |d| d.abs());
+                    *taken = taken.saturating_add(units);
+                }
+                adds
             })
-        })
+            .collect()
     }
 
     /// Book the postings of a transaction that has no cost and no price, without the booking
@@ -1284,41 +1317,17 @@ impl Books {
         }
         // A lot added here shows the cost as written, even when an equal lot is held with other
         // digits; a reduction shows the digits of the lot held.
-        let adds: Vec<bool> = feed
-            .iter()
-            .map(|f| match (&f.cost, &f.units, &f.currency) {
-                (Some(_), Some(units), Some(currency)) => {
-                    self.adds_lot(&f.account, currency, units)
-                }
-                _ => false,
-            })
-            .collect();
+        let adds = self.adds_lots(feed.iter().map(|f| match (&f.cost, &f.units, &f.currency) {
+            (Some(_), Some(units), Some(currency)) => {
+                Some((f.account.as_str(), currency.as_str(), units))
+            }
+            _ => None,
+        }));
         let postings: Vec<PostingIn> = feed
             .iter()
             .map(to_posting)
             .collect::<Option<_>>()
             .ok_or(BookFailure::TooPrecise)?;
-        // A negative posting with a cost, in an account that holds none of its commodity, adds a
-        // negative lot; the crate would call it a reduction of a missing lot. A zero position of
-        // that commodity makes it an addition (spec/beancount/lots-and-booking.md).
-        for (f, p) in feed.iter().zip(&postings) {
-            let (Some(currency), Some(_), Some(units)) = (&p.currency, &f.cost, &p.units) else {
-                continue;
-            };
-            if units.is_sign_negative() {
-                let positions = self.inventory.entry(p.account.clone()).or_default();
-                if !positions.iter().any(|pos| &pos.currency == currency) {
-                    positions
-                        .accumulate(
-                            rust_decimal::Decimal::ZERO,
-                            currency.clone(),
-                            None,
-                            booking::Booking::Strict,
-                        )
-                        .map_err(|_| BookFailure::TooPrecise)?;
-                }
-            }
-        }
         let refs: Vec<&PostingIn> = postings.iter().collect();
         let inventory = &self.inventory;
         let lookup = |account: Arc<str>| inventory.get(&account);
@@ -1350,7 +1359,12 @@ impl Books {
         }
         let booked = result.map_err(|e| failure(&e))?;
         // Remember the written cost of every new lot before looking any up.
-        for f in feed {
+        for (f, adds) in feed.iter().zip(&adds) {
+            // A reduction that names a cost does not write the cost of a lot (under NONE booking
+            // every cost is a lot's).
+            if !adds && self.method_of(&f.account) != Method::None {
+                continue;
+            }
             let Some(cost) = &f.cost else { continue };
             let (Some(per_unit), Some(currency)) = (&cost.per_unit, &cost.currency) else {
                 continue;

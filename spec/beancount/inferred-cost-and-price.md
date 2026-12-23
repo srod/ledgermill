@@ -12,9 +12,9 @@ reference's booking code in a tool crash); a human should check that it only rec
 
 ### Inferred cost
 
-A posting that **adds** a lot (positive units, or negative units into an account that holds none
-of that commodity, which adds a negative lot, see lots-and-booking.md) may leave the cost number
-out. Any spec without a number does: `{}`, `{EUR}`, `{"lot1"}`, `{2025-12-30}`, `{ , "lot1"}`
+A posting that **adds** a lot (the account holds none of that commodity with the opposite sign,
+or the earlier postings of the transaction have reduced all of it; see lots-and-booking.md) may
+leave the cost number out. Any spec without a number does: `{}`, `{EUR}`, `{"lot1"}`, `{2025-12-30}`, `{ , "lot1"}`
 (a leading comma is allowed), `{{}}`. The cost per unit is then the figure that balances the
 rest of the transaction in the cost currency:
 
@@ -26,7 +26,7 @@ division). The date is the transaction's unless one is written, the label as wri
 price, if any, is kept as written (`4 BTC {} @ 13 EUR` is cost `12.50`, price `13`). Other
 postings that carry a price count by their weight (`-10.00 USD @ 5 EUR` pays `50 EUR`).
 
-A posting that **reduces** (the account holds the commodity with units of the opposite sign) is
+A posting that **reduces** (units of the opposite sign are still held when its turn comes) is
 not an inference: `{}` there selects lots as usual.
 
 The currency of the cost: the one written; else the price's currency (`{} @ 13 USD` is a cost in

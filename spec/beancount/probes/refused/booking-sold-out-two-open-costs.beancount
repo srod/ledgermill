@@ -1,0 +1,10 @@
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "buy"
+  Assets:Stock   10 AAA {1 EUR}
+  Assets:Bank   -10 EUR
+2026-01-04 * "sell out by date, then sell short by date"
+  Assets:Stock  -10 AAA {2026-01-02}
+  Assets:Stock   -5 AAA {2026-01-04}
+  Assets:Bank    15 EUR

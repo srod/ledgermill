@@ -1,0 +1,10 @@
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "buy"
+  Assets:Stock   10 AAA {1 EUR}
+  Assets:Bank   -10 EUR
+2026-01-04 * "the extra sale is written first, so the lot is still held"
+  Assets:Stock   -5 AAA {2 EUR}
+  Assets:Stock  -10 AAA {1 EUR}
+  Assets:Bank    20 EUR

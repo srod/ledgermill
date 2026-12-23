@@ -68,13 +68,14 @@ Also refused, without a probe because nothing needs a reference to confirm it:
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/booking-sold-out-two-open-costs.beancount` (inferred-cost), `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
 ```sh
 spec/beancount/show.sh spec/beancount/probes/refused/average-booking.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/booking-result-too-large.beancount
+spec/beancount/show.sh spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-merge.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/include.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-operands-too-large.beancount
@@ -219,4 +220,15 @@ plugin-implicit-prices-config (`show-implicit.sh`; the same marker line is print
 
 ```text
 bean-check: <load>:0: Error applying plugin "beancount.plugins.implicit_prices": [traceback hidden]
+```
+
+booking-sold-out-two-open-costs:
+
+```text
+bean-check: (no output, exit 0)
+7a1e81,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,5
+7a1e81,Assets:Bank,,-10,EUR,,,,,,,6
+179013,Assets:Stock,,-10,AAA,1,EUR,2026-01-02,,,,8
+179013,Assets:Stock,,-5,AAA,1,EUR,2026-01-04,,,,9
+179013,Assets:Bank,,15,EUR,,,,,,,10
 ```
