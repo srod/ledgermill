@@ -54,6 +54,8 @@ jobs:
       - uses: bnjbvr/cargo-machete@v0.9.2
       - uses: crate-ci/typos@v1.51.1
       - run: scripts/no-private-tracker-ids.sh
+      - name: Every Beancount probe has a row in check-verdicts.md
+        run: spec/beancount/verdicts.sh --check
 
   wasm:
     runs-on: ubuntu-24.04

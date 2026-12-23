@@ -29,6 +29,9 @@ If `git diff` then shows no change to this file, the note was already current. E
 `## Output` heading on is generated: change the script, not the table. Without `--write` the script prints the same
 text to stdout, and it takes journal names to print only those.
 
+Run it after adding, renaming or removing a probe: CI runs `spec/beancount/verdicts.sh --check`, which fails when a
+journal has no row or a row has no journal. Run it after editing one too, as CI compares the names, not the verdicts.
+
 How to read it:
 
 - The last column is the first error line `bean-check` printed. Directories are cut from file names, and the entry
