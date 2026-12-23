@@ -37,6 +37,8 @@ import {
   holdingQuestions,
   holdingsInOrder,
   localToday,
+  LOADS,
+  unstableMethods,
   oursAsRows,
   compareFirstError,
   compareRejection,
@@ -1172,5 +1174,41 @@ describe("runBeancountTool", () => {
     expect(verdict.status).toBe("FAIL");
     expect(verdict.note).toContain("traceback");
     expect(verdict.note).not.toContain("teapot");
+  });
+});
+
+describe("a journal loaded several times", () => {
+  const c = { file: "made-up.beancount", content: "", end: "2026-01-01" };
+  /** A ledger whose `check()` is `check()` and whose other answers are all `[]`. */
+  const ledger = (check: () => string) => {
+    const same = () => "[]";
+    return { transactions: same, postings: same, prices: same, check, atCost: same, value: same, holdings: same, free: () => {} };
+  };
+
+  test("names no method when every load answers the same, a refusal included", () => {
+    const refused = () => {
+      throw new Error("refused");
+    };
+    expect(unstableMethods(() => ledger(refused), c)).toEqual([]);
+  });
+
+  test("names a method that answers or throws otherwise on the last load only", () => {
+    for (const last of [() => "[1]", () => { throw new Error("no"); }]) {
+      let loads = 0;
+      const found = unstableMethods(() => {
+        const at = ++loads;
+        return ledger(() => (at === LOADS ? last() : "[]"));
+      }, c);
+      expect(found).toEqual(["check"]);
+    }
+  });
+
+  test("names load when only some loads throw", () => {
+    let loads = 0;
+    const found = unstableMethods(() => {
+      if (++loads === 2) throw new Error("no");
+      return ledger(() => "[]");
+    }, c);
+    expect(found).toEqual(["load"]);
   });
 });

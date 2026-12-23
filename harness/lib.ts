@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { type Case, calls, type Ledger } from "./engine.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -241,6 +242,57 @@ async function referenceRoots(path: string): Promise<AccountRoots> {
 async function rootsDifference(path: string, ours: AccountRoots | null): Promise<string | null> {
   const theirs = await referenceRoots(path);
   return firstDiff(theirs, ours) === null ? null : `roots: bean ${JSON.stringify(theirs)} ours ${JSON.stringify(ours)}`;
+}
+
+/**
+ * How often a journal is loaded to ask whether it always answers the same. An answer that is one of two at even odds comes out
+ * the same every time with probability 2^(1 - LOADS), under 1 in 100 from 8 loads on.
+ */
+export const LOADS = 8;
+
+/** What `ask` gives, or what it throws, as one text. */
+const outcome = (ask: () => string): string => {
+  try {
+    return ask();
+  } catch (error) {
+    return `threw: ${error instanceof Error ? error.message : String(error)}`;
+  }
+};
+
+/**
+ * Load a journal `LOADS` times through `load` and ask every method of it each time: the methods whose answer (or thrown error,
+ * the one of `load` included) is not the same on every load, or an empty list.
+ */
+export function unstableMethods(load: () => Ledger, c: Case): string[] {
+  const first = new Map<string, string>();
+  const unstable = new Set<string>();
+  const note = (method: string, answer: string) => {
+    if (!first.has(method)) first.set(method, answer);
+    else if (first.get(method) !== answer) unstable.add(method);
+  };
+  for (let i = 0; i < LOADS; i++) {
+    let ledger: Ledger | undefined;
+    note(
+      "load",
+      outcome(() => {
+        ledger = load();
+        return "loaded";
+      }),
+    );
+    if (!ledger) continue;
+    const loaded = ledger;
+    for (const [method, call] of Object.entries(calls)) note(method, outcome(() => call(loaded, c)));
+    loaded.free();
+  }
+  return [...unstable];
+}
+
+/** `unstableMethods` of the files of a case, valued at their last date. */
+function unstableFiles(paths: string[]): string[] {
+  const files = paths.map((name) => ({ name, content: readFileSync(name, "utf8") }));
+  const dates = files.flatMap((f) => f.content.match(/^\d{4}-\d\d-\d\d/gm) ?? []).sort();
+  const c = { file: paths[0] ?? "", content: files[0]?.content ?? "", end: dates.at(-1) ?? localToday() };
+  return unstableMethods(() => wasm.load(JSON.stringify(files)), c);
 }
 
 /** What `atCost()` or `value()` of our wasm gave: transactions, a refusal (the finding the core returned) or a crash. */
@@ -577,10 +629,11 @@ export function compareRejection(ref: { message: string; first: Position | null 
 }
 
 /** The verdict of a Beancount case, and whether bean-check accepts the journal and we list what bean-query lists (the other reads start from there). */
-async function compareBeancountCase(path: string): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded }> {
+async function compareBeancountCase(path: string): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted: boolean }> {
   const rejection = await runBeanCheck(path);
   const ours = runOurs([path]);
-  const no = (verdict: Verdict) => ({ verdict, agreed: false });
+  const accepted = !rejection;
+  const no = (verdict: Verdict) => ({ verdict, agreed: false, accepted });
   if ("thrown" in ours) return no({ status: "FAIL", note: `wasm threw: ${ours.thrown}` });
   const errors = ours.findings.filter((f) => f.severity === "error");
   const unsupported = ours.findings.find((f) => f.code === "unsupported-syntax");
@@ -599,7 +652,7 @@ async function compareBeancountCase(path: string): Promise<{ verdict: Verdict; a
   const postingsDiff = firstDiff(postingBasenames(ref.postings), postingBasenames(ours.postings));
   if (postingsDiff) return no({ status: "FAIL", note: `postings: ${postingsDiff}` });
   if (rejection) return no({ status: "PASS", note: "both fail, same first error, same lists" });
-  return { verdict: { status: "PASS", note: "" }, agreed: true, ours };
+  return { verdict: { status: "PASS", note: "" }, agreed: true, ours, accepted };
 }
 
 // ───────────── format ─────────────
@@ -813,7 +866,7 @@ export async function compareCase(paths: string[], ignorePlaces = false): Promis
 }
 
 /** The verdict of a hledger case, and whether hledger accepts the journal and we agree with it (the other comparisons start from there). */
-async function compareRaw(paths: string[], ignorePlaces: boolean): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded }> {
+async function compareRaw(paths: string[], ignorePlaces: boolean): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted?: boolean }> {
   const [first] = paths;
   if (first !== undefined && paths.length === 1 && isBeancountPath(first)) return compareBeancountCase(first);
   const ref = await runHledger(paths);
@@ -1766,6 +1819,8 @@ export type Comparison = {
   format?: "beancount";
   /** A set of several ledgers (`compareMulti`): `holdings` and the rest are the set's. */
   multi?: true;
+  /** A Beancount file on its own: whether bean-check accepts it. */
+  accepted?: boolean;
 };
 
 /**
@@ -1779,15 +1834,22 @@ export async function compareAll(
   queries?: Query[],
   { plainledger = false, holdings = false }: { plainledger?: boolean; holdings?: boolean | HoldingQuestion[] } = {},
 ): Promise<Comparison> {
+  // Asked here, where every journal is loaded for comparison: the other comparisons read one load, which says nothing if the next
+  // one answers otherwise.
+  const unstable = unstableFiles(paths);
+  if (unstable.length > 0) {
+    const raw: Verdict = { status: "FAIL", note: `answers differ between loads: ${unstable.map((m) => `${m}()`).join(", ")}` };
+    return { raw, cost: null, values: [], postings: null, prices: null, holdings: [], plainledger: null };
+  }
   // A set of several ledgers is compared as a set; each file's format is asked of it alone, in the cases for that file.
   if (isMultiLedger(paths)) return compareMulti(paths, ignorePlaces, queries, holdings);
   // Asked of every case, whatever the other comparisons say: formatting must hold for a journal the reference rejects too.
   const formatCheck = await compareFormat(paths);
-  const { verdict: raw, agreed, ours } = await compareRaw(paths, ignorePlaces);
-  if (!agreed || !ours) return { raw, cost: null, values: [], postings: null, prices: null, holdings: [], plainledger: null, formatCheck };
+  const { verdict: raw, agreed, ours, accepted } = await compareRaw(paths, ignorePlaces);
+  if (!agreed || !ours) return { raw, cost: null, values: [], postings: null, prices: null, holdings: [], plainledger: null, formatCheck, accepted };
   const [only] = paths;
   if (only !== undefined && paths.length === 1 && isBeancountPath(only))
-    return { ...(await compareBeancountReads(only, ours, raw, { queries, holdings })), formatCheck };
+    return { ...(await compareBeancountReads(only, ours, raw, { queries, holdings })), formatCheck, accepted };
   const postings = await comparePostings(paths, ours.postings);
   const prices = await comparePrices(paths, ours.prices);
   const cost = await compareCost(paths, ignorePlaces);
