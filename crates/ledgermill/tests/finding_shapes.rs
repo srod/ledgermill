@@ -299,6 +299,11 @@ fn beancount_refused_constructs() {
                 "option \"tolerance_multiplier\" \"1\"\n",
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":1,"details":{"construct":"option","name":"tolerance_multiplier"},"message":"This option is not supported yet."}"#,
             ),
+            // No name can be read, so there is no `name` key.
+            (
+                "option \"unterminated\n",
+                r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":1,"details":{"construct":"option"},"message":"This option is not supported yet."}"#,
+            ),
             (
                 &transaction("  Assets:A  12345678901234567890123 EUR\n  Assets:B\n"),
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":5,"details":{"construct":"number-too-large"},"message":"This number is too large to handle."}"#,
@@ -660,6 +665,10 @@ fn a_holdings_query_is_read_from_json() {
     assert_eq!(
         HoldingsQuery::from_json(r#"{"commodity":"EUR","end":"soon","today":"later"}"#).unwrap(),
         asked("EUR", Some("soon"), "later")
+    );
+    assert_eq!(
+        HoldingsQuery::from_json(r#"{"commodity":"EUR","end":null,"today":"2026-01-01"}"#).unwrap(),
+        asked("EUR", None, "2026-01-01")
     );
     for (query, value, reason) in [
         ("{", "{", "EOF while parsing an object at line 1 column 1"),
