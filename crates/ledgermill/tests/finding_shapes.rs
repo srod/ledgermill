@@ -161,7 +161,13 @@ fn hledger_parse_errors_warnings_and_rule_postings() {
             ),
         ],
     );
-    // Only the postings of a rule carry their text.
+    // A posting line that is not read carries its text, in a transaction as in a rule.
+    assert_eq!(
+        reported("x.journal", "2026-01-01 t\n  a  1 EUR EUR\n  b\n"),
+        [
+            r#"{"code":"parse-error","severity":"error","file":"x.journal","line":2,"details":{"text":"a  1 EUR EUR"},"message":"Unexpected text after the amount."}"#
+        ]
+    );
     assert_eq!(
         reported("x.journal", "= a\n  b  1 EUR EUR\n"),
         [
