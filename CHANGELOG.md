@@ -30,6 +30,8 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Added
 
+- `HoldingsQuery::from_json` reads the query of `holdings()` from JSON, and gives the `invalid-argument` finding
+  (`argument: query`) the wasm binding gave for text that is not a query.
 - Beancount: `plugin "beancount.plugins.sellgains"` is built. A transaction with a posting that has a cost and a price is
   checked: minus units times the absolute price over those postings, against the weights of the postings with no cost under the
   Assets, Liabilities, Equity or Expenses root (as named at the end of the file). A currency that differs by more

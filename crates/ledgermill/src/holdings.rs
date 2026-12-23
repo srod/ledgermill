@@ -57,6 +57,24 @@ fn invalid_argument(argument: Argument, value: &str) -> Finding {
     .unlocated()
 }
 
+impl HoldingsQuery {
+    /// The query written as a JSON object `{ "commodity", "end", "today" }`, where `end` may be
+    /// left out or `null`. The dates are not checked here: [`Ledger::holdings`] does that.
+    ///
+    /// # Errors
+    ///
+    /// A finding with code `invalid-argument` (details `argument`: `query`, `value`: `json` as
+    /// given) for text that is not that object.
+    pub fn from_json(json: &str) -> Result<HoldingsQuery, Finding> {
+        serde_json::from_str(json).map_err(|error| {
+            let argument = Argument::Query {
+                error: error.to_string(),
+            };
+            invalid_argument(argument, json)
+        })
+    }
+}
+
 /// The amounts valued in `target`: one in `target`, or with no path of prices to it, stays; the
 /// others are multiplied by the rate of the path at full precision. Amounts that end in the same
 /// commodity are added.

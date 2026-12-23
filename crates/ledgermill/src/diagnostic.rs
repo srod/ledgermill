@@ -91,6 +91,11 @@ pub(crate) enum Argument {
     Date,
     End,
     Today,
+    /// The whole holdings query, given as JSON.
+    Query {
+        /// What the reader of the JSON said.
+        error: String,
+    },
 }
 
 impl Argument {
@@ -99,6 +104,7 @@ impl Argument {
             Argument::Date => "date",
             Argument::End => "end",
             Argument::Today => "today",
+            Argument::Query { .. } => "query",
         }
     }
 }
@@ -196,9 +202,12 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { reason, .. } => (*reason).into(),
             Diagnostic::UnsupportedSyntax { construct, .. } => construct.message().into(),
             Diagnostic::IgnoredSyntax(ignored) => ignored.message().into(),
-            Diagnostic::InvalidArgument { argument, .. } => {
-                format!("The {} is not a YYYY-MM-DD date.", argument.id())
-            }
+            Diagnostic::InvalidArgument { argument, .. } => match argument {
+                Argument::Date | Argument::End | Argument::Today => {
+                    format!("The {} is not a YYYY-MM-DD date.", argument.id())
+                }
+                Argument::Query { error } => format!("The holdings query is not valid: {error}"),
+            },
             Diagnostic::HledgerAssertionFailed {
                 account,
                 commodity,

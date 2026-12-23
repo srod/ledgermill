@@ -652,6 +652,34 @@ fn an_argument_that_is_not_a_date_has_no_location() {
 }
 
 #[test]
+fn a_holdings_query_is_read_from_json() {
+    assert_eq!(
+        HoldingsQuery::from_json(r#"{"commodity":"EUR","today":"2026-01-01"}"#).unwrap(),
+        asked("EUR", None, "2026-01-01")
+    );
+    assert_eq!(
+        HoldingsQuery::from_json(r#"{"commodity":"EUR","end":"soon","today":"later"}"#).unwrap(),
+        asked("EUR", Some("soon"), "later")
+    );
+    for (query, value, reason) in [
+        ("{", "{", "EOF while parsing an object at line 1 column 1"),
+        ("{}", "{}", "missing field `commodity` at line 1 column 2"),
+        (
+            r#"{"commodity":"EUR"}"#,
+            r#"{\"commodity\":\"EUR\"}"#,
+            "missing field `today` at line 1 column 19",
+        ),
+    ] {
+        assert_eq!(
+            refusal(HoldingsQuery::from_json(query)),
+            format!(
+                r#"{{"code":"invalid-argument","severity":"error","file":"","line":0,"details":{{"argument":"query","value":"{value}"}},"message":"The holdings query is not valid: {reason}"}}"#
+            )
+        );
+    }
+}
+
+#[test]
 fn valuing_in_no_commodity_is_refused() {
     let expected = r#"{"code":"unsupported-syntax","severity":"error","file":"","line":0,"details":{"construct":"value-without-commodity"},"message":"Valuing in no commodity is not supported."}"#;
     for name in ["x.journal", "x.beancount"] {
