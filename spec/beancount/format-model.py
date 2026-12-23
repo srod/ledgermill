@@ -19,6 +19,9 @@ import sys
 import tempfile
 import unicodedata
 from collections import Counter
+from pathlib import Path
+
+RUN_REF = Path(__file__).resolve().with_name("run-ref.sh")
 
 
 def ranges(wanted):
@@ -162,7 +165,9 @@ def run_bean_format(text):
     with tempfile.NamedTemporaryFile("w", suffix=".beancount", encoding="utf-8", newline="") as f:
         f.write(text)
         f.flush()
-        r = subprocess.run(["bean-format", f.name], capture_output=True)
+        r = subprocess.run([RUN_REF, "bean-format", f.name], capture_output=True)
+    if r.returncode in (126, 127):  # the tool cannot run: every file would count as skipped, and nothing as wrong
+        sys.exit(r.stderr.decode("utf-8", "replace").strip())
     return r.stdout.decode("utf-8") if r.returncode == 0 else None
 
 
