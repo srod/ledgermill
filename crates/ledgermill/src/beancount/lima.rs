@@ -1174,29 +1174,39 @@ impl Books {
         &self,
         postings: impl Iterator<Item = Option<(&'a str, &'a str, &'a Number)>>,
     ) -> Vec<bool> {
-        // What the postings so far took from the lots, by account, commodity and their own sign.
-        let mut taken: HashMap<(&str, &str, bool), rust_decimal::Decimal> = HashMap::default();
+        // By account, commodity and the postings' own sign: what the postings so far took from
+        // the lots, and what those lots held. Only a later posting needs the latter, so that
+        // a first one stops at the first lot it finds.
+        let mut tallies: HashMap<(&str, &str, bool), (rust_decimal::Decimal, Option<_>)> =
+            HashMap::default();
         postings
             .map(|posting| {
                 let Some((account, currency, units)) = posting else {
                     return false;
                 };
                 let negative = units.is_negative();
-                let held = self
-                    .inventory
-                    .get(account)
-                    .into_iter()
-                    .flat_map(|positions| positions.iter())
-                    .filter(|p| {
-                        &*p.currency == currency
-                            && !p.units.is_zero()
-                            && p.units.is_sign_negative() != negative
-                    })
-                    .fold(rust_decimal::Decimal::ZERO, |sum, p| {
-                        sum.saturating_add(p.units.abs())
-                    });
-                let taken = taken.entry((account, currency, negative)).or_default();
-                let adds = *taken >= held;
+                let opposite = || {
+                    self.inventory
+                        .get(account)
+                        .into_iter()
+                        .flat_map(|positions| positions.iter())
+                        .filter(|p| {
+                            &*p.currency == currency
+                                && !p.units.is_zero()
+                                && p.units.is_sign_negative() != negative
+                        })
+                };
+                let (taken, held) = tallies.entry((account, currency, negative)).or_default();
+                let adds = if taken.is_zero() {
+                    opposite().next().is_none()
+                } else {
+                    *taken
+                        >= *held.get_or_insert_with(|| {
+                            opposite().fold(rust_decimal::Decimal::ZERO, |sum, p| {
+                                sum.saturating_add(p.units.abs())
+                            })
+                        })
+                };
                 // Under NONE booking nothing is matched, so nothing is taken.
                 if !adds && self.method_of(account) != Method::None {
                     // Units the crate cannot hold are refused when the postings are booked.
