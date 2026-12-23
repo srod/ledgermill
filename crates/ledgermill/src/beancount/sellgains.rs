@@ -9,8 +9,8 @@
 use super::book::BookedPosting;
 use super::check;
 use super::pydec::Num;
+use crate::diagnostic::Diagnostic;
 use crate::model::AccountRoots;
-use serde_json::{Value, json};
 
 /// The module name that turns the plugin on.
 pub(super) const MODULE: &str = "beancount.plugins.sellgains";
@@ -26,18 +26,14 @@ pub(super) struct Mismatch {
 }
 
 impl Mismatch {
-    /// The three sums for a finding: a list of `{commodity, quantity}` each.
-    pub(super) fn details(&self) -> Value {
-        let list = |sums: &Sums| -> Vec<Value> {
-            sums.iter()
-                .map(|(c, n)| json!({ "commodity": c, "quantity": n.plain() }))
-                .collect()
-        };
-        json!({
-            "expected": list(&self.expected),
-            "proceeds": list(&self.proceeds),
-            "difference": list(&self.difference),
-        })
+    /// The finding's payload: the three sums, their numbers written out.
+    pub(super) fn diagnostic(&self) -> Diagnostic {
+        let list = |sums: &Sums| sums.iter().map(|(c, n)| (c.clone(), n.plain())).collect();
+        Diagnostic::ProceedsMismatch {
+            expected: list(&self.expected),
+            proceeds: list(&self.proceeds),
+            difference: list(&self.difference),
+        }
     }
 }
 

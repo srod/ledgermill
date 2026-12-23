@@ -3,8 +3,9 @@
 
 use crate::date::Date;
 use crate::decimal::{DIVISION_PLACES, Decimal};
+use crate::diagnostic::Diagnostic;
 use crate::model::Finding;
-use crate::problem::unsupported_finding;
+use crate::problem::Unsupported;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// One `P` line: on `date`, one unit of `from` was worth `rate` of `to`.
@@ -120,12 +121,7 @@ impl Graph {
                 PathRate::Found(rate) => Some(rate),
                 PathRate::None => None,
                 PathRate::TooLarge => {
-                    return Err(unsupported_finding(
-                        "number-too-large",
-                        "A price path produces a number too large to handle.",
-                        "",
-                        0,
-                    ));
+                    return Err(Diagnostic::unsupported(Unsupported::PricePathTooLarge).unlocated());
                 }
             };
             rates.insert(from.to_string(), resolved);

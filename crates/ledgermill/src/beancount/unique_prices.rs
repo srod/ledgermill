@@ -13,9 +13,10 @@ use super::implicit_prices;
 use super::plain::{Day, Item};
 use super::plugins::{self, Plugin};
 use super::pydec::Num;
+use crate::diagnostic::{Diagnostic, PriceEntry};
 use crate::model::{Finding, SourceFile};
+use crate::problem::Unsupported;
 use foldhash::HashMap;
-use serde_json::{Value, json};
 use std::cmp::Ordering;
 
 /// The module name that turns the plugin on.
@@ -274,7 +275,7 @@ pub(super) fn findings_by_line(
     items: &[&[Item]],
     implicit: Option<&implicit_prices::Run>,
     files: &[&SourceFile],
-) -> Result<Vec<Vec<Finding>>, &'static str> {
+) -> Result<Vec<Vec<Finding>>, Unsupported> {
     // For each line, how many `implicit_prices` lines come before it.
     let mut before = 0;
     let mut runs_before: Vec<usize> = Vec::new();
@@ -289,7 +290,7 @@ pub(super) fn findings_by_line(
         return Ok(Vec::new());
     }
     if implicit.is_some_and(|run| !run.fits(before)) {
-        return Err("implicit-prices-limit");
+        return Err(Unsupported::ImplicitPricesLimit);
     }
     let mut lines_left: HashMap<usize, usize> = HashMap::default();
     for runs in &runs_before {
@@ -301,7 +302,9 @@ pub(super) fn findings_by_line(
     let mut reports: HashMap<usize, Vec<Finding>> = HashMap::default();
     for (&runs, &lines) in &lines_left {
         let limit = budget.checked_div(lines).unwrap_or(0);
-        let found = walk.report(runs, limit).ok_or("unique-prices-limit")?;
+        let found = walk
+            .report(runs, limit)
+            .ok_or(Unsupported::UniquePricesLimit)?;
         let held: usize = found.iter().map(|d| d.entries.len()).sum();
         budget = budget.saturating_sub(held.saturating_mul(lines));
         reports.insert(runs, found.iter().map(|d| to_finding(d, files)).collect());
@@ -320,26 +323,20 @@ pub(super) fn findings_by_line(
 
 fn to_finding(d: &Disagreement, files: &[&SourceFile]) -> Finding {
     let name_of = |file: usize| files.get(file).map_or("", |f| f.name.as_str());
-    let entries: Vec<Value> = d
+    let entries = d
         .entries
         .iter()
-        .map(|&(file, line, rate)| {
-            json!({ "file": name_of(file), "line": line, "rate": rate.to_string() })
+        .map(|&(file, line, rate)| PriceEntry {
+            file: name_of(file).to_string(),
+            line,
+            rate: rate.to_string(),
         })
         .collect();
-    super::finding(
-        name_of(d.file),
-        d.line,
-        "disagreeing-prices",
-        json!({
-            "commodity": d.currency,
-            "currency": d.quote,
-            "date": d.date.to_string(),
-            "entries": entries,
-        }),
-        format!(
-            "The price entries of {} in {} on {} disagree.",
-            d.currency, d.quote, d.date
-        ),
-    )
+    Diagnostic::DisagreeingPrices {
+        commodity: d.currency.to_string(),
+        currency: d.quote.to_string(),
+        date: d.date.to_string(),
+        entries,
+    }
+    .at(name_of(d.file), d.line, None)
 }

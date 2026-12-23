@@ -16,7 +16,7 @@ pub(super) const MODULE: &str = "beancount.plugins.check_commodity";
 pub(super) const PLACE: &str = "<check_commodity>";
 
 /// What the message says in place of an account for a currency only `price` directives use.
-pub(super) const PRICE_CONTEXT: &str = "Price Directive Context";
+pub(crate) const PRICE_CONTEXT: &str = "Price Directive Context";
 
 /// A currency that is used and not declared.
 pub(super) struct Missing {

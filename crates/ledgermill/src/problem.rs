@@ -1,7 +1,8 @@
 //! What a parser can say about a line it did not accept: either the reference tool would reject
 //! it too (`Invalid`), or it is something ledgermill does not read yet (`Unsupported`).
 
-/// Something ledgermill does not read yet. The reference tool accepts it.
+/// Something ledgermill does not read yet, or a question it does not answer. The reference tool
+/// accepts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsupported {
     Include,
@@ -27,6 +28,38 @@ pub(crate) enum Unsupported {
     /// An account name over 64 KiB, an `apply account` nesting that makes one, or the account
     /// names of a load adding up to more than its work budget allows.
     AccountTooLarge,
+    /// A valuation asked in the empty commodity.
+    ValueWithoutCommodity,
+    /// Conversion postings for which the postings `--cost` drops are not known.
+    CostConversionPostings,
+    /// A chain of prices whose product is too large; on the wire the same as `NumberTooLarge`.
+    PricePathTooLarge,
+    /// A printed holding quantity that cannot be read back.
+    HoldingsSum,
+    /// A zero price in a Beancount pair that is priced both ways.
+    PriceBothWays,
+    /// Beancount arithmetic the parser cannot read.
+    NumberExpression,
+    /// A price to work out next to a cost, or with zero units.
+    InferredPrice,
+    /// A lot cost to work out in a shape that is not built.
+    InferredCost,
+    /// A cost with one part of `#` left out.
+    CostPartial,
+    /// A cost that merges lots (`{*}`).
+    CostMerge,
+    /// A figure with more digits than are handled.
+    NumberTooPrecise,
+    /// Too many `check_commodity` lines, or errors from them.
+    CheckCommodityLimit,
+    /// Too many `implicit_prices` lines, or price entries from them.
+    ImplicitPricesLimit,
+    /// Too many `noduplicates` lines, or errors from them.
+    NoDuplicatesLimit,
+    /// Too many `sellgains` lines, or errors from them.
+    SellGainsLimit,
+    /// Too many `unique_prices` lines, or price entries in their errors.
+    UniquePricesLimit,
 }
 
 impl Unsupported {
@@ -44,6 +77,22 @@ impl Unsupported {
             Unsupported::PriceAnnotation => "price-annotation",
             Unsupported::AliasTooLarge => "alias-too-large",
             Unsupported::AccountTooLarge => "account-too-large",
+            Unsupported::ValueWithoutCommodity => "value-without-commodity",
+            Unsupported::CostConversionPostings => "cost-conversion-postings",
+            Unsupported::PricePathTooLarge => "number-too-large",
+            Unsupported::HoldingsSum => "holdings-sum",
+            Unsupported::PriceBothWays => "price-both-ways",
+            Unsupported::NumberExpression => "number-expression",
+            Unsupported::InferredPrice => "inferred-price",
+            Unsupported::InferredCost => "inferred-cost",
+            Unsupported::CostPartial => "cost-partial",
+            Unsupported::CostMerge => "cost-merge",
+            Unsupported::NumberTooPrecise => "number-too-precise",
+            Unsupported::CheckCommodityLimit => "check-commodity-limit",
+            Unsupported::ImplicitPricesLimit => "implicit-prices-limit",
+            Unsupported::NoDuplicatesLimit => "noduplicates-limit",
+            Unsupported::SellGainsLimit => "sellgains-limit",
+            Unsupported::UniquePricesLimit => "unique-prices-limit",
         }
     }
 
@@ -73,6 +122,42 @@ impl Unsupported {
             Unsupported::AccountTooLarge => {
                 "The account names of this journal are too large to handle."
             }
+            Unsupported::ValueWithoutCommodity => "Valuing in no commodity is not supported.",
+            Unsupported::CostConversionPostings => {
+                "Which postings --cost drops is not known for conversion postings with several priced postings or an assignment."
+            }
+            Unsupported::PricePathTooLarge => "A price path produces a number too large to handle.",
+            Unsupported::HoldingsSum => {
+                "A quantity of a holding could not be read back to be added."
+            }
+            Unsupported::PriceBothWays => {
+                "A price of zero in a pair that is priced both ways is not supported."
+            }
+            Unsupported::NumberExpression => {
+                "This arithmetic is not supported yet: put a sign in front of a sign, or a sum after `~`, in parentheses."
+            }
+            Unsupported::InferredPrice => "A price to work out next to a cost is not supported.",
+            Unsupported::InferredCost => "A lot cost to work out is not supported in this form.",
+            Unsupported::CostPartial => {
+                "A cost with one part of `#` left out is not supported yet."
+            }
+            Unsupported::CostMerge => "Merging lots with {*} is not supported.",
+            Unsupported::NumberTooPrecise => "This number needs more digits than are handled.",
+            Unsupported::CheckCommodityLimit => {
+                "Repeating check_commodity produces too many errors to handle."
+            }
+            Unsupported::ImplicitPricesLimit => {
+                "Repeating implicit_prices produces too many price entries to handle."
+            }
+            Unsupported::NoDuplicatesLimit => {
+                "Repeating noduplicates produces too many errors to handle."
+            }
+            Unsupported::SellGainsLimit => {
+                "Repeating sellgains produces too many errors to handle."
+            }
+            Unsupported::UniquePricesLimit => {
+                "Repeating unique_prices produces too many errors to handle."
+            }
         }
     }
 }
@@ -88,23 +173,4 @@ pub(crate) type Parsed<T> = Result<T, Problem>;
 
 pub(crate) fn invalid<T>(reason: &'static str) -> Parsed<T> {
     Err(Problem::Invalid(reason))
-}
-
-/// The finding `Ledger::at_cost` and `Ledger::value` return for a question they cannot answer
-/// as the reference tool does.
-pub(crate) fn unsupported_finding(
-    construct: &str,
-    message: &str,
-    file: &str,
-    line: u32,
-) -> crate::model::Finding {
-    crate::model::Finding {
-        code: "unsupported-syntax".into(),
-        severity: crate::model::Severity::Error,
-        file: file.into(),
-        line,
-        column: None,
-        details: serde_json::json!({ "construct": construct }),
-        message: message.into(),
-    }
 }
