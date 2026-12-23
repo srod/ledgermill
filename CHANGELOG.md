@@ -15,6 +15,15 @@ All notable changes to ledgermill are written here. The format follows
     some loads and accepted in others.
 
   See `spec/beancount/lots-and-booking.md`.
+- Beancount booking of short positions, and of selling out, is closer to `bean-check`:
+  - buying back a short position held in several lots under FIFO, LIFO or HIFO is no longer refused;
+  - selling more of a commodity after selling all of it in the same transaction adds a short lot (and buying after
+    buying everything back adds a lot), also with `{}`, and keeps the cost as written;
+  - the postings of one currency are booked in the order written, also one whose currency is inferred;
+  - FIFO, LIFO and HIFO reduce only lots of the sign opposite to the posting's, and one currency of a transaction no
+    longer reduces what another has just added.
+
+  See `spec/beancount/lots-and-booking.md`.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;
