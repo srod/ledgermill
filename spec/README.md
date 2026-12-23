@@ -168,9 +168,10 @@ postings has several priced postings or an assignment, so that which postings `-
 `parse-error`, as in hledger. [hledger/syntax.md](hledger/syntax.md) is the published list of
 every construct and its class.
 
-When a posting line, of a transaction or of a rule, cannot be read, its `parse-error` or `unsupported-syntax`
-finding also has `details.text`: the line without its indentation. The other findings of these two codes have no
-`text`.
+When a posting line, of a transaction or of a rule, cannot be read as a posting, its `parse-error` or
+`unsupported-syntax` finding also has `details.text`: the line without its indentation. The other findings of
+these two codes have no `text`, those about a posting's comment or about what aliases and `apply account` make of
+its account name included.
 
 `ignored-syntax` (warning), for hledger: an automated (`=`) or periodic (`~`) rule, read in full and
 left out. `details.construct` is `automated-rule` or `periodic-rule`; one finding per rule, on its
