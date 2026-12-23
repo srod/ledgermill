@@ -83,6 +83,10 @@ fn hledger_refused_constructs() {
                 "2026-01-01 t\n  equity:conversion  -3 X\n  a  3 X @ 2 EUR\n  b  4 Y @ 1 EUR\n  equity:conversion  1 EUR\n  equity:conversion  1 EUR\n  c  -6 EUR\n",
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.journal","line":1,"details":{"construct":"conversion-postings"},"message":"Conversion postings in this arrangement are not supported yet."}"#,
             ),
+            (
+                "~ jan-\n",
+                r#"{"code":"unsupported-syntax","severity":"error","file":"x.journal","line":1,"details":{"construct":"period-expression"},"message":"This period expression is not one ledgermill can tell the reference tool's verdict on."}"#,
+            ),
         ],
     );
     // A regex alias too many, and a prefix longer than an account name may be.
