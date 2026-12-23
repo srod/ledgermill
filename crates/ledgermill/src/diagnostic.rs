@@ -28,6 +28,11 @@ pub(crate) enum Diagnostic {
     },
     /// Something that is read and left out.
     IgnoredSyntax(Ignored),
+    /// An argument of a question that cannot be read.
+    InvalidArgument {
+        argument: Argument,
+        value: String,
+    },
     /// An hledger balance assertion that does not hold.
     HledgerAssertionFailed {
         account: String,
@@ -81,7 +86,32 @@ impl Ignored {
     }
 }
 
+/// The argument of a question that was not accepted.
+pub(crate) enum Argument {
+    Date,
+    End,
+    Today,
+}
+
+impl Argument {
+    fn id(&self) -> &'static str {
+        match self {
+            Argument::Date => "date",
+            Argument::End => "end",
+            Argument::Today => "today",
+        }
+    }
+}
+
 impl Diagnostic {
+    /// A refused construct that no posting line goes with.
+    pub(crate) fn unsupported(construct: Unsupported) -> Self {
+        Diagnostic::UnsupportedSyntax {
+            construct,
+            text: None,
+        }
+    }
+
     /// What a line that was not accepted gives; `text` is the line, where it is reported.
     pub(crate) fn from_problem(problem: Problem, text: Option<&str>) -> Self {
         let text = text.map(str::to_string);
@@ -96,6 +126,7 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { .. } => "parse-error",
             Diagnostic::UnsupportedSyntax { .. } => UNSUPPORTED_SYNTAX,
             Diagnostic::IgnoredSyntax(_) => "ignored-syntax",
+            Diagnostic::InvalidArgument { .. } => "invalid-argument",
             Diagnostic::HledgerAssertionFailed { .. } => "assertion-failed",
             Diagnostic::AssignmentWithPostingDate { .. } => "assignment-with-posting-date",
             Diagnostic::ConversionPostingWithCost
@@ -109,6 +140,7 @@ impl Diagnostic {
             Diagnostic::IgnoredSyntax(_) => Severity::Warning,
             Diagnostic::HledgerParseError { .. }
             | Diagnostic::UnsupportedSyntax { .. }
+            | Diagnostic::InvalidArgument { .. }
             | Diagnostic::HledgerAssertionFailed { .. }
             | Diagnostic::AssignmentWithPostingDate { .. }
             | Diagnostic::ConversionPostingWithCost
@@ -124,6 +156,9 @@ impl Diagnostic {
                 with_text(json!({ "construct": construct.id() }), text.as_deref())
             }
             Diagnostic::IgnoredSyntax(ignored) => json!({ "construct": ignored.id() }),
+            Diagnostic::InvalidArgument { argument, value } => {
+                json!({ "argument": argument.id(), "value": value })
+            }
             Diagnostic::HledgerAssertionFailed {
                 account,
                 commodity,
@@ -161,6 +196,9 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { reason, .. } => (*reason).into(),
             Diagnostic::UnsupportedSyntax { construct, .. } => construct.message().into(),
             Diagnostic::IgnoredSyntax(ignored) => ignored.message().into(),
+            Diagnostic::InvalidArgument { argument, .. } => {
+                format!("The {} is not a YYYY-MM-DD date.", argument.id())
+            }
             Diagnostic::HledgerAssertionFailed {
                 account,
                 commodity,
@@ -179,6 +217,11 @@ impl Diagnostic {
             }
             Diagnostic::HledgerResidual { .. } => "The postings do not add up to zero.".into(),
         }
+    }
+
+    /// The finding for a question, which sits on no file.
+    pub(crate) fn unlocated(self) -> Finding {
+        self.at("", 0, None)
     }
 
     /// The finding for this diagnostic at a place in a file.
@@ -211,10 +254,9 @@ impl From<Unbalanced> for Diagnostic {
             }
             Unbalanced::TwoElided { group } => Diagnostic::TwoElidedAmounts { group },
             Unbalanced::ConversionWithCost => Diagnostic::ConversionPostingWithCost,
-            Unbalanced::UnsupportedConversion => Diagnostic::UnsupportedSyntax {
-                construct: Unsupported::ConversionPostings,
-                text: None,
-            },
+            Unbalanced::UnsupportedConversion => {
+                Diagnostic::unsupported(Unsupported::ConversionPostings)
+            }
         }
     }
 }

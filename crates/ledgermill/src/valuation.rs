@@ -5,11 +5,12 @@
 use crate::Ledger;
 use crate::date::Date;
 use crate::decimal::{DIVISION_PLACES, Decimal, OrdDecimal, ZeroTie};
+use crate::diagnostic::{Argument, Diagnostic, UNSUPPORTED_SYNTAX};
 use crate::model::{Amount, Finding, Posting, Severity, Transaction};
 use crate::parse::report_amount;
 use crate::posting::{CostKind, WrittenAmount, WrittenCost};
 use crate::prices::Graph;
-use crate::problem::unsupported_finding;
+use crate::problem::Unsupported;
 use std::collections::{BTreeMap, HashMap};
 
 impl Ledger {
@@ -21,7 +22,7 @@ impl Ledger {
         }
         self.findings
             .iter()
-            .find(|f| f.code == "unsupported-syntax" && f.severity == Severity::Error)
+            .find(|f| f.code == UNSUPPORTED_SYNTAX && f.severity == Severity::Error)
             .cloned()
     }
 }
@@ -200,26 +201,17 @@ impl Ledger {
             return self.ask_parts(|part| part.value(date, commodity));
         }
         let Some(date) = Date::from_iso(date) else {
-            return Err(Finding {
-                code: "invalid-argument".into(),
-                severity: Severity::Error,
-                file: String::new(),
-                line: 0,
-                column: None,
-                details: serde_json::json!({ "argument": "date", "value": date }),
-                message: "The date is not a YYYY-MM-DD date.".into(),
-            });
+            return Err(Diagnostic::InvalidArgument {
+                argument: Argument::Date,
+                value: date.into(),
+            }
+            .unlocated());
         };
         if let Some(refusal) = self.beancount_refusal() {
             return Err(refusal);
         }
         if commodity.is_empty() {
-            return Err(unsupported_finding(
-                "value-without-commodity",
-                "Valuing in no commodity is not supported.",
-                "",
-                0,
-            ));
+            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
         }
         if self.beancount {
             if let Some(refusal) = crate::beancount::both_ways_refusal(&self.price_list) {

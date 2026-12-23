@@ -6,10 +6,11 @@ use crate::Ledger;
 use crate::cost::at_cost_term;
 use crate::date::Date;
 use crate::decimal::{DIVISION_PLACES, Decimal};
-use crate::model::{Finding, Holding, HoldingsQuery, PostingKind, Quantity, Severity};
+use crate::diagnostic::{Argument, Diagnostic};
+use crate::model::{Finding, Holding, HoldingsQuery, PostingKind, Quantity};
 use crate::posting::WrittenAmount;
 use crate::prices::Graph;
-use crate::problem::unsupported_finding;
+use crate::problem::Unsupported;
 use std::collections::{BTreeMap, HashMap};
 
 /// What one `(account, commodity)` has gathered.
@@ -48,16 +49,12 @@ impl Sums {
     }
 }
 
-fn invalid_argument(argument: &str, value: &str) -> Finding {
-    Finding {
-        code: "invalid-argument".into(),
-        severity: Severity::Error,
-        file: String::new(),
-        line: 0,
-        column: None,
-        details: serde_json::json!({ "argument": argument, "value": value }),
-        message: format!("The {argument} is not a YYYY-MM-DD date."),
+fn invalid_argument(argument: Argument, value: &str) -> Finding {
+    Diagnostic::InvalidArgument {
+        argument,
+        value: value.into(),
     }
+    .unlocated()
 }
 
 /// The amounts valued in `target`: one in `target`, or with no path of prices to it, stays; the
@@ -89,14 +86,8 @@ fn valued<'a>(
 
 /// A quantity of a holding read back to be added; always possible for what `holdings` prints.
 fn read_back(text: &str) -> Result<Decimal, Finding> {
-    Decimal::parse(text).ok_or_else(|| {
-        unsupported_finding(
-            "holdings-sum",
-            "A quantity of a holding could not be read back to be added.",
-            "",
-            0,
-        )
-    })
+    Decimal::parse(text)
+        .ok_or_else(|| Diagnostic::unsupported(Unsupported::HoldingsSum).unlocated())
 }
 
 /// One holding's cells added up over the ledgers of a set: the exact sum of the printed strings,
@@ -240,20 +231,17 @@ impl Ledger {
         }
         let end = match &query.end {
             None => None,
-            Some(text) => Some(Date::from_iso(text).ok_or_else(|| invalid_argument("end", text))?),
+            Some(text) => {
+                Some(Date::from_iso(text).ok_or_else(|| invalid_argument(Argument::End, text))?)
+            }
         };
-        let today =
-            Date::from_iso(&query.today).ok_or_else(|| invalid_argument("today", &query.today))?;
+        let today = Date::from_iso(&query.today)
+            .ok_or_else(|| invalid_argument(Argument::Today, &query.today))?;
         if let Some(refusal) = self.beancount_refusal() {
             return Err(refusal);
         }
         if query.commodity.is_empty() {
-            return Err(unsupported_finding(
-                "value-without-commodity",
-                "Valuing in no commodity is not supported.",
-                "",
-                0,
-            ));
+            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
         }
         if self.beancount {
             if let Some(refusal) = crate::beancount::both_ways_refusal(&self.price_list) {
@@ -280,12 +268,13 @@ impl Ledger {
             .zip(&self.exact)
             .find(|(_, exact)| exact.cost_refused)
         {
-            return Err(unsupported_finding(
-                "cost-conversion-postings",
-                "Which postings --cost drops is not known for conversion postings with several priced postings or an assignment.",
-                &t.source.file,
-                t.source.line,
-            ));
+            return Err(
+                Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
+                    &t.source.file,
+                    t.source.line,
+                    None,
+                ),
+            );
         }
         let mut positions: BTreeMap<(Vec<&str>, &str), Position> = BTreeMap::new();
         for (t, exact) in self.transactions.iter().zip(&self.exact) {

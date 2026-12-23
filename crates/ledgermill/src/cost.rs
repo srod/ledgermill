@@ -5,9 +5,10 @@ use crate::balance::{
     Draft, conversion_exempt, conversion_pairs, pair_fits, priced, within_half_unit,
 };
 use crate::decimal::{DIVISION_PLACES, Decimal};
+use crate::diagnostic::Diagnostic;
 use crate::model::{Finding, Posting, Transaction};
 use crate::posting::{CostKind, WrittenAmount};
-use crate::problem::unsupported_finding;
+use crate::problem::Unsupported;
 use crate::valuation::{Term, merge};
 use crate::{Exact, Ledger};
 
@@ -89,12 +90,13 @@ impl Ledger {
         let mut out = Vec::with_capacity(self.transactions.len());
         for (t, exact) in self.transactions.iter().zip(&self.exact) {
             if exact.cost_refused {
-                return Err(unsupported_finding(
-                    "cost-conversion-postings",
-                    "Which postings --cost drops is not known for conversion postings with several priced postings or an assignment.",
-                    &t.source.file,
-                    t.source.line,
-                ));
+                return Err(
+                    Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
+                        &t.source.file,
+                        t.source.line,
+                        None,
+                    ),
+                );
             }
             out.push(Transaction {
                 postings: at_cost_postings(t, exact),

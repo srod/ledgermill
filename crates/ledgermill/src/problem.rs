@@ -1,7 +1,8 @@
 //! What a parser can say about a line it did not accept: either the reference tool would reject
 //! it too (`Invalid`), or it is something ledgermill does not read yet (`Unsupported`).
 
-/// Something ledgermill does not read yet. The reference tool accepts it.
+/// Something ledgermill does not read yet, or a question it does not answer. The reference tool
+/// accepts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsupported {
     Include,
@@ -27,6 +28,16 @@ pub(crate) enum Unsupported {
     /// An account name over 64 KiB, an `apply account` nesting that makes one, or the account
     /// names of a load adding up to more than its work budget allows.
     AccountTooLarge,
+    /// A valuation asked in the empty commodity.
+    ValueWithoutCommodity,
+    /// Conversion postings for which the postings `--cost` drops are not known.
+    CostConversionPostings,
+    /// A chain of prices whose product is too large; on the wire the same as `NumberTooLarge`.
+    PricePathTooLarge,
+    /// A printed holding quantity that cannot be read back.
+    HoldingsSum,
+    /// A zero price in a Beancount pair that is priced both ways.
+    PriceBothWays,
 }
 
 impl Unsupported {
@@ -44,6 +55,11 @@ impl Unsupported {
             Unsupported::PriceAnnotation => "price-annotation",
             Unsupported::AliasTooLarge => "alias-too-large",
             Unsupported::AccountTooLarge => "account-too-large",
+            Unsupported::ValueWithoutCommodity => "value-without-commodity",
+            Unsupported::CostConversionPostings => "cost-conversion-postings",
+            Unsupported::PricePathTooLarge => "number-too-large",
+            Unsupported::HoldingsSum => "holdings-sum",
+            Unsupported::PriceBothWays => "price-both-ways",
         }
     }
 
@@ -73,6 +89,17 @@ impl Unsupported {
             Unsupported::AccountTooLarge => {
                 "The account names of this journal are too large to handle."
             }
+            Unsupported::ValueWithoutCommodity => "Valuing in no commodity is not supported.",
+            Unsupported::CostConversionPostings => {
+                "Which postings --cost drops is not known for conversion postings with several priced postings or an assignment."
+            }
+            Unsupported::PricePathTooLarge => "A price path produces a number too large to handle.",
+            Unsupported::HoldingsSum => {
+                "A quantity of a holding could not be read back to be added."
+            }
+            Unsupported::PriceBothWays => {
+                "A price of zero in a pair that is priced both ways is not supported."
+            }
         }
     }
 }
@@ -88,23 +115,4 @@ pub(crate) type Parsed<T> = Result<T, Problem>;
 
 pub(crate) fn invalid<T>(reason: &'static str) -> Parsed<T> {
     Err(Problem::Invalid(reason))
-}
-
-/// The finding `Ledger::at_cost` and `Ledger::value` return for a question they cannot answer
-/// as the reference tool does.
-pub(crate) fn unsupported_finding(
-    construct: &str,
-    message: &str,
-    file: &str,
-    line: u32,
-) -> crate::model::Finding {
-    crate::model::Finding {
-        code: "unsupported-syntax".into(),
-        severity: crate::model::Severity::Error,
-        file: file.into(),
-        line,
-        column: None,
-        details: serde_json::json!({ "construct": construct }),
-        message: message.into(),
-    }
 }
