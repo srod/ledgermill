@@ -161,9 +161,16 @@ that add up to more than the same budget of 256 KiB plus 16 bytes per input byte
 many postings is refused; hledger has no such limit and a small journal must not hold gigabytes of names), and `timeclock`,
 `timedot`, `csv` (a file of that kind, by its extension, on line 1). A transaction with a refused line is not returned.
 `value()` and `holdings()` return `number-too-large` as their error when a chain of prices gives a rate of more
-than 65,536 bits. `!include` is a
+than 65,536 bits, and `value-without-commodity` when asked in the empty commodity. `at_cost()` and `holdings()`
+return `cost-conversion-postings` as their error, on the transaction's line, when a transaction with conversion
+postings has several priced postings or an assignment, so that which postings `--cost` drops is not known
+([cost](hledger/cost.md)). `!include` is a
 `parse-error`, as in hledger. [hledger/syntax.md](hledger/syntax.md) is the published list of
 every construct and its class.
+
+When a posting line, of a transaction or of a rule, cannot be read, its `parse-error` or `unsupported-syntax`
+finding also has `details.text`: the line without its indentation. The other findings of these two codes have no
+`text`.
 
 `ignored-syntax` (warning), for hledger: an automated (`=`) or periodic (`~`) rule, read in full and
 left out. `details.construct` is `automated-rule` or `periodic-rule`; one finding per rule, on its
@@ -171,9 +178,15 @@ header line. It never changes the verdict ([rules-ignored](hledger/rules-ignored
 
 `unbalanced-transaction` (error): a group does not sum to zero (`details.group`,
 `details.residual`), two postings of a group leave out their amount (`details.reason:
-two-elided-amounts`), or a conversion pair carries a price (`conversion-posting-with-cost`).
+two-elided-amounts`, with `details.group`), or a conversion pair carries a price (`conversion-posting-with-cost`).
+`details.group` is `real` (the postings with no brackets) or `balanced-virtual` (those in `[ ]`).
 hledger fails the whole command here; ledgermill reports the finding and still returns the
 transaction.
+
+`invalid-argument` (error): an argument of a read cannot be read. `details.argument` names it: `date` (of
+`value()`), `end` or `today` (of `holdings()`), each when it is not a `YYYY-MM-DD` date, or `query`, when the JSON
+given to `HoldingsQuery::from_json` (which the wasm binding uses) is not valid or lacks a field. `details.value`
+is the argument as given. The finding has no file (`""`) and line 0.
 
 #### Balance assertions and assignments
 
@@ -384,5 +397,4 @@ hledger ledger. A set of both ledgers gives the Beancount ledger's.
 [convert-positions](beancount/convert-positions.md), [cost-of-position](beancount/cost-of-position.md) and
 [holdings](beancount/holdings.md). A Beancount file with an `unsupported-syntax` finding lists no transaction and no
 price, and these reads then return that finding as their error instead of an empty answer. `invalid-argument`
-(`details.argument`: `date`, `end` or `today`; in the wasm binding also `query`, when the `holdings()` query is not
-valid JSON or lacks a field) and `value-without-commodity` are as for hledger. `price-both-ways` (`unsupported-syntax`): `value()` or `holdings()` of a Beancount ledger with a price of zero in a pair priced both ways (convert-rates.md).
+and `value-without-commodity` are as for hledger. `price-both-ways` (`unsupported-syntax`): `value()` or `holdings()` of a Beancount ledger with a price of zero in a pair priced both ways (convert-rates.md).
