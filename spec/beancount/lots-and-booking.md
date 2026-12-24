@@ -118,8 +118,10 @@ Several currencies in one transaction. Booking takes the postings one currency a
 cost or price currency, else that of the units), in the order of the first posting that writes
 each currency; `{EUR}` or `{1 EUR}` writes it. A posting whose currency the account has to
 supply (`{}`) does not count, unless no posting writes that currency: then the first one supplied
-does. So `{}` above `{5 USD}` and a payment in euros books the dollars first. An elided posting
-does not count either. Every posting is given its currency before anything is booked, also before
+does. So `{}` above `{5 USD}` and a payment in euros books the dollars first. A posting with
+neither units nor currency does not count either; one with a currency and no amount (`Cash  USD`)
+writes that currency, also when its amount is zero and it has no row
+(`probes/booking-open-costs.beancount`). Every posting is given its currency before anything is booked, also before
 a second elided posting is objected to. The order decides what a later posting finds and which
 error comes first. bean-check prints an error for each currency that fails; ledgermill gives one
 finding per transaction, the first. The answer is the same on every load.
@@ -918,6 +920,17 @@ ba2417,Assets:Cash,,-5,BBB,,,,,,,45
 71bad6,Assets:Cash,,4,USD,,,,,,,63
 71bad6,Assets:N,,1,AAA,2,EUR,2026-01-08,,,,61
 71bad6,Assets:Cash,,-2,EUR,,,,,,,64
+c4af10,Assets:Cash,,-14,USD,,,,,,,67
+c4af10,Assets:S,,2,BBB,,,,,7,USD,70
+c4af10,Assets:S,,2,BBB,,,,,7,EUR,68
+c4af10,Assets:Cash,,-14,EUR,,,,,,,69
+e51714,Assets:S,,13,CCC,0,USD,2026-01-09,,,,74
+e51714,Assets:S,,-7,AAA,1,EUR,2026-01-02,,,,73
+e51714,Assets:Cash,,7,EUR,,,,,,,75
+e10ad7,Assets:Cash,,3,USD,,,,,,,81
+e10ad7,Assets:Cash,,-3,USD,,,,,,,82
+e10ad7,Assets:Cash,,2,EUR,,,,,,,79
+e10ad7,Assets:Cash,,-2,EUR,,,,,,,80
 ```
 
 booking-open-costs-errors:

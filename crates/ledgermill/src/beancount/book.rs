@@ -349,6 +349,31 @@ pub(super) fn book(
         let entry = sums.entry(s.group.clone()).or_insert_with(Decimal::zero);
         *entry = entry.add(&s.units);
     }
+
+    // Each currency's place in the listing: that of the first posting which writes it, or of the
+    // first one it is supplied to where none does, as the groups are booked. A posting with neither
+    // units nor currency comes after all others. Read before the rows of zero are dropped: a
+    // currency written without an amount counts even when it has no row.
+    let writes_its_group = |s: &Slot| {
+        let raw = &tx.postings[s.origin];
+        if raw.cost.is_none() && raw.price.is_none() {
+            return raw.currency.as_ref() == Some(&s.group);
+        }
+        let cost = raw.cost.as_ref().and_then(|c| c.currency.as_ref());
+        let price = raw.price.as_ref().and_then(|p| p.currency.as_ref());
+        cost.or(price) == Some(&s.group)
+    };
+    let mut first: HashMap<String, (bool, bool, usize)> = HashMap::default();
+    for s in &slots {
+        let key = (
+            is_auto(&tx.postings[s.origin]),
+            !writes_its_group(s),
+            s.origin,
+        );
+        let best = first.entry(s.group.clone()).or_insert(key);
+        *best = (*best).min(key);
+    }
+
     // An elided posting whose amount is exactly zero is not kept; one that only rounds to zero
     // stays, as `0.00` or `-0.00` (numbers-and-interpolation.md).
     slots.retain(|s| !(s.elided && s.exact_zero));
@@ -377,28 +402,8 @@ pub(super) fn book(
         }
     }
 
-    // Postings of one currency stay together, in the order of the first posting which writes each
-    // currency, or of the first one it is supplied to where none does, as the groups are booked.
-    let writes_its_group = |s: &Slot| {
-        let raw = &tx.postings[s.origin];
-        if raw.cost.is_none() && raw.price.is_none() {
-            return raw.currency.as_ref() == Some(&s.group);
-        }
-        let cost = raw.cost.as_ref().and_then(|c| c.currency.as_ref());
-        let price = raw.price.as_ref().and_then(|p| p.currency.as_ref());
-        cost.or(price) == Some(&s.group)
-    };
-    let mut first: HashMap<String, (bool, bool, usize)> = HashMap::default();
-    for s in &slots {
-        let key = (s.elided, !writes_its_group(s), s.origin);
-        let best = first.entry(s.group.clone()).or_insert(key);
-        *best = (*best).min(key);
-    }
-    slots.sort_by_key(|s| {
-        first
-            .get(&s.group)
-            .map(|&(elided, _, origin)| (elided, origin))
-    });
+    // Postings of one currency stay together.
+    slots.sort_by_key(|s| first.get(&s.group).map(|&(auto, _, origin)| (auto, origin)));
 
     let postings = slots
         .into_iter()

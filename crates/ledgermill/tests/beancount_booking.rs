@@ -924,6 +924,15 @@ fn several_currency_groups_are_booked_one_after_another() {
             json!(["Assets:Cash", "-2", 64, null]),
         ]
     );
+    // A posting with a currency and no amount writes its currency, also when it has no row.
+    let rows = beancount_rows("b.beancount", &journal);
+    let order = |index: usize| -> Vec<u64> {
+        let postings = rows[index][5].as_array().unwrap();
+        postings.iter().map(|p| p[3].as_u64().unwrap()).collect()
+    };
+    assert_eq!(order(11), [67, 70, 68, 69]);
+    assert_eq!(order(12), [74, 73, 75]);
+    assert_eq!(order(13), [81, 82, 79, 80]);
     assert_eq!(
         short_findings("b.beancount", &probe("booking-open-costs-errors")),
         json!([
