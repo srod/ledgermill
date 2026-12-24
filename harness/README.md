@@ -42,7 +42,7 @@ bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,0
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
 bun harness/fuzz.ts --multi [N] [SEED]   # N random sets of 2 to 4 files, Beancount and hledger, several ledgers; CI runs 60
-bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods
+bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
 bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together)
 bun test harness/                 # the harness's own checks
 bun harness/stress.ts [N]         # N (default 100,000) generated transactions per format through every call of the wasm
@@ -54,7 +54,7 @@ bun harness/device-bench/server.ts   # the phone bench, for the release gate: ha
 so every method of the interface is compared with the reference tools.
 
 The release gate (`.github/workflows/release-gate.yml`, run by hand before a release, see `RELEASING.md`) runs 5,000 of
-each kind of random journal (hledger, `--graph`, `--beancount`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
+each kind of random journal (hledger, `--graph`, `--beancount`, `--booking`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
 harness's own checks, the stress test, the desktop bench against the last published package, the similarity check
 (`scripts/similarity/`) and what the packages would ship.
 
@@ -353,16 +353,24 @@ journal is compared raw, for its postings and prices, under `--cost`, and under 
 `bun harness/fuzz.ts --booking N SEED` (`booking.ts`) writes Beancount journals about booking. One or two accounts each hold
 several of three commodities, each in several lots, at costs in `EUR` and `USD`, long and now and then short, under every
 booking method the engine supports (from the option, the `open` directive or the default). Five to fifteen transactions buy,
-sell part of a lot, several lots or everything, sell more after selling out, sell short and buy back, several commodities and
-both currencies at once, with costs written as `{COST CUR}`, `{}`, `{CUR}`, `{DATE}` or `{"label"}`, with and without a price,
-the cash written, left out, or the gain left out. A model of what is held picks postings that book; in about three journals in
-ten one or two transactions are invalid on purpose (too many, no such lot, ambiguous, a price in another currency than the
-cost, a cost whose currency nothing says). bean-check decides what is valid, not the model. The comparison is that of
-`--beancount`. The summary adds two lines: `booking journals:` with each shape as `times (journals)` (times: postings or
+sell part of a lot, several lots, everything or close to everything, sell more after selling out, sell short and buy back,
+several commodities and both currencies at once, with units of none to two decimals and costs written as `{COST CUR}`, `{COST}`,
+`{}`, `{CUR}`, `{DATE}` or `{"label"}`, with and without a price, the cash written, left out, or the gain left out. Now and then
+a number is left out: the units of a new lot (long or short), its cost, a price without a cost, or the cash of one of two
+currencies. A model of what is held picks postings that book. About one journal in five has one or two invalid transactions on
+purpose (too many, no such lot, ambiguous, a price in another currency than the cost, a cost whose currency nothing says), and
+one in eight a transaction that does not balance, followed by a sale from what it sold: the reference still books it, so the rows
+are compared when the first error agrees. bean-check decides what is valid, not the model. The comparison is that of
+`--beancount`. The summary adds three lines: `booking journals:` with each shape as `times (journals)` (times: postings or
 transactions written with it, of those the model expects to book, and for `invalid:` the transactions meant to fail; journals:
-how many have it), and `accepted by bean-check: N of M`, with how many of the journals meant to be valid it rejects. Only
-accepted journals have their prices, cost, value and holdings compared. Known differences the journals avoid are listed at
-the top of `booking.ts`; a cost that names no currency over lots in two is behind `OPEN_COST_ACROSS_CURRENCIES` there.
+how many have it); `accepted by bean-check: N of M`, with how many of the journals meant to be valid it rejects and how many
+rejected ones had their rows compared too; and `known differences, counted apart`. Only accepted journals have their prices,
+cost, value and holdings compared.
+
+Known differences each have a ticket of their own. Some are not written at all, by the switches at the top of `booking.ts`
+(turn one on to see its difference). The others are counted apart (`booking-known.ts`), out of the pass, fail and skip counts:
+a journal is counted only when, with that difference allowed for, the first error and the rows still agree, so anything else in
+it is still a FAIL. A counted journal is not asked for its prices, cost, value or holdings.
 
 `bun harness/fuzz.ts --graph N SEED` writes dense networks of prices instead: 9 to 11 commodities out of
 twelve (names that sort in different orders, `Z` before `a`), 1 to 16 `P` lines with random dates, targets and

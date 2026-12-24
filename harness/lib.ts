@@ -218,6 +218,20 @@ function runOurs(paths: string[]): Ours {
   }
 }
 
+/** What our wasm lists for the Beancount journal `text`, as the comparison with bean-query reads it. */
+export function loadedBeancount(name: string, text: string): { transactions: Transaction[]; postings: FlatPosting[]; findings: Finding[] } {
+  const ledger = wasm.load(JSON.stringify([{ name, content: text }]));
+  try {
+    return {
+      transactions: withBasenames(normalizeOurs(JSON.parse(ledger.transactions()))),
+      postings: postingBasenames(JSON.parse(ledger.postings())),
+      findings: JSON.parse(ledger.check()),
+    };
+  } finally {
+    ledger.free();
+  }
+}
+
 const DEFAULT_ROOTS: AccountRoots = { assets: "Assets", liabilities: "Liabilities", equity: "Equity", income: "Income", expenses: "Expenses" };
 
 /**
@@ -368,7 +382,7 @@ function valuesOnly(txs: Transaction[]): Transaction[] {
   }));
 }
 
-const withBasenames = (txs: Transaction[]): Transaction[] =>
+export const withBasenames = (txs: Transaction[]): Transaction[] =>
   txs.map((t) => ({ ...t, source: { ...t.source, file: basename(t.source.file) } }));
 
 /** The first difference between the reference's transactions and ours (files by basename), by value only with `ignorePlaces`. */
@@ -544,7 +558,7 @@ async function runBeanCheck(path: string): Promise<Rejection | null> {
 }
 
 /** What bean-query lists for a journal (bean-query prints errors in front of the CSV, and still lists the rest). */
-async function queryBeancount(path: string): Promise<{ transactions: Transaction[]; postings: FlatPosting[] }> {
+export async function queryBeancount(path: string): Promise<{ transactions: Transaction[]; postings: FlatPosting[] }> {
   const [entries, postings, flat] = await Promise.all([
     runBeancountTool("bean-query", ["-f", "csv", path, ENTRIES_QUERY]),
     runBeancountTool("bean-query", ["-f", "csv", path, POSTINGS_QUERY]),
