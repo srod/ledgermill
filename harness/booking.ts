@@ -14,8 +14,21 @@ import { rng } from "./rng.ts";
  * cost always names a date.
  */
 const UNITS_LEFT_OUT_UNDATED = false;
-/** Units that work out to zero: the reference lists no row for the posting, ledgermill lists `0 BBB`. Off: never written. */
+/**
+ * Units that work out to zero, or so near it that the reference rounds them to `-0.0`: it lists no row or rejects with `Amount is
+ * zero`, ledgermill lists `0 BBB` or finds the transaction unbalanced. Off: never written, nor units left out of 0.01.
+ */
 const UNITS_WORKING_OUT_TO_ZERO = false;
+/**
+ * Units left out next to a weight ledgermill rounds (units with decimals whose product with the cost or price needs more places
+ * than they have, `0.5 AAA {1.25 USD}`): ledgermill works out a wrong quantity. Off: such a transaction is not written.
+ */
+const UNITS_LEFT_OUT_BESIDE_ROUNDED_WEIGHT = false;
+/**
+ * A number left out in each of two currencies (a cost in EUR and the cash in USD, say): the reference books it, ledgermill cannot
+ * infer a currency. Off: a transaction leaves out one number at most.
+ */
+const ONE_NUMBER_MISSING_IN_TWO_CURRENCIES = false;
 /**
  * A purchase whose cost names a number and no currency (`{2.00} @ 3.00 EUR`): booked, but every later sale from the lot is refused as
  * `inferred-cost`. Off: never written.
@@ -35,7 +48,8 @@ const PRICES = [50, 150, 200, 300, 450, 900] as const;
 const ODD_UNITS = [101, 100, 102, 99, 1, 50, 150, 250] as const;
 
 /** `units` in hundredths, negative for a short lot; `cost` in cents. */
-type Lot = { units: number; cost: number; currency: Currency; date: string; label: string | null };
+/** `places` are the most decimals a purchase of the lot was written with: a row split off it is shown with those. */
+type Lot = { units: number; cost: number; currency: Currency; date: string; label: string | null; places?: number };
 /** What is held, by `account commodity`, in the order the lots were first added. */
 type Held = Map<string, Lot[]>;
 type Form =
@@ -59,8 +73,10 @@ const currencies = (lots: readonly Lot[]) => new Set(lots.map((l) => l.currency)
 function add(held: Held, key: string, lot: Lot): void {
   const lots = held.get(key) ?? [];
   const same = lots.find((l) => lotKey(l) === lotKey(lot));
-  if (same) same.units += lot.units;
-  else lots.push({ ...lot });
+  if (same) {
+    same.units += lot.units;
+    same.places = Math.max(same.places ?? 0, lot.places ?? 0);
+  } else lots.push({ ...lot });
   held.set(
     key,
     lots.filter((l) => l.units !== 0),
@@ -83,6 +99,17 @@ const matches = (l: Lot, f: Form): boolean => {
       return l.label === f.label;
   }
 };
+
+/** The decimals `units` hundredths need. */
+const fewestPlaces = (units: number): number => {
+  if (units % 100 === 0) return 0;
+  return units % 10 === 0 ? 1 : 2;
+};
+
+/** Whether `units` hundredths times `cents` needs more places than the units are written with, when they are written with any. */
+function weightRounds(units: number, cents: number, places: number): boolean {
+  return places > 0 && (units * cents) % 10 ** (4 - places) !== 0;
+}
 
 /** A reduction of `units` against `opposite`, the lots of the other sign in the posting's cost currency. */
 function book(opposite: readonly Lot[], units: number, form: Form, method: Method): Booked {
@@ -128,6 +155,10 @@ type Posting = {
   leftOut?: "units" | "cost" | "price";
   /** What the posting weighs, in ten thousandths. */
   weight: number;
+  /** The units as written, empty when left out. */
+  text?: string;
+  /** Set when ledgermill would round the weight of one of its lots (`weightRounds`). */
+  rounds?: boolean;
 };
 
 export type BookingJournal = { text: string; used: string[]; meantValid: boolean };
@@ -148,9 +179,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
   const quantity = () => (chance(0.25) ? pick(ODD_UNITS) : 100 * (1 + int(8)));
   /** `units` hundredths with as few decimals as show them, now and then more. */
   const written = (units: number) => {
-    let fewest = 2;
-    if (units % 100 === 0) fewest = 0;
-    else if (units % 10 === 0) fewest = 1;
+    const fewest = fewestPlaces(units);
     return (units / 100).toFixed(chance(0.2) ? fewest + int(3 - fewest) : fewest);
   };
 
@@ -227,11 +256,23 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       const made: string[] = [];
       let sold = null as { account: string; commodity: string } | null;
 
-      const write = (p: Omit<Posting, "weight">, weight: number) => {
-        postings.push({ ...p, weight });
+      /** `lots` are the parts of the posting, one per lot it reduces. */
+      const write = (p: Omit<Posting, "weight">, weight: number, lots: readonly { units: number; cost: number; places?: number }[] = []) => {
+        const text = p.leftOut === "units" ? "" : written(p.units);
+        const places = text.split(".")[1]?.length ?? 0;
+        const price = p.price;
+        const rounds =
+          text !== "" &&
+          // Which of these a row is shown with depends on how the lots were split, so none may round.
+          (lots.some((l) => [places, fewestPlaces(l.units), l.places ?? 0].some((shown) => weightRounds(l.units, l.cost, shown))) ||
+            (price !== null && weightRounds(p.units, price, places)));
+        postings.push({ ...p, text, rounds, weight });
         weights.set(p.currency, (weights.get(p.currency) ?? 0) + weight);
+        // A lot whose units are worked out may be shown with two.
+        return p.leftOut === "units" ? 2 : places;
       };
       const somePrice = () => (chance(0.35) ? pick(PRICES) : null);
+      const canLeaveOut = (currency: Currency) => !missing.has(currency) && (ONE_NUMBER_MISSING_IN_TWO_CURRENCIES || missing.size === 0);
 
       /**
        * A posting that adds a lot of `sign` in `currency`, if nothing of the other sign would make it a reduction. With its units left
@@ -240,9 +281,11 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       const addLot = (account: string, commodity: string, currency: Currency, sign: 1 | -1): boolean => {
         const key = `${account} ${commodity}`;
         const none = methods.get(account) === "NONE";
-        const unitsLeftOut = t > 0 && !missing.has(currency) && chance(0.1);
+        const unitsLeftOut = t > 0 && chance(0.1) && canLeaveOut(currency);
         if (!none && !unitsLeftOut && (view(currency).get(key) ?? []).some((l) => Math.sign(l.units) !== sign)) return false;
-        const units = UNITS_WORKING_OUT_TO_ZERO && unitsLeftOut && chance(0.3) ? 0 : sign * quantity();
+        let units = sign * quantity();
+        if (unitsLeftOut && !UNITS_WORKING_OUT_TO_ZERO && Math.abs(units) === 1) units = sign * 100;
+        if (unitsLeftOut && UNITS_WORKING_OUT_TO_ZERO && chance(0.3)) units = 0;
         const cost = pick(COSTS);
         let lotDate = date;
         let label: string | null = null;
@@ -260,7 +303,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           price = null;
           leftOut = "units";
           made.push(sign > 0 ? "units left out, long" : "units left out, short");
-        } else if (openCosts === 0 && !numberOnly && !missing.has(currency) && chance(0.06)) {
+        } else if (openCosts === 0 && !numberOnly && canLeaveOut(currency) && chance(0.06)) {
           // The cash is written, so the reference works the cost out. `{}` needs the price to name the currency.
           // A label of its own: a cost worked out may have other places than the same cost written, and in a merged lot the
           // reference shows those of the last purchase, ledgermill those of the first.
@@ -287,8 +330,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         }
         if (leftOut) missing.add(currency);
         const lot = { units, cost, currency, date: lotDate, label };
-        add(after, key, lot);
-        write({ account, commodity, units, cost: spec, price, currency, leftOut }, units * cost);
+        const places = write({ account, commodity, units, cost: spec, price, currency, leftOut }, units * cost, leftOut ? [] : [{ units, cost }]);
+        add(after, key, { ...lot, places });
         made.push(sign > 0 ? "buy" : "short sale");
         return true;
       };
@@ -312,7 +355,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         // A second cost without a number next to a new lot's is refused.
         const open = !openLot && !numberOnly;
         const forms: Form[] = [{ kind: "cost", cost: lot.cost, currency }];
-        if (!openLot && chance(0.15)) forms.push({ kind: "number", cost: lot.cost });
+        if (openCosts === 0 && chance(0.15)) forms.push({ kind: "number", cost: lot.cost });
         if (open) forms.push({ kind: "currency", currency }, { kind: "empty" }, { kind: "empty" }, { kind: "date", date: lot.date });
         if (open && lot.label !== null) forms.push({ kind: "label", label: lot.label });
         if (wrong) {
@@ -354,13 +397,15 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
             const everything = need === sum(opposite);
             const close = !everything && sum(opposite) - need <= 10;
             let weight = 0;
+            const parts: { units: number; cost: number; places?: number }[] = [];
             for (const taken of booked.taken) {
               const back = { ...taken.lot, units: -sign * taken.units };
               weight += back.units * back.cost;
+              parts.push({ units: back.units, cost: back.cost, places: back.places });
               add(view(currency), key, { ...back });
               add(after, key, back);
             }
-            write({ account, commodity, units, cost: spec, price, currency }, weight);
+            write({ account, commodity, units, cost: spec, price, currency }, weight, parts);
             made.push(
               { empty: "cost {}", cost: "cost {COST CUR}", number: "cost {COST}", currency: "cost {CUR}", date: "cost {DATE}", label: 'cost {"label"}' }[form.kind],
             );
@@ -423,7 +468,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         }
         // Units with a price whose number is left out, and no cost. Next to a cost without a number it is refused (`inferred-price`).
         const currency = pick(["EUR", "USD"] as const);
-        if (openCosts === 0 && !numberOnly && !missing.has(currency) && chance(0.06)) {
+        if (openCosts === 0 && !numberOnly && canLeaveOut(currency) && chance(0.06)) {
           const units = -quantity();
           missing.add(currency);
           write({ account: "Assets:Cash", commodity: "CHF", units, cost: "", price: pick(PRICES), currency, leftOut: "price" }, 0);
@@ -434,6 +479,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         }
       }
       if (postings.length === 0) continue;
+      if (!UNITS_LEFT_OUT_BESIDE_ROUNDED_WEIGHT && postings.some((p) => p.leftOut === "units") && postings.some((p) => p.rounds)) continue;
 
       const unbalanced = unbalancedFrom !== null && t >= unbalancedFrom && sold !== null && missing.size === 0 && failing === null;
       // A number that is left out is worked out from the cash, so the cash is written.
@@ -465,7 +511,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
 
       let body = `${date} * "t${t}"\n`;
       for (const p of postings) {
-        const units = p.leftOut === "units" ? "" : `${written(p.units)} `;
+        const units = p.text ? `${p.text} ` : "";
         const at = p.priceCurrency ?? p.currency;
         let price = p.price === null ? "" : ` @ ${money(p.price)} ${at}`;
         if (p.leftOut === "price") price = ` @ ${at}`;
@@ -475,7 +521,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       else if (style === "written") {
         // With two currencies, the cash of one of them may be left out too.
         const open = [...weights.keys()].filter((c) => !missing.has(c));
-        const leftOut = !unbalanced && weights.size > 1 && open.length > 0 && chance(0.08) ? pick(open) : null;
+        const room = ONE_NUMBER_MISSING_IN_TWO_CURRENCIES || missing.size === 0;
+        const leftOut = !unbalanced && room && weights.size > 1 && open.length > 0 && chance(0.08) ? pick(open) : null;
         if (leftOut) made.push("cash of one of two currencies left out");
         let off = unbalanced ? pick([-5, -2, -1, 1, 3]) * 10000 : 0;
         for (const [c, w] of weights) {

@@ -4,11 +4,14 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import {
+  canonicalNumber,
   type Comparison,
+  CRASHED,
   firstDiff,
   type FlatPosting,
   listsComparable,
   loadedBeancount,
+  numbersByValue,
   queryBeancount,
   runBeancountTool,
   type Transaction,
@@ -20,6 +23,11 @@ const CATEGORIZE_LINE = "a categorisation error on the transaction's line, not t
 const GROUP_ORDER = "currency groups in another order next to a cost worked out";
 const NONE_OPEN_COST = "inferred-cost: a cost without a number under NONE";
 const SEVERAL_OPEN_COSTS = "inferred-cost: several costs without a number";
+
+/** A lot bought and sold out in one transaction stays behind as a lot of no units, which a later sale lists as `0`. */
+const ZERO_ROW = "a row of zero units for a lot bought and sold out in one transaction";
+/** A traceback: there is no answer to compare with, whatever ledgermill says. */
+const CRASH = "the reference crashed";
 
 type Line = { line: number; message: string };
 
@@ -59,6 +67,41 @@ const byLine = (rows: FlatPosting[]) =>
     .map((r) => ({ ...r, file: "" }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.line - b.line || a.currency.localeCompare(b.currency));
 
+const isZero = (quantity: string) => canonicalNumber(quantity) === "0";
+
+/**
+ * Our lists without the rows of zero units of a lot (account, commodity and cost) that an earlier transaction bought and sold the
+ * same number of. Any other row of zero units stays.
+ */
+function withoutZeroRows(transactions: Transaction[], postings: FlatPosting[]) {
+  const soldOut = new Set<string>();
+  const dropped = new Set<string>();
+  const kept = transactions.map((t) => {
+    const inThis = new Set<string>();
+    const rows = t.postings.filter((p) => {
+      const a = p.amounts[0];
+      if (!a?.lot?.cost) return true;
+      const lot = `${p.account} ${a.commodity} ${canonicalNumber(a.lot.cost.quantity)} ${a.lot.cost.commodity}`;
+      const quantity = canonicalNumber(a.quantity);
+      if (quantity === "0") {
+        if (!soldOut.has(lot)) return true;
+        dropped.add(`${p.line} ${a.commodity}`);
+        return false;
+      }
+      inThis.add(`${lot}|${quantity}`);
+      return true;
+    });
+    // Added after the rows: a lot is only left behind for a later transaction.
+    for (const entry of inThis) {
+      const [lot = "", quantity = ""] = entry.split("|");
+      if (inThis.has(`${lot}|-${quantity}`)) soldOut.add(lot);
+    }
+    return { ...t, postings: rows };
+  });
+  const flat = postings.filter((r) => !(isZero(r.number) && dropped.has(`${r.line} ${r.currency}`)));
+  return { transactions: kept, postings: flat, any: dropped.size > 0 };
+}
+
 /** Why `inferred-cost` refuses the journal, when it is one of the two known shapes. */
 function refusedCause(name: string, text: string): string | null {
   const blocks = text.split("\n\n");
@@ -86,6 +129,7 @@ export async function knownDifferences(path: string, c: Comparison): Promise<str
     return cause ? [cause] : null;
   }
   if (c.raw.status !== "FAIL" || c.raw.note.startsWith("answers differ") || c.raw.note.startsWith("wasm threw")) return null;
+  if (c.raw.note.startsWith(CRASHED)) return [CRASH];
 
   const lines = text.split("\n");
   const check = await runBeancountTool("bean-check", [path]);
@@ -117,8 +161,11 @@ export async function knownDifferences(path: string, c: Comparison): Promise<str
   if (theirs[0]?.line !== errors[0]?.line) return null;
 
   if (listsComparable(errors)) {
-    const ref = await queryBeancount(path);
-    const [a, b] = [withBasenames(ref.transactions), withBasenames(ours.transactions)];
+    // Numbers by value throughout, as the whole mode compares them.
+    const ref = numbersByValue(await queryBeancount(path));
+    const mine = numbersByValue(withoutZeroRows(ours.transactions, ours.postings));
+    if (mine.any) used.add(ZERO_ROW);
+    const [a, b] = [withBasenames(ref.transactions), withBasenames(mine.transactions)];
     if (a.length !== b.length) return null;
     for (const [i, t] of a.entries()) {
       const o = b[i] as Transaction;
@@ -128,7 +175,7 @@ export async function knownDifferences(path: string, c: Comparison): Promise<str
       if (!body.slice(0, end < 0 ? body.length : end).some(noCurrency) || !sameButGroupOrder(t, o)) return null;
       used.add(GROUP_ORDER);
     }
-    const [x, y] = [byLine(ref.postings), byLine(ours.postings)];
+    const [x, y] = [byLine(ref.postings), byLine(mine.postings)];
     if (firstDiff(x, y) !== null) return null;
   }
   return used.size > 0 ? [...used] : null;

@@ -306,7 +306,7 @@ Every Beancount journal that `bean-check` accepts and whose transactions and pos
 `prices()`, `at_cost()`, `value()` and `holdings()` too. Each is compared with `bean-query -f csv` run with the query texts
 Plainledger sends (`apps/server/lib/beancountQueries.ts`, `packages/ledger-domain/src/holdings/beancountHoldingsQueries.ts`),
 word for word, except where said. Numbers are compared as the exact strings the reference prints, places and exponents
-included (`1E-7`, `-0.00`), never by value. A `bean-query` that exits non-zero, or whose output `run-ref.sh` had to cut
+included (`1E-7`, `-0.00`), never by value (but in `fuzz.ts --booking`, below). A `bean-query` that exits non-zero, or whose output `run-ref.sh` had to cut
 (a traceback, or the source line under a Python warning), is a FAIL whose message does not repeat that output
 (`EXPOSURE.md`).
 
@@ -367,10 +367,13 @@ how many have it); `accepted by bean-check: N of M`, with how many of the journa
 rejected ones had their rows compared too; and `known differences, counted apart`. Only accepted journals have their prices,
 cost, value and holdings compared.
 
-Known differences each have a ticket of their own. Some are not written at all, by the switches at the top of `booking.ts`
-(turn one on to see its difference). The others are counted apart (`booking-known.ts`), out of the pass, fail and skip counts:
-a journal is counted only when, with that difference allowed for, the first error and the rows still agree, so anything else in
-it is still a FAIL. A counted journal is not asked for its prices, cost, value or holdings.
+Known differences each have a ticket of their own. This mode, and no other, reads the numbers of the rows, prices, cost, value
+and holdings by value, exactly and never as floating point (`-3` is `-3.00`; a first error is compared as everywhere): a journal
+that passes that way is counted as `the same values in other digits`, out of the pass count. Some differences are not written at
+all, by the switches at the top of `booking.ts` (turn one on to see its difference). The others are counted apart
+(`booking-known.ts`), out of the pass, fail and skip counts: a journal is counted only when, with that difference allowed for,
+the first error and the rows still agree, so anything else in it is still a FAIL; such a journal is not asked for its prices,
+cost, value or holdings. A journal the reference ends in a traceback on is never read as accepted, and is counted apart too.
 
 `bun harness/fuzz.ts --graph N SEED` writes dense networks of prices instead: 9 to 11 commodities out of
 twelve (names that sort in different orders, `Z` before `a`), 1 to 16 `P` lines with random dates, targets and
