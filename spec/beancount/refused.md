@@ -60,24 +60,20 @@ Also refused, without a probe because nothing needs a reference to confirm it:
   (`0 BTC @@ 10 EUR`: booking would divide by zero; the reference lists a price of `0` with the
   `implicit_prices` plugin, and ledgermill has no such rate).
 - `inferred-price`: a price with its number or currency left out, next to a cost on the same
-  posting, or with zero units. `inferred-cost`: a cost to work out in a transaction that also has
-  a reduction with an open cost (a transaction that leaves out more than balancing can give, such as
-  such a cost beside an elided posting of its currency, is not refused: it is
-  `too-many-missing-numbers`, as in the reference), or with zero units and nothing to pay. Everything else about
-  both is built; see inferred-cost-and-price.md, which lists what stays refused.
+  posting, or with zero units and no number. Costs to work out are booked; see
+  inferred-cost-and-price.md, which lists what stays refused.
 - `include`: only a single root file is read, so an `include` cannot be followed. Several files in one
   `load` are not refused any more: the Beancount files are one ledger (several-files.md).
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/booking-sold-out-two-open-costs.beancount` (inferred-cost), `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/booking-result-too-large.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-result-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
 ```sh
 spec/beancount/show.sh spec/beancount/probes/refused/average-booking.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/booking-result-too-large.beancount
-spec/beancount/show.sh spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-merge.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/include.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-operands-too-large.beancount
@@ -222,15 +218,4 @@ plugin-implicit-prices-config (`show-implicit.sh`; the same marker line is print
 
 ```text
 bean-check: <load>:0: Error applying plugin "beancount.plugins.implicit_prices": [traceback hidden]
-```
-
-booking-sold-out-two-open-costs:
-
-```text
-bean-check: (no output, exit 0)
-7a1e81,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,5
-7a1e81,Assets:Bank,,-10,EUR,,,,,,,6
-179013,Assets:Stock,,-10,AAA,1,EUR,2026-01-02,,,,8
-179013,Assets:Stock,,-5,AAA,1,EUR,2026-01-04,,,,9
-179013,Assets:Bank,,15,EUR,,,,,,,10
 ```

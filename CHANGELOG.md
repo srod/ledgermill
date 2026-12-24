@@ -38,6 +38,12 @@ All notable changes to ledgermill are written here. The format follows
   `bean-check` says the sale is ambiguous), and whatever was asked in a transaction that didn't balance.
 - A Beancount transaction that doesn't balance keeps the figures worked out in its currencies that do, and
   one with a residual of about 1e28 is reported as `unbalanced-transaction` instead of `booking-error`.
+- Beancount costs and prices left out are worked out while booking, one currency group at a time:
+  - valid transactions are no longer reported as errors, nor journals left with no transaction, when a
+    cost or price to work out sits beside a sale at `{}`, another open cost or a price;
+  - the first error of a transaction is the one `bean-check` reports first, on the same line;
+  - `{}` of a commodity held in two cost currencies, with nothing to say which, is
+    `cannot-infer-currency`; the reason `cannot-infer-anything` is gone.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
   - selling more than is held with the gain left out is a `booking-error` on that transaction, not an

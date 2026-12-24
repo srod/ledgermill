@@ -3,12 +3,15 @@
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-10-22.
 
 Status: **built**, except the shapes listed at the end of the Rule section (they stay refused with
-`unsupported-syntax`: `inferred-price` and `inferred-cost` for the ones named there, and
-`cost-partial`). This note is what the reference does.
+`unsupported-syntax`: `inferred-price` and `cost-partial`). This note is what the reference does.
 Written by the agent session listed in EXPOSURE.md for 2026-10-22 (it saw two lines of the
 reference's booking code in a tool crash); a human should check that it only records tool output.
 
 ## Rule
+
+The figure is worked out by booking, after lot matching, one currency group at a time: each group
+has its own, so `{}` sales and several costs or prices to work out in different currencies go
+together (`probes/booking-open-costs.beancount` in lots-and-booking.md).
 
 ### Inferred cost
 
@@ -111,10 +114,6 @@ harness compares for two failures (the reason need not match).
 - `inferred-price`: a price with a number or currency left out on a posting that also has a cost
   (`probes/refused/inferred-price-with-cost.beancount`; the reference crashes on some of these), and
   zero units with a price to work out (the reference crashes).
-- `inferred-cost`: an addition with a cost to work out in a transaction that also holds a
-  reduction with an open cost (`-1 BTC {}`), whose weight is known only after lot matching; a
-  cost to work out with zero units and nothing to pay (not probed, the reference may crash); a
-  posting whose cost has a number but no currency, next to a cost to work out.
 
 ## Probe
 

@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-521 journals: 228 accepted, 292 rejected, 1 crashed.
+523 journals: 229 accepted, 293 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -125,6 +125,8 @@ How to read it:
 | `spec/beancount/probes/booking-line-units-missing-number.beancount` | rejects | `booking-line-units-missing-number.beancount:7: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/booking-lots-of-both-signs.beancount` | rejects | `booking-lots-of-both-signs.beancount:14: Not enough lots to reduce "-4 AAA {}": 3 AAA {1 EUR, 2026-01-02}, -2 AAA {2 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-none.beancount` | accepts | |
+| `spec/beancount/probes/booking-open-costs-errors.beancount` | rejects | `booking-open-costs-errors.beancount:10: Too many missing numbers for currency group 'EUR'` |
+| `spec/beancount/probes/booking-open-costs.beancount` | accepts | |
 | `spec/beancount/probes/booking-option.beancount` | accepts | |
 | `spec/beancount/probes/booking-roles-errors.beancount` | rejects | `booking-roles-errors.beancount:10: Amount is zero: "0 AAA"` |
 | `spec/beancount/probes/booking-roles.beancount` | accepts | |
@@ -136,6 +138,7 @@ How to read it:
 | `spec/beancount/probes/booking-sold-out-open-cost-and-gain.beancount` | rejects | `booking-sold-out-open-cost-and-gain.beancount:10: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/booking-sold-out-other-currency.beancount` | rejects | `booking-sold-out-other-currency.beancount:7: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='USD', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-sold-out-other-currency.beancount', 'lineno': 9})" against balance (10 AAA {1 EUR, 2026-01-02})` |
 | `spec/beancount/probes/booking-sold-out-then-more.beancount` | accepts | |
+| `spec/beancount/probes/booking-sold-out-two-open-costs.beancount` | accepts | |
 | `spec/beancount/probes/booking-sold-short-before-selling-out.beancount` | rejects | `booking-sold-short-before-selling-out.beancount:7: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('2'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-sold-short-before-selling-out.beancount', 'lineno': 8})" against balance (10 AAA {1 EUR, 2026-01-02})` |
 | `spec/beancount/probes/booking-strict-ambiguous.beancount` | rejects | `booking-strict-ambiguous.beancount:9: Ambiguous matches for "-1 BTC {}": 1 BTC {10 EUR, 2026-01-02}, 1 BTC {20 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-strict-single-lot.beancount` | accepts | |
@@ -384,7 +387,6 @@ How to read it:
 | `spec/beancount/probes/prices.beancount` | accepts | |
 | `spec/beancount/probes/refused/average-booking.beancount` | rejects | `average-booking.beancount:8: AVERAGE method is not supported` |
 | `spec/beancount/probes/refused/booking-result-too-large.beancount` | accepts | |
-| `spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount` | accepts | |
 | `spec/beancount/probes/refused/check-commodity-config-anchored.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USDX' in 'Assets:AB'` |
 | `spec/beancount/probes/refused/check-commodity-config-duplicate-key.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |
 | `spec/beancount/probes/refused/check-commodity-config-empty-dict.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |

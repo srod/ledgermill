@@ -45,10 +45,12 @@ only when it asks for exactly the units they hold, with no tolerance. `-2.0` of 
 held is ambiguous under STRICT, and under FIFO takes `1.01` and `0.99`. So it is also in a
 transaction that does not balance.
 
-Refused lots come first. A sale that asks for more than it matches, or matches no lot, is the
-error of its transaction, at its header line, also when a later posting of the commodity leaves a
-cost to work out, and whether or not the units asked for add up to all that is held
-(`probes/booking-sells-everything-errors.beancount`).
+Refused lots come first within a currency group. A sale that asks for more than it matches, or
+matches no lot, is the error of its transaction, at its header line, also when a later posting of
+the commodity leaves a cost to work out, and whether or not the units asked for add up to all
+that is held (`probes/booking-sells-everything-errors.beancount`). Each group is matched and then
+worked out before the next, so a number missing or a negative cost in an earlier group comes
+before too few lots in a later one (`probes/booking-open-costs-errors.beancount`).
 
 Matching decides what a posting does, not the units held: an account with lots of both signs has
 some to reduce for a sale and for a purchase, a posting that names a lot of its own sign is
@@ -58,16 +60,17 @@ transaction. The currencies an elided posting stands for are those of the other 
 the order of the groups (`probes/booking-roles-errors.beancount`).
 
 A lot of no units is gone: bought and sold out in one transaction, it is not there for a later
-sale to find. A zero of something held without a cost stays.
+sale to find. A zero of something held without a cost stays, and a later sale of that commodity
+at a cost still finds nothing to reduce (`probes/booking-open-costs.beancount`).
 
 Units left out. `BBB {2 USD}` against `-6 USD` adds 3 BBB, with the cost as written; it never
 reduces a lot, so units that come out negative are a lot of their own, also beside a lot held,
 and a later `{}` sale finds both. bean-query shows no date for such a lot unless one is written;
 ledgermill shows the transaction's (`probes/booking-units-left-out-undated.beancount`, which the
 harness only `format()`-checks), and the reference tool itself fails on a later FIFO sale that
-has to order it. ledgermill still refuses the form whose cost names no currency
-(`inferred-cost`), and an account's commodity is not supplied for `3 {2 USD}` as the reference
-does when the account holds one.
+has to order it. A cost with a number and no currency (`BBB {5}`) is in the currency it balances
+in; how many digits worked-out units keep can differ from the reference. An account's commodity
+is not supplied for `3 {2 USD}` as the reference does when the account holds one.
 
 The cost currency. A posting matches only lots whose cost is in the currency of the group it
 balances in: the cost's or price's currency, else the one the rest of the transaction leaves for
@@ -112,16 +115,18 @@ after, find every other lot as it was, and a commodity not held can still be sol
 same transaction, after a sale over several lots.
 
 Several currencies in one transaction. Booking takes the postings one currency at a time (the
-cost or price currency, else that of the units). The currencies written in the transaction come
-first, in the order written; a currency the account has to supply (`{}`) comes after them, even
-when its posting is written higher up. So `{}` above `{5 USD}` books the dollars first, and
-`{EUR}` or `{1 EUR}` count as written. The order decides what a later posting finds and which
+cost or price currency, else that of the units), in the order of the first posting that writes
+each currency; `{EUR}` or `{1 EUR}` writes it. A posting whose currency the account has to
+supply (`{}`) does not count, unless no posting writes that currency: then the first one supplied
+does. So `{}` above `{5 USD}` and a payment in euros books the dollars first. An elided posting
+does not count either. Every posting is given its currency before anything is booked, also before
+a second elided posting is objected to. The order decides what a later posting finds and which
 error comes first. bean-check prints an error for each currency that fails; ledgermill gives one
 finding per transaction, the first. The answer is the same on every load.
 
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`
 
 Command:
 
@@ -162,6 +167,9 @@ spec/beancount/show.sh spec/beancount/probes/booking-units-left-out-errors.beanc
 spec/beancount/show.sh spec/beancount/probes/booking-units-left-out-undated.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-roles.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-roles-errors.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-open-costs.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-open-costs-errors.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-sold-out-two-open-costs.beancount
 ```
 
 `show.sh` prints one row per posting: `id` (the first 6 characters of its transaction's id), account, posting flag, number, currency, cost number, cost currency, cost date, cost label, price number, price currency, line (here without the file name). A transaction row is `id,type,line,date,flag,payee,narration`. `bean-check:` is the first line it printed, if any.
@@ -810,4 +818,130 @@ a1fbd7,Assets:New,,3,BBB,2,USD,,,,,10
 a1fbd7,Assets:Cash,,-6,USD,,,,,,,11
 f31ba9,Assets:Short,,-3,BBB,2.00,USD,,,,,14
 f31ba9,Assets:Cash,,6,USD,,,,,,,15
+```
+
+booking-roles:
+
+```text
+bean-check: (no output, exit 0)
+bcd831,Assets:Named,,10,AAA,2,EUR,2026-01-02,,,,6
+bcd831,Assets:Named,,-1,AAA,3,EUR,2026-01-02,s,,,7
+bcd831,Assets:Both,,5,AAA,2,EUR,2026-01-02,,,,8
+bcd831,Assets:Both,,-2,AAA,4,EUR,2026-01-02,,,,9
+bcd831,Assets:Cash,,-19,EUR,,,,,,,10
+e880d7,Assets:Named,,2,AAA,2,EUR,2026-01-02,,,,13
+e880d7,Assets:Named,,1,AAA,3,EUR,2026-01-02,s,,,14
+e880d7,Assets:Cash,,-7,EUR,,,,,,,15
+56e587,Assets:Both,,-5,AAA,2,EUR,2026-01-02,,,,18
+56e587,Assets:Both,,2,AAA,4,EUR,2026-01-02,,,,18
+56e587,Assets:Both,,-1,AAA,4,EUR,2026-01-04,,,,19
+56e587,Assets:Cash,,6,EUR,,,,,,,20
+bee193,Assets:Strict,,5,AAA,1,EUR,2026-01-05,,,,26
+bee193,Assets:Strict,,-5,AAA,1,EUR,2026-01-05,,,,27
+bee193,Assets:Fifo,,5,AAA,1,EUR,2026-01-05,,,,28
+bee193,Assets:Fifo,,-5,AAA,1,EUR,2026-01-05,,,,29
+fdbbbe,Assets:Strict,,3,AAA,2,EUR,2026-01-06,,,,32
+fdbbbe,Assets:Fifo,,3,AAA,2,EUR,2026-01-06,,,,33
+fdbbbe,Assets:Cash,,-12,EUR,,,,,,,34
+03f0fc,Assets:Strict,,-1,AAA,2,EUR,2026-01-06,,,,37
+03f0fc,Assets:Fifo,,-1,AAA,2,EUR,2026-01-06,,,,38
+03f0fc,Assets:Cash,,4,EUR,,,,,,,39
+697890,Assets:Fifo,,-1,AAA,2,EUR,2026-01-06,,,,42
+697890,Assets:Cash,,2,EUR,,,,,,,43
+```
+
+booking-roles-errors (the second error of line 36 names the posting; its text is cut):
+
+```text
+bean-check: booking-roles-errors.beancount:10: Amount is zero: "0 AAA"
+bean-check: booking-roles-errors.beancount:26: Too many missing numbers for currency group 'EUR'
+bean-check: booking-roles-errors.beancount:36: Not enough lots to reduce "-50 AAA {1 USD}": 5 AAA {1 USD, 2026-01-08}
+bean-check: booking-roles-errors.beancount:36: No position matches "..." against balance (5 BBB {1 EUR, 2026-01-08}, 5 AAA {1 USD, 2026-01-08})
+bean-check: booking-roles-errors.beancount:43: Not enough lots to reduce "-9 AAA {1 USD}": 5 AAA {1 USD, 2026-01-08}
+bean-check: booking-roles-errors.beancount:46: Cost is negative: "Cost(number=Decimal('-11.00000000000000000000000000'), currency='EUR', date=datetime.date(2026, 1, 10), label=None)"
+e28157,Assets:Short,,-5,AAA,1,EUR,2026-01-02,,,,6
+e28157,Assets:Cash,,5,EUR,,,,,,,7
+199efa,Assets:Short,,0,AAA,2,EUR,2026-01-04,,,,10
+199efa,Assets:Cash,,1,EUR,,,,,,,11
+199efa,Assets:Cash,,-1,EUR,,,,,,,12
+673383,Assets:Cash,,2,EUR,,,,,,,15
+673383,Assets:Other,,-2,EUR,,,,,,,16
+7c2eed,Assets:Over,,5,AAA,1,EUR,2026-01-06,,,,21
+7c2eed,Assets:Cash,,-5,EUR,,,,,,,22
+cc611b,Assets:First,,5,AAA,1,USD,2026-01-08,,,,32
+cc611b,Assets:Cash,,-5,USD,,,,,,,34
+cc611b,Assets:First,,5,BBB,1,EUR,2026-01-08,,,,33
+cc611b,Assets:Cash,,-5,EUR,,,,,,,34
+8bfaff,Assets:Total,,7,BBB,1.428571428571428571428571429,EUR,2026-01-10,,,,45
+8bfaff,Assets:Total,,1,DDD,-11.00000000000000000000000000,EUR,2026-01-10,,,,46
+8bfaff,Assets:Cash,,1,EUR,,,,,,,47
+```
+
+booking-open-costs:
+
+```text
+bean-check: (no output, exit 0)
+c22c68,Assets:S,,30,AAA,1,EUR,2026-01-02,,,,8
+c22c68,Assets:N,,10,AAA,1,EUR,2026-01-02,,,,9
+c22c68,Assets:Cash,,-40,EUR,,,,,,,10
+25b974,Assets:S,,-10,AAA,1,EUR,2026-01-02,,,,13
+25b974,Assets:Cash,,-100,USD,,,,,0.9,EUR,14
+25b974,Assets:Cash,,50,EUR,,,,,,,15
+25b974,Assets:X,,5,BBB,10.0,EUR,2026-01-04,,,,16
+010bfd,Assets:X,,5,BBB,2,EUR,2026-01-04,,,,19
+010bfd,Assets:Cash,,-10,EUR,,,,,,,21
+010bfd,Assets:X,,5,CCC,2,USD,2026-01-04,,,,20
+010bfd,Assets:Cash,,-10,USD,,,,,,,22
+995a67,Assets:N,,-5,AAA,1,EUR,2026-01-04,,,,25
+995a67,Assets:N,,1,AAA,3,EUR,2026-01-04,,,,26
+995a67,Assets:Cash,,2,EUR,,,,,,,27
+ed045c,Assets:S,,-5,AAA,1,EUR,2026-01-02,,,,30
+ed045c,Assets:Cash,,5,EUR,,,,,,,32
+6ffe7c,Assets:S,,2,AAA,5,EUR,,,,,35
+6ffe7c,Assets:Cash,,-10,EUR,,,,,,,36
+6ffe7c,Assets:Cash,,-3,USD,,,,,,,37
+6ffe7c,Assets:Cash,,3,USD,,,,,,,38
+ba2417,Assets:F,,10,AAA,1,EUR,2026-01-05,,,,41
+ba2417,Assets:F,,10,AAA,2,EUR,2026-01-05,,,,42
+ba2417,Assets:Cash,,-30,EUR,,,,,,,44
+ba2417,Assets:F,,5,BBB,,,,,,,43
+ba2417,Assets:Cash,,-5,BBB,,,,,,,45
+472203,Assets:F,,-5,BBB,,,,,,,48
+472203,Assets:Cash,,5,BBB,,,,,,,49
+32f9a7,Assets:F,,-10,AAA,1,EUR,2026-01-05,,,,52
+32f9a7,Assets:F,,-5,AAA,2,EUR,2026-01-05,,,,52
+32f9a7,Assets:F,,-4,BBB,3,EUR,2026-01-06,,,,53
+32f9a7,Assets:Cash,,32,EUR,,,,,,,54
+564da6,Assets:F,,1,BBB,3,EUR,2026-01-06,,,,57
+564da6,Assets:Cash,,-3,EUR,,,,,,,58
+```
+
+booking-open-costs-errors:
+
+```text
+bean-check: booking-open-costs-errors.beancount:10: Too many missing numbers for currency group 'EUR'
+bean-check: booking-open-costs-errors.beancount:9: Not enough lots to reduce "-50 AAA {1 USD}": 10 AAA {1 USD, 2026-01-02}
+bean-check: booking-open-costs-errors.beancount:17: Cost is negative: "Cost(number=Decimal('-1'), currency='EUR', date=datetime.date(2026, 1, 4), label=None)"
+bean-check: booking-open-costs-errors.beancount:16: Not enough lots to reduce "-50 AAA {1 USD}": 10 AAA {1 USD, 2026-01-02}
+bean-check: booking-open-costs-errors.beancount:23: Too many missing numbers for currency group 'EUR'
+bean-check: booking-open-costs-errors.beancount:33: Failed to categorize posting 1
+354006,Assets:S,,10,AAA,1,USD,2026-01-02,,,,6
+354006,Assets:Cash,,-10,USD,,,,,,,7
+3e8e4c,Assets:X,,5,BBB,-1,EUR,2026-01-04,,,,17
+3e8e4c,Assets:Cash,,5,EUR,,,,,,,18
+7a5b13,Assets:X,,5,CCC,2,USD,2026-01-04,,,,24
+7a5b13,Assets:Cash,,-10,USD,,,,,,,26
+a499e8,Assets:S,,1,AAA,2,EUR,2026-01-05,,,,29
+a499e8,Assets:Cash,,-2,EUR,,,,,,,30
+```
+
+booking-sold-out-two-open-costs:
+
+```text
+bean-check: (no output, exit 0)
+7a1e81,Assets:Stock,,10,AAA,1,EUR,2026-01-02,,,,5
+7a1e81,Assets:Bank,,-10,EUR,,,,,,,6
+179013,Assets:Stock,,-10,AAA,1,EUR,2026-01-02,,,,8
+179013,Assets:Stock,,-5,AAA,1,EUR,2026-01-04,,,,9
+179013,Assets:Bank,,15,EUR,,,,,,,10
 ```

@@ -898,6 +898,32 @@ fn lots_are_refused_before_a_total_which_cannot_be_divided() {
     );
 }
 
+// The probes hold several currency groups, each with something to work out or a reason of its own
+// to fail, and a sale which finds plain units and a zero of them held without a cost.
+#[test]
+fn several_currency_groups_are_booked_one_after_another() {
+    let journal = probe("booking-open-costs");
+    assert_eq!(short_findings("b.beancount", &journal), json!([]));
+    assert_eq!(
+        postings_of(&beancount_rows("b.beancount", &journal), 8),
+        [
+            json!(["Assets:F", "-10", 52, "1 EUR 2026-01-05"]),
+            json!(["Assets:F", "-5", 52, "2 EUR 2026-01-05"]),
+            json!(["Assets:F", "-4", 53, "3 EUR 2026-01-06"]),
+            json!(["Assets:Cash", "32", 54, null]),
+        ]
+    );
+    assert_eq!(
+        short_findings("b.beancount", &probe("booking-open-costs-errors")),
+        json!([
+            [10, "booking-error", "too-many-missing-numbers"],
+            [17, "booking-error", "negative-cost"],
+            [23, "booking-error", "too-many-missing-numbers"],
+            [33, "booking-error", "cannot-infer-currency"],
+        ])
+    );
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");
