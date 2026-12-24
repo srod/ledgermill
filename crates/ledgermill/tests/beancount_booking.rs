@@ -704,18 +704,22 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
             ],
         ]
     );
-    // no units reduce nothing, so no cost has to be found for them among the short lots
+    // no units reduce nothing, so no cost has to be found for them among the short lots; and
+    // numbers missing from the journal are its error, which leaves out one transaction only
     let journal = probe("booking-roles-errors");
     assert_eq!(
         short_findings("b.beancount", &journal),
-        json!([[10, "booking-error", "zero-amount-at-cost"]])
+        json!([
+            [10, "booking-error", "zero-amount-at-cost"],
+            [26, "booking-error", "too-many-missing-numbers"],
+        ])
     );
     assert_eq!(
         beancount_rows("b.beancount", &journal)
             .as_array()
             .unwrap()
             .len(),
-        3
+        4
     );
 }
 

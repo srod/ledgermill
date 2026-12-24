@@ -14,3 +14,14 @@
 2026-01-05 * "listed all the same"
   Assets:Cash     2 EUR
   Assets:Other   -2 EUR
+
+2026-01-06 open Assets:Over AAA "FIFO"
+
+2026-01-06 * "buy"
+  Assets:Over     5 AAA {1 EUR}
+  Assets:Cash
+
+2026-01-07 * "more sold than held, the gain left out"
+  Assets:Over    -5 AAA {}
+  Assets:Over    -2 AAA {}
+  Assets:Cash

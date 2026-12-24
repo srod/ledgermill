@@ -61,7 +61,9 @@ Also refused, without a probe because nothing needs a reference to confirm it:
   `implicit_prices` plugin, and ledgermill has no such rate).
 - `inferred-price`: a price with its number or currency left out, next to a cost on the same
   posting, or with zero units. `inferred-cost`: a cost to work out in a transaction that also has
-  a reduction with an open cost, or with zero units and nothing to pay. Everything else about
+  a reduction with an open cost (a transaction that leaves out more than balancing can give, such as
+  such a cost beside an elided posting of its currency, is not refused: it is
+  `too-many-missing-numbers`, as in the reference), or with zero units and nothing to pay. Everything else about
   both is built; see inferred-cost-and-price.md, which lists what stays refused.
 - `include`: only a single root file is read, so an `include` cannot be followed. Several files in one
   `load` are not refused any more: the Beancount files are one ledger (several-files.md).

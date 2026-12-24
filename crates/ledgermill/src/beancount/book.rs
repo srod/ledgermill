@@ -186,6 +186,7 @@ fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
 /// (spec/beancount/inferred-cost-and-price.md). Returns the transaction with it filled in.
 fn infer<'t>(
     books: &Books,
+    date: Day,
     tx: &'t RawTransaction,
 ) -> Result<Cow<'t, RawTransaction>, BookFailure> {
     // The lots of an AVERAGE account are not tracked, and `book` refuses them anyway.
@@ -237,7 +238,12 @@ fn infer<'t>(
     let others = || tx.postings.iter().enumerate().filter(|(i, _)| *i != at);
     // A reduction with an open cost weighs what its lots cost, known only after matching.
     if others().any(|(_, p)| open_cost(p)) {
-        return Err(BookFailure::Unsupported(construct));
+        // Ours to refuse, unless the journal leaves out too much, which is its own error.
+        return Err(if too_many_missing(books, date, tx, &feeds) {
+            BookFailure::OnPosting(BookingReason::TooManyMissingNumbers, at)
+        } else {
+            BookFailure::Unsupported(construct)
+        });
     }
     // The reference blames the first posting of the group that lacks a number.
     if let Some((first, _)) = others().find(|(_, p)| is_auto(p) || p.units.is_none()) {
@@ -358,6 +364,48 @@ pub(super) fn has_negative_price(p: &RawPosting) -> bool {
         .is_some_and(Decimal::is_negative)
 }
 
+/// The fed postings with the elided one repeated for each currency, and which posting each comes
+/// from. `None` without an elided posting.
+fn expand_auto(
+    tx: &RawTransaction,
+    feeds: &[Feed],
+    currencies: &[String],
+) -> Option<(Vec<Feed>, Vec<usize>)> {
+    let at = tx.postings.iter().position(is_auto)?;
+    let mut expanded = Vec::new();
+    let mut origins = Vec::new();
+    for (i, feed) in feeds.iter().enumerate() {
+        if i == at {
+            for currency in currencies {
+                expanded.push(Feed {
+                    currency: Some(currency.clone()),
+                    ..feed.clone()
+                });
+                origins.push(i);
+            }
+        } else {
+            expanded.push(feed.clone());
+            origins.push(i);
+        }
+    }
+    Some((expanded, origins))
+}
+
+/// Whether the transaction leaves out more numbers than balancing can give: the crate counts
+/// them once it has matched the lots.
+fn too_many_missing(books: &Books, date: Day, tx: &RawTransaction, feeds: &[Feed]) -> bool {
+    let mut tried = books.try_book(date, feeds);
+    if let Err(BookFailure::SeveralCurrencies(currencies)) = &tried
+        && let Some((expanded, _)) = expand_auto(tx, feeds, currencies)
+    {
+        tried = books.try_book(date, &expanded);
+    }
+    matches!(
+        tried,
+        Err(BookFailure::Booking(BookingReason::TooManyMissingNumbers))
+    )
+}
+
 /// The rows, the postings fed to the crate and where each comes from.
 type Crate = (Vec<Row>, Vec<Feed>, Vec<usize>);
 
@@ -376,24 +424,7 @@ fn through_the_crate(
         // The elided posting stands for one posting per currency still to balance.
         let mut currencies = currencies.clone();
         currencies.sort();
-        let at = tx.postings.iter().position(is_auto);
-        if let Some(at) = at {
-            let mut expanded = Vec::new();
-            let mut expanded_origins = Vec::new();
-            for (i, feed) in feeds.iter().enumerate() {
-                if i == at {
-                    for currency in &currencies {
-                        expanded.push(Feed {
-                            currency: Some(currency.clone()),
-                            ..feed.clone()
-                        });
-                        expanded_origins.push(i);
-                    }
-                } else {
-                    expanded.push(feed.clone());
-                    expanded_origins.push(i);
-                }
-            }
+        if let Some((expanded, expanded_origins)) = expand_auto(tx, &feeds, &currencies) {
             feeds = expanded;
             origins = expanded_origins;
             rows = books.book(date, &feeds);
@@ -417,7 +448,7 @@ pub(super) fn book(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Booked, BookFailure> {
-    let filled = infer(books, tx)?;
+    let filled = infer(books, date, tx)?;
     // The reference does not list a posting of zero units whose cost was left to work out (such a
     // transaction is always rejected, as nothing balances the payment: inferred-cost-and-price.md).
     let empty_lots: Vec<usize> = tx

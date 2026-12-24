@@ -1286,6 +1286,24 @@ impl Books {
         })
     }
 
+    /// Why the postings cannot be booked, as they are given. Nothing is booked.
+    pub(super) fn try_book(&self, date: Day, feed: &[Feed]) -> Result<(), BookFailure> {
+        let postings: Vec<PostingIn> = feed
+            .iter()
+            .map(to_posting)
+            .collect::<Option<_>>()
+            .ok_or(BookFailure::TooPrecise)?;
+        let refs: Vec<&PostingIn> = postings.iter().collect();
+        let inventory = &self.inventory;
+        let lookup = |account: Arc<str>| inventory.get(&account);
+        let method = |account: Arc<str>| {
+            booking_method(self.method_of(&account)).unwrap_or(booking::Booking::Strict)
+        };
+        booking::book_with_residuals(date, &refs, &Tolerance, lookup, method)
+            .map(|_| ())
+            .map_err(|e| failure(&e))
+    }
+
     /// Book one transaction's postings; on success the inventory moves on.
     pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Vec<Row>, BookFailure> {
         // Refuse AVERAGE here, before any call that could reach the crate's `todo!`.
