@@ -1068,9 +1068,6 @@ fn failure(error: &booking::BookingError) -> BookFailure {
         E::Transaction(T::UnsupportedBookingMethod(..)) => {
             BookFailure::Booking(BookingReason::UnsupportedBookingMethod)
         }
-        E::Transaction(T::TooManyMissingNumbers) => {
-            BookFailure::Booking(BookingReason::TooManyMissingNumbers)
-        }
         E::Transaction(T::Unbalanced(_)) => BookFailure::Booking(BookingReason::Unbalanced),
         E::Transaction(T::CannotDetermineCurrencyForBalancing) => {
             BookFailure::Booking(BookingReason::CannotDetermineCurrency)
@@ -1126,6 +1123,13 @@ fn failure(error: &booking::BookingError) -> BookFailure {
     }
 }
 
+/// The rows of a booked transaction, and the currencies of its groups in the order they were
+/// booked: the order the reference lists the postings in. A group may have no row.
+pub(super) struct Rows {
+    pub rows: Vec<Row>,
+    pub currencies: Vec<String>,
+}
+
 /// What each account holds, from the transactions booked so far.
 pub(super) struct Books {
     inventory: HashMap<Arc<str>, booking::Positions<Types>>,
@@ -1171,7 +1175,7 @@ impl Books {
     /// nothing when that is within half the finest place written), and add the units to what each
     /// account holds; this does the same. `None` when the transaction is not of that shape or
     /// the crate would refuse a number, and the crate then takes it.
-    pub(super) fn book_plain(&mut self, postings: &[RawPosting]) -> Option<Vec<Row>> {
+    pub(super) fn book_plain(&mut self, postings: &[RawPosting]) -> Option<Rows> {
         let mut elided = None;
         let mut first: Option<&str> = None;
         let mut several = false;
@@ -1254,11 +1258,19 @@ impl Books {
         for (account, positions) in staged {
             self.inventory.insert(Arc::from(account), positions);
         }
-        Some(rows)
+        // Without a cost or a price the groups are the currencies, in the order written; an
+        // elided posting takes the only one there is.
+        let mut currencies: Vec<String> = Vec::new();
+        for currency in postings.iter().filter_map(|p| p.currency.as_ref()) {
+            if !currencies.contains(currency) {
+                currencies.push(currency.clone());
+            }
+        }
+        Some(Rows { rows, currencies })
     }
 
     /// Book one transaction's postings; on success the inventory moves on.
-    pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Vec<Row>, BookFailure> {
+    pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Rows, BookFailure> {
         // Refuse AVERAGE here, before any call that could reach the crate's `todo!`.
         if let Some(f) = feed.iter().find(|f| self.averages(&f.account)) {
             return Err(BookFailure::Average(f.account.clone()));
@@ -1285,6 +1297,7 @@ impl Books {
         let booking::BookingsAndResiduals {
             bookings: booked,
             reducing,
+            currencies,
             ..
         } = booking::book_with_residuals(date, &refs, &reference, lookup, method).map_err(|e| {
             use booking::{BookingError as E, PostingBookingError as P};
@@ -1361,7 +1374,8 @@ impl Books {
         for (account, positions) in booked.updated_inventory {
             self.inventory.insert(account, positions);
         }
-        Ok(rows)
+        let currencies = currencies.iter().map(|c| c.to_string()).collect();
+        Ok(Rows { rows, currencies })
     }
 }
 

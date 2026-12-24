@@ -1243,6 +1243,7 @@ fn figures_keep_every_digit_the_reference_gives_them() {
             lot(33, "-2", "2.00 EUR 2026-01-07"),
             lot(34, "-3", "2 EUR 2026-01-07"),
             lot(41, "3", "2 EUR 2026-01-09"),
+            lot(53, "1", "1234567890123457.673456789012 EUR 2026-01-11"),
         ]
     );
     assert_eq!(rows[8][5][3][4], json!("2 EUR"));
@@ -1384,4 +1385,39 @@ fn booking_is_asked_before_a_posting_is_refused() {
             "{postings}"
         );
     }
+}
+
+// Postings are listed in the order booking took their currency groups, which a posting with no row,
+// an elided one and `{}` with neither units nor currency each have a say in.
+#[test]
+fn postings_are_listed_in_the_order_their_currency_groups_were_booked() {
+    let journal = probe("booking-group-order");
+    let missing = |line: u32| json!([line, "booking-error", "too-many-missing-numbers"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            missing(32),
+            missing(36),
+            [40, "booking-error", "not-enough-lots"],
+        ])
+    );
+    let rows = beancount_rows("b.beancount", &journal);
+    let order = |index: usize| -> Vec<Value> {
+        let postings = rows[index][5].as_array().unwrap();
+        postings.iter().map(|p| json!([p[3], p[1]])).collect()
+    };
+    let lines =
+        |index: usize| -> Vec<Value> { order(index).iter().map(|row| row[0].clone()).collect() };
+    assert_eq!(lines(1), [15, 16, 13, 14]);
+    assert_eq!(lines(2), [22, 23, 20, 21]);
+    assert_eq!(
+        order(3),
+        [
+            json!([26, "5"]),
+            json!([27, "-5"]),
+            json!([26, "-3"]),
+            json!([28, "-5"]),
+            json!([29, "2"]),
+        ]
+    );
 }

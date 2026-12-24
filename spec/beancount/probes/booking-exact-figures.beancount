@@ -45,3 +45,9 @@
   Assets:C  2.00 EUR
   Assets:C  -6 EUR
   Assets:X  3 III @ EUR
+
+2026-01-11 * "a sum is kept to 28 digits, not to 28 places"
+  Assets:C  -1234567890123456.55 EUR
+  Assets:C  -0.12345678901234567 EUR
+  Assets:C  -1 EUR
+  Assets:X  1 JJJ {EUR}

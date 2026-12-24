@@ -4,8 +4,8 @@
 //!
 //! The lot matching itself is the booking crate's (through `lima.rs`); the figures are ours.
 
-use super::lima::{Books, Feed, FeedCost, FeedPrice};
-use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction, Row};
+use super::lima::{Books, Feed, FeedCost, FeedPrice, Rows};
+use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction};
 use super::pydec::Num as Decimal;
 use crate::diagnostic::BookingReason;
 use crate::problem::Unsupported;
@@ -239,7 +239,7 @@ fn expand_auto(
 }
 
 /// The rows and, for each posting fed to the crate, the posting as written it comes from.
-type Crate = (Vec<Row>, Vec<usize>);
+type Crate = (Rows, Vec<usize>);
 
 /// What the booking crate makes of a transaction.
 fn through_the_crate(
@@ -292,7 +292,7 @@ pub(super) fn book(
         };
     }
     // A transaction of plain postings is booked without the crate.
-    let (rows, origins) = match books.book_plain(&tx.postings) {
+    let (Rows { rows, currencies }, origins) = match books.book_plain(&tx.postings) {
         // Each row is the posting as written.
         Some(rows) => (rows, Vec::new()),
         None => through_the_crate(books, date, tx)?,
@@ -375,30 +375,6 @@ pub(super) fn book(
         *entry = entry.add(&s.units);
     }
 
-    // Each currency's place in the listing: that of the first posting which writes it, or of the
-    // first one it is supplied to where none does, as the groups are booked. A posting with neither
-    // units nor currency comes after all others. Read before the rows of zero are dropped: a
-    // currency written without an amount counts even when it has no row.
-    let writes_its_group = |s: &Slot| {
-        let raw = &tx.postings[s.origin];
-        if raw.cost.is_none() && raw.price.is_none() {
-            return raw.currency.as_ref() == Some(&s.group);
-        }
-        let cost = raw.cost.as_ref().and_then(|c| c.currency.as_ref());
-        let price = raw.price.as_ref().and_then(|p| p.currency.as_ref());
-        cost.or(price) == Some(&s.group)
-    };
-    let mut first: HashMap<String, (bool, bool, usize)> = HashMap::default();
-    for s in &slots {
-        let key = (
-            is_auto(&tx.postings[s.origin]),
-            !writes_its_group(s),
-            s.origin,
-        );
-        let best = first.entry(s.group.clone()).or_insert(key);
-        *best = (*best).min(key);
-    }
-
     // An elided posting whose amount is exactly zero is not kept; one that only rounds to zero
     // stays, as `0.00` or `-0.00` (numbers-and-interpolation.md).
     slots.retain(|s| !(s.elided && s.exact_zero));
@@ -427,8 +403,13 @@ pub(super) fn book(
         }
     }
 
-    // Postings of one currency stay together.
-    slots.sort_by_key(|s| first.get(&s.group).map(|&(auto, _, origin)| (auto, origin)));
+    // Postings of one currency stay together, in the order booking took the groups.
+    slots.sort_by_key(|s| {
+        currencies
+            .iter()
+            .position(|currency| *currency == s.group)
+            .unwrap_or(usize::MAX)
+    });
 
     let postings = slots
         .into_iter()
