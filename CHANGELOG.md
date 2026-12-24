@@ -38,6 +38,12 @@ All notable changes to ledgermill are written here. The format follows
   `bean-check` says the sale is ambiguous), and whatever was asked in a transaction that didn't balance.
 - A Beancount transaction that doesn't balance keeps the figures worked out in its currencies that do, and
   one with a residual of about 1e28 is reported as `unbalanced-transaction` instead of `booking-error`.
+- Beancount booking asks what matches which lots instead of adding up the units held:
+  - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
+  - selling more than is held with the gain left out is a `booking-error` on that transaction, not an
+    unsupported journal that lists nothing;
+  - an elided posting written first no longer changes the order its currencies are booked in;
+  - a lot bought and sold out in one transaction is gone: later sales no longer list it or find it ambiguous.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;
