@@ -885,6 +885,19 @@ fn a_posting_no_currency_can_be_told_for_fails_before_the_lots() {
     );
 }
 
+// A total which cannot be divided is ours to refuse, but lots refused beside it are the error of
+// the transaction. The reference crashes on the total alone, so no probe has it.
+#[test]
+fn lots_are_refused_before_a_total_which_cannot_be_divided() {
+    let journal = after_ten_held(
+        "  Assets:S  -50 AAA {1 EUR}\n  Assets:S  0 BBB {{10 EUR}}\n  Assets:S  1 DDD {EUR}\n  Assets:Cash  1 EUR\n",
+    );
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([[8, "booking-error", "not-enough-lots"]])
+    );
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");

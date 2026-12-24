@@ -898,6 +898,8 @@ pub(super) struct Feed {
     pub currency: Option<String>,
     pub cost: Option<FeedCost>,
     pub price: Option<FeedPrice>,
+    /// A figure of the posting cannot be held: nothing is booked, if booking finds nothing else.
+    pub too_precise: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1347,6 +1349,9 @@ impl Books {
             ..
         } = booking::book_with_residuals(date, &refs, &figures, lookup, method)
             .map_err(|e| failure(&e))?;
+        if feed.iter().any(|f| f.too_precise) {
+            return Err(BookFailure::TooPrecise);
+        }
         // A lot added here shows the cost as written or worked out, even when an equal lot is
         // held with other digits; a reduction shows the digits of the lot held. Under NONE
         // booking no lot is matched, so every cost adds one.

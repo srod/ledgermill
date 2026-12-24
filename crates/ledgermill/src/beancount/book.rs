@@ -71,7 +71,20 @@ fn cost_of(p: &RawPosting) -> Result<Option<FeedCost>, BookFailure> {
 
 /// The posting as booking is given it, what it leaves out still open.
 fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
-    let cost = cost_of(p)?;
+    // A total cost that cannot be divided is ours to refuse, but lots refused elsewhere in the
+    // transaction are its error first, so booking still sees the posting, without the figure.
+    let (cost, too_precise) = match cost_of(p) {
+        Ok(cost) => (cost, false),
+        Err(_) => {
+            let open = p.cost.as_ref().map(|c| FeedCost {
+                per_unit: None,
+                currency: c.currency.clone(),
+                date: c.date,
+                label: c.label.clone(),
+            });
+            (open, true)
+        }
+    };
     let price = match &p.price {
         None => None,
         Some(price) => {
@@ -99,6 +112,7 @@ fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
         currency: p.currency.clone(),
         cost,
         price,
+        too_precise,
     })
 }
 
