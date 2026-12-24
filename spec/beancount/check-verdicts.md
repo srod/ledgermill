@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-514 journals: 224 accepted, 289 rejected, 1 crashed.
+518 journals: 226 accepted, 291 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -89,6 +89,7 @@ How to read it:
 | `spec/beancount/probes/balance-fails-integers.beancount` | rejects | `balance-fails-integers.beancount:4: Transaction does not balance: (-0.4 EUR)` |
 | `spec/beancount/probes/balance-fails-large-residual.beancount` | rejects | `balance-fails-large-residual.beancount:8: Transaction does not balance: (9999.00000000 EUR)` |
 | `spec/beancount/probes/balance-fails-price.beancount` | rejects | `balance-fails-price.beancount:4: Transaction does not balance: (-0.005 EUR)` |
+| `spec/beancount/probes/balance-fails-residual-1e28.beancount` | rejects | `balance-fails-residual-1e28.beancount:4: Transaction does not balance: (9999999999999999999999999999 EUR)` |
 | `spec/beancount/probes/balance-fails-tolerance.beancount` | rejects | `balance-fails-tolerance.beancount:4: Transaction does not balance: (-0.011 EUR)` |
 | `spec/beancount/probes/balance-fails-two-elided.beancount` | rejects | `balance-fails-two-elided.beancount:6: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/balance-tolerance.beancount` | accepts | |
@@ -126,6 +127,8 @@ How to read it:
 | `spec/beancount/probes/booking-none.beancount` | accepts | |
 | `spec/beancount/probes/booking-option.beancount` | accepts | |
 | `spec/beancount/probes/booking-selectors.beancount` | accepts | |
+| `spec/beancount/probes/booking-sells-everything-errors.beancount` | rejects | `booking-sells-everything-errors.beancount:32: Ambiguous matches for "-2.0 AAA {}": 1.01 AAA {1 EUR, 2026-01-02}, 1.02 AAA {2 EUR, 2026-01-03}` |
+| `spec/beancount/probes/booking-sells-everything.beancount` | accepts | |
 | `spec/beancount/probes/booking-short-lots-not-enough.beancount` | rejects | `booking-short-lots-not-enough.beancount:10: Not enough lots to reduce "21 AAA {}": -10 AAA {1 EUR, 2026-01-02}, -10 AAA {2 EUR, 2026-01-03}` |
 | `spec/beancount/probes/booking-sold-out-lot-left.beancount` | rejects | `booking-sold-out-lot-left.beancount:8: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-sold-out-lot-left.beancount', 'lineno': 10})" against balance (10 AAA {2 EUR, 2026-01-02})` |
 | `spec/beancount/probes/booking-sold-out-open-cost-and-gain.beancount` | rejects | `booking-sold-out-open-cost-and-gain.beancount:10: Too many missing numbers for currency group 'EUR'` |
@@ -136,6 +139,8 @@ How to read it:
 | `spec/beancount/probes/booking-strict-single-lot.beancount` | accepts | |
 | `spec/beancount/probes/booking-strict-with-size.beancount` | accepts | |
 | `spec/beancount/probes/booking-tied-lots.beancount` | accepts | |
+| `spec/beancount/probes/booking-units-left-out-errors.beancount` | rejects | `booking-units-left-out-errors.beancount:10: Could not resolve units currency` |
+| `spec/beancount/probes/booking-units-left-out.beancount` | accepts | |
 | `spec/beancount/probes/booking-zero-amount-at-cost-negative.beancount` | rejects | `booking-zero-amount-at-cost-negative.beancount:5: Amount is zero: "0 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-places.beancount` | rejects | `booking-zero-amount-at-cost-places.beancount:5: Amount is zero: "0.00 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-second.beancount` | rejects | `booking-zero-amount-at-cost-second.beancount:6: Amount is zero: "0 BTC"` |
@@ -375,7 +380,6 @@ How to read it:
 | `spec/beancount/probes/prices-inferred-wrong-sign.beancount` | rejects | `prices-inferred-wrong-sign.beancount:6: Transaction does not balance: (100.00 EUR)` |
 | `spec/beancount/probes/prices.beancount` | accepts | |
 | `spec/beancount/probes/refused/average-booking.beancount` | rejects | `average-booking.beancount:8: AVERAGE method is not supported` |
-| `spec/beancount/probes/refused/balance-fails-residual-1e28.beancount` | rejects | `balance-fails-residual-1e28.beancount:4: Transaction does not balance: (9999999999999999999999999999 EUR)` |
 | `spec/beancount/probes/refused/booking-result-too-large.beancount` | accepts | |
 | `spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount` | accepts | |
 | `spec/beancount/probes/refused/check-commodity-config-anchored.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USDX' in 'Assets:AB'` |

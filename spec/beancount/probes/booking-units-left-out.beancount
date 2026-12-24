@@ -1,0 +1,52 @@
+2026-01-01 open Assets:New BBB
+2026-01-01 open Assets:Dated BBB
+2026-01-01 open Assets:Short BBB
+2026-01-01 open Assets:Held BBB
+2026-01-01 open Assets:Other BBB
+2026-01-01 open Assets:Sold BBB
+2026-01-01 open Assets:First BBB
+2026-01-01 open Assets:Beside BBB
+2026-01-01 open Assets:Cash USD
+
+2026-01-02 * "buy"
+  Assets:Short    5 BBB {2.00 USD}
+  Assets:Held     5 BBB {2.00 USD}
+  Assets:Other    5 BBB {2.00 USD}
+  Assets:Sold     5 BBB {2.00 USD}
+  Assets:First    5 BBB {2.00 USD}
+  Assets:Cash
+
+2026-01-04 * "units left out on a new lot"
+  Assets:New        BBB {2 USD}
+  Assets:Cash      -6 USD
+
+2026-01-04 * "with a date and a label"
+  Assets:Dated      BBB {2.00 USD, 2026-01-02, "x"}
+  Assets:Cash      -6 USD
+
+2026-01-04 * "units that come out negative, beside a held lot"
+  Assets:Short      BBB {2.00 USD}
+  Assets:Cash       6 USD
+
+2026-01-04 * "added to the held lot, with other digits"
+  Assets:Held       BBB {2 USD, 2026-01-02}
+  Assets:Cash      -6 USD
+
+2026-01-04 * "another cost than the held lot's"
+  Assets:Other      BBB {3 USD}
+  Assets:Cash      -6 USD
+
+2026-01-04 * "after a sale of the same commodity"
+  Assets:Sold      -2 BBB {}
+  Assets:Sold         BBB {2 USD}
+  Assets:Cash      -2 USD
+
+2026-01-04 * "before a sale of the same commodity"
+  Assets:First        BBB {2 USD}
+  Assets:First     -2 BBB {2.00 USD}
+  Assets:Cash      -2 USD
+
+2026-01-04 * "after a purchase of the same commodity"
+  Assets:Beside     1 BBB {2 USD}
+  Assets:Beside       BBB {3 USD}
+  Assets:Cash      -8 USD

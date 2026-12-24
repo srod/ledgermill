@@ -33,6 +33,11 @@ All notable changes to ledgermill are written here. The format follows
     sale of lots bought in the other is accepted.
 
   See `spec/beancount/lots-and-booking.md`.
+- Beancount booking no longer sells more than a sale asks for. Every matching lot was taken when the units
+  held were only close to the units sold (`-2.0` of 2.03, without a finding under FIFO, and under STRICT where
+  `bean-check` says the sale is ambiguous), and whatever was asked in a transaction that didn't balance.
+- A Beancount transaction that doesn't balance keeps the figures worked out in its currencies that do, and
+  one with a residual of about 1e28 is reported as `unbalanced-transaction` instead of `booking-error`.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;

@@ -1,0 +1,71 @@
+2026-01-01 open Assets:Close AAA
+2026-01-01 open Assets:Places AAA
+2026-01-01 open Assets:Fifo AAA "FIFO"
+2026-01-01 open Assets:Over AAA "FIFO"
+2026-01-01 open Assets:Sized AAA "STRICT_WITH_SIZE"
+2026-01-01 open Assets:Short AAA "FIFO"
+2026-01-01 open Assets:Two AAA "FIFO"
+2026-01-01 open Assets:Units BBB
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Other
+
+2026-01-02 * "buy"
+  Assets:Close    1.01 AAA {1 EUR}
+  Assets:Places    1.0 AAA {1 EUR}
+  Assets:Fifo       10 AAA {1 EUR}
+  Assets:Over       10 AAA {1 EUR}
+  Assets:Sized       3 AAA {1 EUR}
+  Assets:Sized       5 AAA {2 EUR}
+  Assets:Short     -10 AAA {1 EUR}
+  Assets:Two        10 AAA {1 EUR}
+  Assets:Other
+
+2026-01-03 * "buy"
+  Assets:Close    1.02 AAA {2 EUR}
+  Assets:Places   1.01 AAA {2 EUR}
+  Assets:Fifo       10 AAA {2 EUR}
+  Assets:Over       10 AAA {2 EUR}
+  Assets:Short     -10 AAA {2 EUR}
+  Assets:Two        10 AAA {2 EUR}
+  Assets:Other
+
+2026-01-04 * "close to everything under STRICT"
+  Assets:Close    -2.0 AAA {}
+  Assets:Cash
+
+2026-01-04 * "the same with a lot written with one place"
+  Assets:Places   -2.0 AAA {}
+  Assets:Cash
+
+2026-01-05 * "3 of 20, unbalanced"
+  Assets:Fifo       -3 AAA {}
+  Assets:Cash        4 EUR
+
+2026-01-05 * "13 of 20, unbalanced"
+  Assets:Over      -13 AAA {}
+  Assets:Cash        4 EUR
+
+2026-01-05 * "the lot of the size, unbalanced"
+  Assets:Sized      -3 AAA {}
+  Assets:Cash        4 EUR
+
+2026-01-05 * "3 of 20 bought back, unbalanced"
+  Assets:Short       3 AAA {}
+  Assets:Cash       -4 EUR
+
+2026-01-05 * "two sales, unbalanced"
+  Assets:Two        -3 AAA {}
+  Assets:Two        -4 AAA {}
+  Assets:Cash        4 EUR
+
+2026-01-05 * "units worked out beside a currency that does not balance"
+  Assets:Cash        1 EUR
+  Assets:Units         BBB {2 USD}
+  Assets:Cash       -6 USD
+
+2026-01-06 * "what is left"
+  Assets:Fifo       -1 AAA {}
+  Assets:Over       -1 AAA {}
+  Assets:Short       1 AAA {}
+  Assets:Two        -1 AAA {}
+  Assets:Cash

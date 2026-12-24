@@ -250,6 +250,136 @@ fn a_cost_without_a_currency_is_refused_without_a_lot_of_the_currency_it_balance
     );
 }
 
+#[test]
+fn only_a_sale_of_exactly_everything_takes_every_lot() {
+    assert_eq!(
+        sales_of("booking-sells-everything", 2),
+        vec![
+            vec![
+                json!(["Assets:Fifo", "-1.01", 16, "1 EUR 2026-01-02"]),
+                json!(["Assets:Fifo", "-0.99", 16, "2 EUR 2026-01-03"]),
+                json!(["Assets:Cash", "2.99", 17, null]),
+            ],
+            vec![
+                json!(["Assets:Strict", "-1.01", 20, "1 EUR 2026-01-02"]),
+                json!(["Assets:Strict", "-1.02", 20, "2 EUR 2026-01-03"]),
+                json!(["Assets:Cash", "3.05", 21, null]),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn an_unbalanced_sale_takes_only_what_it_asks_for() {
+    let journal = probe("booking-sells-everything-errors");
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            [32, "booking-error", "ambiguous-lot-match"],
+            [36, "booking-error", "ambiguous-lot-match"],
+            [40, "unbalanced-transaction", null],
+            [44, "unbalanced-transaction", null],
+            [48, "unbalanced-transaction", null],
+            [52, "unbalanced-transaction", null],
+            [56, "unbalanced-transaction", null],
+            [61, "unbalanced-transaction", null],
+        ])
+    );
+    let residuals: Vec<Value> = findings("b.beancount", &journal)
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|finding| finding["details"].get("residual").cloned())
+        .collect();
+    let euros = |quantity: &str| json!([{"commodity": "EUR", "quantity": quantity}]);
+    assert_eq!(
+        residuals,
+        ["1", "-12", "1", "-1", "-3", "1"].map(euros)
+    );
+
+    let rows = beancount_rows("b.beancount", &journal);
+    let booked: Vec<Vec<Value>> = (2..rows.as_array().unwrap().len())
+        .map(|at| postings_of(&rows, at))
+        .collect();
+    let lot = |account: &str, units: &str, line: u32, lot: &str| {
+        json!([format!("Assets:{account}"), units, line, lot])
+    };
+    let cash = |units: &str, line: u32| json!(["Assets:Cash", units, line, null]);
+    let one = "1 EUR 2026-01-02";
+    let two = "2 EUR 2026-01-03";
+    assert_eq!(
+        booked,
+        vec![
+            vec![lot("Fifo", "-3", 41, one), cash("4", 42)],
+            vec![
+                lot("Over", "-10", 45, one),
+                lot("Over", "-3", 45, two),
+                cash("4", 46),
+            ],
+            vec![lot("Sized", "-3", 49, one), cash("4", 50)],
+            vec![lot("Short", "3", 53, one), cash("-4", 54)],
+            vec![
+                lot("Two", "-3", 57, one),
+                lot("Two", "-4", 58, one),
+                cash("4", 59),
+            ],
+            vec![
+                cash("1", 62),
+                lot("Units", "3", 63, "2 USD 2026-01-05"),
+                cash("-6", 64),
+            ],
+            vec![
+                lot("Fifo", "-1", 67, one),
+                lot("Over", "-1", 68, two),
+                lot("Short", "1", 69, one),
+                lot("Two", "-1", 70, one),
+                cash("3", 71),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn a_posting_with_its_units_left_out_adds_a_lot_at_the_cost_as_written() {
+    let lot = |account: &str, units: &str, line: u32, lot: &str| {
+        json!([format!("Assets:{account}"), units, line, lot])
+    };
+    let cash = |units: &str, line: u32| json!(["Assets:Cash", units, line, null]);
+    // bean-query gives no date to a lot whose units it worked out; ours is the transaction's
+    assert_eq!(
+        sales_of("booking-units-left-out", 1),
+        vec![
+            vec![lot("New", "3", 20, "2 USD 2026-01-04"), cash("-6", 21)],
+            vec![lot("Dated", "3", 24, "2.00 USD 2026-01-02 x"), cash("-6", 25)],
+            vec![lot("Short", "-3", 28, "2.00 USD 2026-01-04"), cash("6", 29)],
+            vec![lot("Held", "3", 32, "2 USD 2026-01-02"), cash("-6", 33)],
+            vec![lot("Other", "2", 36, "3 USD 2026-01-04"), cash("-6", 37)],
+            vec![
+                lot("Sold", "-2", 40, "2.00 USD 2026-01-02"),
+                lot("Sold", "3.00", 41, "2 USD 2026-01-04"),
+                cash("-2", 42),
+            ],
+            vec![
+                lot("First", "3.00", 45, "2 USD 2026-01-04"),
+                lot("First", "-2", 46, "2.00 USD 2026-01-02"),
+                cash("-2", 47),
+            ],
+            vec![
+                lot("Beside", "1", 50, "2 USD 2026-01-04"),
+                lot("Beside", "2", 51, "3 USD 2026-01-04"),
+                cash("-8", 52),
+            ],
+        ]
+    );
+    assert_eq!(
+        short_findings("b.beancount", &probe("booking-units-left-out-errors")),
+        json!([
+            [10, "booking-error", "cannot-infer-currency"],
+            [17, "booking-error", "ambiguous-lot-match"],
+        ])
+    );
+}
+
 /// Journals whose answer depended on the order of a hash map, each with the lines and reasons of
 /// `bean-check`'s errors (the first of each transaction that booking rejects).
 fn once_unstable() -> [(&'static str, String, Value); 3] {
@@ -655,6 +785,12 @@ fn a_huge_unbalanced_cost_transaction_with_a_negative_residual_or_many_places_is
             "1",
             "-1",
             "999999999999999999999999",
+        ),
+        (
+            "(100000000000000 * 100000000000000)",
+            "1",
+            "-1.0000",
+            "9999999999999999999999999999",
         ),
     ];
     for (units, cost, cash, residual) in cases {

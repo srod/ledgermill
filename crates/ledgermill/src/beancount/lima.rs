@@ -1023,24 +1023,21 @@ impl booking::PriceSpec for PriceIn {
     }
 }
 
-/// The reference tool's default tolerance rule, as the booking crate reads it. `book.rs` makes
-/// its own balance check, so the multiplier only matters for lot matching.
+/// The reference tool's default tolerance rule, as the booking crate reads it: half of the last
+/// place written, and none where no place is written. The crate uses it for the figures it works
+/// out; `book.rs` judges the balance itself.
 #[derive(Debug, Clone)]
-struct Tolerance {
-    multiplier: rust_decimal::Decimal,
-    /// What a currency with no decimal place written may be off by; `None` means exact.
-    default: Option<rust_decimal::Decimal>,
-}
+struct Tolerance;
 
 impl booking::Tolerance for Tolerance {
     type Types = Types;
 
     fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<rust_decimal::Decimal> {
-        self.default
+        None
     }
 
     fn inferred_tolerance_multiplier(&self) -> Option<rust_decimal::Decimal> {
-        Some(self.multiplier)
+        Some(rust_decimal::Decimal::new(5, 1))
     }
 }
 
@@ -1164,8 +1161,10 @@ impl Books {
 
     /// For each posting of a transaction, in the order written, whether it adds a lot: its account
     /// holds none of the commodity with the opposite sign (which the posting would reduce), or the
-    /// earlier postings have reduced all of it. `None` stands for a posting that has no cost, or
-    /// lacks its units or its currency; it adds none.
+    /// earlier postings have reduced all of it. `None` stands for a posting that has no cost or
+    /// lacks its currency, or that has neither units nor a cost currency; it adds none. One whose
+    /// units are left out otherwise always adds a lot: they are worked out after lots are
+    /// matched, so it cannot reduce any.
     ///
     /// The booking crate decides the same from the earlier postings of the same currency group and
     /// the lots held in other cost currencies, which that group cannot touch
@@ -1174,7 +1173,7 @@ impl Books {
     /// transaction both give one answer.
     pub(super) fn adds_lots<'a>(
         &self,
-        postings: impl Iterator<Item = Option<(&'a str, &'a str, &'a Number)>>,
+        postings: impl Iterator<Item = Option<(&'a str, &'a str, Option<&'a Number>)>>,
     ) -> Vec<bool> {
         // By account, commodity and the postings' own sign: what the postings so far took from
         // the lots, and what those lots held. Only a later posting needs the latter, so that
@@ -1185,6 +1184,9 @@ impl Books {
             .map(|posting| {
                 let Some((account, currency, units)) = posting else {
                     return false;
+                };
+                let Some(units) = units else {
+                    return true;
                 };
                 let negative = units.is_negative();
                 let opposite = || {
@@ -1329,9 +1331,9 @@ impl Books {
         }
         // A lot added here shows the cost as written, even when an equal lot is held with other
         // digits; a reduction shows the digits of the lot held.
-        let adds = self.adds_lots(feed.iter().map(|f| match (&f.cost, &f.units, &f.currency) {
-            (Some(_), Some(units), Some(currency)) => {
-                Some((f.account.as_str(), currency.as_str(), units))
+        let adds = self.adds_lots(feed.iter().map(|f| match (&f.cost, &f.currency) {
+            (Some(cost), Some(currency)) if f.units.is_some() || cost.currency.is_some() => {
+                Some((f.account.as_str(), currency.as_str(), f.units.as_ref()))
             }
             _ => None,
         }));
@@ -1346,30 +1348,11 @@ impl Books {
         let method = |account: Arc<str>| {
             booking_method(self.method_of(&account)).unwrap_or(booking::Booking::Strict)
         };
-        let half = rust_decimal::Decimal::new(5, 1);
-        let strict = Tolerance {
-            multiplier: half,
-            default: None,
-        };
-        let mut result = booking::book(date, &refs, &strict, lookup, method);
-        if let Err(booking::BookingError::Transaction(
-            booking::TransactionBookingError::Unbalanced(_),
-        )) = &result
-        {
-            // The crate's balance check differs from ours at its edges; ours decides, so book
-            // again with the check out of the way. An unbalanced transaction is still listed and
-            // reported (balancing.md), whatever the size of its residual, so the tolerance is the
-            // largest `Decimal`. The crate scales the multiplier by `10^-places`, which is why a
-            // smaller constant gave up on residuals far below the `Decimal` limit. The scaling
-            // only shrinks it, so the largest value cannot overflow. A residual of about `1e28`
-            // made of whole-number weights, next to an amount with decimals, is still refused.
-            let loose = Tolerance {
-                multiplier: rust_decimal::Decimal::MAX,
-                default: Some(rust_decimal::Decimal::MAX),
-            };
-            result = booking::book(date, &refs, &loose, lookup, method);
-        }
-        let booked = result.map_err(|e| failure(&e))?;
+        // Not `booking::book`, which refuses an unbalanced transaction: `book.rs` decides what is
+        // unbalanced, and such a transaction is still listed and reported (balancing.md).
+        let booked = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method)
+            .map_err(|e| failure(&e))?
+            .bookings;
         // Remember the written cost of every new lot before looking any up.
         for (f, adds) in feed.iter().zip(&adds) {
             // A reduction that names a cost does not write the cost of a lot (under NONE booking
