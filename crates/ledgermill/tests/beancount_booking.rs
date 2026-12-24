@@ -660,6 +660,27 @@ fn two_open_costs_after_selling_out_are_refused_as_unsupported() {
     );
 }
 
+// bean-check accepts both: the sale is in dollars, the purchase left open in euros. Two costs to
+// work out are a limit of ours, and no lot is at fault.
+#[test]
+fn lots_are_not_blamed_for_a_cost_the_cash_would_place() {
+    for (bought, construct) in [
+        ("5 CCC {EUR}", "inferred-cost"),
+        ("5 CCC @ EUR", "inferred-price"),
+    ] {
+        let journal = format!(
+            "2026-01-01 open Assets:S\n2026-01-01 open Assets:X\n2026-01-01 open Assets:C\n\
+             2026-01-02 *\n  Assets:S  2 AAA {{1 USD}}\n  Assets:C\n\
+             2026-01-04 *\n  Assets:S  -1 AAA {{}}\n  Assets:X  {bought}\n  Assets:C  -5 EUR\n  Assets:C  1 USD\n"
+        );
+        assert_eq!(
+            short_findings("b.beancount", &journal),
+            json!([[7, "unsupported-syntax", construct]]),
+            "{bought}"
+        );
+    }
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");

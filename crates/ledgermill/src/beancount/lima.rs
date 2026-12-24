@@ -1331,36 +1331,29 @@ impl Books {
         Some(rows)
     }
 
-    /// Why the lots held do not allow what these postings reduce, if they don't. Nothing is booked.
-    pub(super) fn lot_refusal(&self, date: Day, feed: &[Feed]) -> Option<BookFailure> {
-        // Most purchases reduce nothing, and need not be booked twice.
-        let reduces = |f: &Feed| match (&f.units, &f.currency) {
-            (Some(units), Some(currency)) => self
-                .opposite_lots(&f.account, currency, units.is_negative())
-                .next()
-                .is_some(),
-            _ => false,
-        };
-        if !feed.iter().any(reduces) || feed.iter().any(|f| self.averages(&f.account)) {
-            return None;
-        }
-        let postings: Vec<PostingIn> = feed.iter().map(to_posting).collect::<Option<_>>()?;
+    /// For each posting of a transaction, whether booking will match it against lots held, or
+    /// why it cannot: what the crate decides, before anything is worked out. Nothing is booked.
+    /// The postings are all those of the transaction, as the others decide the currency groups,
+    /// and none is of an AVERAGE account.
+    pub(super) fn reducing(&self, feed: &[Feed]) -> Result<Vec<bool>, BookFailure> {
+        let postings: Vec<PostingIn> = feed
+            .iter()
+            .map(to_posting)
+            .collect::<Option<_>>()
+            .ok_or(BookFailure::TooPrecise)?;
         let refs: Vec<&PostingIn> = postings.iter().collect();
         let inventory = &self.inventory;
         let lookup = |account: Arc<str>| inventory.get(&account);
         let method = |account: Arc<str>| {
             booking_method(self.method_of(&account)).unwrap_or(booking::Booking::Strict)
         };
-        let error = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method).err()?;
-        Some(failure(&error)).filter(|refusal| {
-            matches!(
-                refusal,
-                BookFailure::Booking(
-                    BookingReason::AmbiguousLotMatch
-                        | BookingReason::NotEnoughLots
-                        | BookingReason::NoMatchingLot
-                )
-            )
+        booking::find_reductions(&refs, lookup, method).map_err(|error| match error {
+            // No currency group for it: the reference fails to categorize the posting, on its line.
+            booking::BookingError::Posting(
+                at,
+                booking::PostingBookingError::CannotInferAnything,
+            ) => BookFailure::OnPosting(BookingReason::CannotInferCurrency, at),
+            other => failure(&other),
         })
     }
 

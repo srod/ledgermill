@@ -41,35 +41,61 @@ fn per_unit(total: &Decimal, units: &Decimal) -> Option<Decimal> {
     total.div(&units.abs())
 }
 
-fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
-    let cost = match &p.cost {
-        None => None,
-        Some(c) => {
-            let units = p.units.as_ref();
-            let from_total = match (&c.total, units) {
-                (Some(total), Some(units)) => {
-                    // A cost per unit is written plainly, unlike a price per unit.
-                    Some(
-                        per_unit(total, units)
-                            .ok_or(BookFailure::TooPrecise)?
-                            .without_positive_exponent(),
-                    )
-                }
-                _ => None,
-            };
-            let per = match (&c.per_unit, from_total) {
-                (Some(p), Some(t)) => Some(p.add(&t)),
-                (Some(p), None) => Some(p.clone()),
-                (None, t) => t,
-            };
-            Some(FeedCost {
-                per_unit: per,
-                currency: c.currency.clone(),
-                date: c.date,
-                label: c.label.clone(),
-            })
-        }
+/// The posting's cost as the crate is given it: per unit, a written total divided by the units.
+fn cost_of(p: &RawPosting) -> Result<Option<FeedCost>, BookFailure> {
+    let Some(c) = &p.cost else {
+        return Ok(None);
     };
+    let from_total = match (&c.total, p.units.as_ref()) {
+        (Some(total), Some(units)) => {
+            // A cost per unit is written plainly, unlike a price per unit.
+            Some(
+                per_unit(total, units)
+                    .ok_or(BookFailure::TooPrecise)?
+                    .without_positive_exponent(),
+            )
+        }
+        _ => None,
+    };
+    let per = match (&c.per_unit, from_total) {
+        (Some(p), Some(t)) => Some(p.add(&t)),
+        (Some(p), None) => Some(p.clone()),
+        (None, t) => t,
+    };
+    Ok(Some(FeedCost {
+        per_unit: per,
+        currency: c.currency.clone(),
+        date: c.date,
+        label: c.label.clone(),
+    }))
+}
+
+/// What matching lots reads of a posting, which may still lack what balancing gives: a total that
+/// cannot be divided is left out, and only a price's currency counts.
+fn feed_to_match(p: &RawPosting) -> Feed {
+    let cost = cost_of(p).unwrap_or_else(|_| {
+        p.cost.as_ref().map(|c| FeedCost {
+            per_unit: None,
+            currency: c.currency.clone(),
+            date: c.date,
+            label: c.label.clone(),
+        })
+    });
+    let price = p
+        .price
+        .as_ref()
+        .and_then(|price| Some((Decimal::zero(), price.currency.clone()?)));
+    Feed {
+        account: p.account.clone(),
+        units: p.units.clone(),
+        currency: p.currency.clone(),
+        cost,
+        price,
+    }
+}
+
+fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
+    let cost = cost_of(p)?;
     let price = match &p.price {
         None => None,
         Some(RawPrice {
@@ -160,7 +186,6 @@ fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
 /// (spec/beancount/inferred-cost-and-price.md). Returns the transaction with it filled in.
 fn infer<'t>(
     books: &Books,
-    date: Day,
     tx: &'t RawTransaction,
 ) -> Result<Cow<'t, RawTransaction>, BookFailure> {
     // The lots of an AVERAGE account are not tracked, and `book` refuses them anyway.
@@ -186,18 +211,14 @@ fn infer<'t>(
     let Some(&at) = wanted.first() else {
         return Ok(Cow::Borrowed(tx));
     };
-    // A posting may count as adding a lot when the reference refuses it or an earlier one:
-    // `adds_lots` adds up units, not what each posting matches, nor in which currency. The
-    // reference refuses lots before it works anything out, and only the crate knows which match.
-    let at_cost: Vec<Feed> = tx
-        .postings
-        .iter()
-        .filter(|p| p.cost.is_some())
-        .filter_map(|p| feed_of(p).ok())
-        .collect();
-    if let Some(refusal) = books.lot_refusal(date, &at_cost) {
-        return Err(refusal);
-    }
+    // The reference refuses lots before it works anything out.
+    let feeds: Vec<Feed> = tx.postings.iter().map(feed_to_match).collect();
+    books.reducing(&feeds).map_err(|failure| match failure {
+        BookFailure::OnPosting(reason @ BookingReason::AmbiguousAutoPosting, _) => {
+            BookFailure::OnPosting(reason, last_auto(&tx.postings))
+        }
+        other => other,
+    })?;
     if wanted.len() > 1 {
         return Err(BookFailure::OnPosting(
             BookingReason::TooManyMissingNumbers,
@@ -400,7 +421,7 @@ pub(super) fn book(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Booked, BookFailure> {
-    let filled = infer(books, date, tx)?;
+    let filled = infer(books, tx)?;
     // The reference does not list a posting of zero units whose cost was left to work out (such a
     // transaction is always rejected, as nothing balances the payment: inferred-cost-and-price.md).
     let empty_lots: Vec<usize> = tx
