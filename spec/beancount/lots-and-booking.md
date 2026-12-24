@@ -99,7 +99,10 @@ posting. It takes the commodity of its account, and where the account holds none
 `cannot infer currency`; a position of no units is not held. With one commodity it lacks numbers,
 `Too many missing numbers` (ledgermill does not supply the commodity, so it rejects forms like
 `@ 2 EUR` alone which the reference completes). A total price on written zero units is a price of
-zero (`probes/booking-zero-units-total-price.beancount`). A total price on units left out is
+zero (`probes/booking-zero-units-total-price.beancount`). A sum of weights takes each lot a posting
+reduces on its own, which shows at the 28th digit (`probes/booking-exact-figures.beancount`).
+
+A total price on units left out is
 rejected at its posting, `cannot-infer-units`, as the file is read: before every booking error. The
 posting is then booked without the price. The postings are listed by currency group,
 in the order booking took the groups, also when the first posting of a group has no row

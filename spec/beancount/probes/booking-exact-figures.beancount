@@ -51,3 +51,15 @@
   Assets:C  -0.12345678901234567 EUR
   Assets:C  -1 EUR
   Assets:X  1 JJJ {EUR}
+
+2026-01-12 open Assets:F "FIFO"
+
+2026-01-12 * "two lots, one rounded to 28 digits"
+  Assets:F  1.25 QQQ {33.33 EUR}
+  Assets:F  3000 QQQ {{7 EUR}}
+  Assets:C
+
+2026-01-13 * "the sum takes the weight of one lot at a time"
+  Assets:C  45.10 EUR
+  Assets:F  -7 QQQ {}
+  Assets:X  RRR {0.00000123 EUR}
