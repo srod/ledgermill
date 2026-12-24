@@ -1301,3 +1301,35 @@ fn units_left_out_are_rounded_to_the_places_written_for_the_commodity() {
         ]
     );
 }
+
+// A price which names no currency is in the one the account's lots cost, never in that of cash or
+// units it holds.
+#[test]
+fn a_price_without_a_currency_takes_the_cost_currency_of_the_lots_held() {
+    let journal = probe("booking-price-without-currency");
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            [39, "booking-error", "cannot-infer-currency"],
+            [45, "booking-error", "cannot-infer-currency"],
+        ])
+    );
+    let rows = beancount_rows("b.beancount", &journal);
+    let priced: Vec<Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t[5].as_array().unwrap())
+        .filter(|p| !p[4].is_null())
+        .map(|p| json!([p[3], p[4]]))
+        .collect();
+    assert_eq!(
+        priced,
+        [
+            json!([20, "20 USD"]),
+            json!([26, "20 USD"]),
+            json!([32, "20 USD"]),
+            json!([33, "2 USD"]),
+        ]
+    );
+}
