@@ -18,3 +18,26 @@
   Assets:Both    -3 AAA {}
   Assets:Both    -1 AAA {4 EUR}
   Assets:Cash
+
+2026-01-05 open Assets:Strict AAA
+2026-01-05 open Assets:Fifo AAA "FIFO"
+
+2026-01-05 * "a lot bought and sold out at once is gone"
+  Assets:Strict   5 AAA {1 EUR}
+  Assets:Strict  -5 AAA {1 EUR}
+  Assets:Fifo     5 AAA {1 EUR}
+  Assets:Fifo    -5 AAA {1 EUR}
+
+2026-01-06 * "buy"
+  Assets:Strict   3 AAA {2 EUR}
+  Assets:Fifo     3 AAA {2 EUR}
+  Assets:Cash
+
+2026-01-07 * "only the lot held is there to sell"
+  Assets:Strict  -1 AAA {}
+  Assets:Fifo    -1 AAA {}
+  Assets:Cash
+
+2026-01-08 * "and again"
+  Assets:Fifo    -1 AAA {}
+  Assets:Cash

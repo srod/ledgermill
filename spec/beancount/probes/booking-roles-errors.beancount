@@ -37,3 +37,11 @@
   Assets:Cash
   Assets:First  -50 AAA {1 USD}
   Assets:First   -5 BBB {9 EUR}
+
+2026-01-10 open Assets:Total
+
+2026-01-10 * "too much sold, beside a total that does not divide evenly and a cost left open"
+  Assets:First    -9 AAA {1 USD}
+  Assets:Total     7 BBB {{10 EUR}}
+  Assets:Total     1 DDD {EUR}
+  Assets:Cash      1 EUR

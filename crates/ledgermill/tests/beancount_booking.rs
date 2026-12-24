@@ -702,6 +702,23 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
                 lot("Both", "-1", 19, "4 EUR 2026-01-04"),
                 cash("6", 20),
             ],
+            vec![
+                lot("Strict", "5", 26, "1 EUR 2026-01-05"),
+                lot("Strict", "-5", 27, "1 EUR 2026-01-05"),
+                lot("Fifo", "5", 28, "1 EUR 2026-01-05"),
+                lot("Fifo", "-5", 29, "1 EUR 2026-01-05"),
+            ],
+            vec![
+                lot("Strict", "3", 32, "2 EUR 2026-01-06"),
+                lot("Fifo", "3", 33, "2 EUR 2026-01-06"),
+                cash("-12", 34),
+            ],
+            vec![
+                lot("Strict", "-1", 37, "2 EUR 2026-01-06"),
+                lot("Fifo", "-1", 38, "2 EUR 2026-01-06"),
+                cash("4", 39),
+            ],
+            vec![lot("Fifo", "-1", 42, "2 EUR 2026-01-06"), cash("2", 43)],
         ]
     );
     // no units reduce nothing, so no cost has to be found for them among the short lots; and
@@ -713,6 +730,7 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
             [10, "booking-error", "zero-amount-at-cost"],
             [26, "booking-error", "too-many-missing-numbers"],
             [36, "booking-error", "not-enough-lots"],
+            [43, "booking-error", "not-enough-lots"],
         ])
     );
     assert_eq!(
