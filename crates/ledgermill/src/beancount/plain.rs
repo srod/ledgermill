@@ -61,6 +61,9 @@ pub(super) struct RawPosting {
     pub currency: Option<String>,
     pub cost: Option<RawCost>,
     pub price: Option<RawPrice>,
+    /// A total price was written on units left out, and is not in `price`: the reference rejects
+    /// it as it reads, and books the posting without it.
+    pub total_without_units: bool,
 }
 
 #[derive(Debug, Clone)]

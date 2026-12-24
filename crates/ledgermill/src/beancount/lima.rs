@@ -172,6 +172,7 @@ fn posting(
             },
         }),
     };
+    let total_without_units = units.is_none() && price.as_ref().is_some_and(|x| x.total);
     Ok(RawPosting {
         account: owned(p.account().item()),
         flag: p.flag().map(|f| flag_char(*f.item())),
@@ -179,7 +180,8 @@ fn posting(
         units,
         currency: p.currency().map(|c| owned(c.item())),
         cost,
-        price,
+        price: price.filter(|_| !total_without_units),
+        total_without_units,
     })
 }
 

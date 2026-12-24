@@ -1344,6 +1344,7 @@ fn booking_is_asked_before_a_posting_is_refused() {
     assert_eq!(
         short_findings("b.beancount", &journal),
         json!([
+            [11, "booking-error", "cannot-infer-units"],
             [7, "booking-error", "too-many-missing-numbers"],
             not_enough(9),
             not_enough(13),
@@ -1385,7 +1386,10 @@ fn booking_is_asked_before_a_posting_is_refused() {
     let units_out = "  Assets:C  AAA @@ 10 EUR\n  Assets:C  -100.00 EUR\n";
     assert_eq!(
         short_findings("b.beancount", &format!("{opened}{units_out}")),
-        json!([[4, "booking-error", "cannot-infer-units"]])
+        json!([
+            [4, "booking-error", "cannot-infer-units"],
+            [3, "unbalanced-transaction", null],
+        ])
     );
 }
 
@@ -1433,10 +1437,11 @@ fn a_total_price_on_no_units_and_postings_with_neither_units_nor_currency() {
     assert_eq!(
         short_findings("b.beancount", &journal),
         json!([
+            // reported as the file is read, so before every booking error
+            [26, "booking-error", "cannot-infer-units"],
             currency(14),
             currency(18),
             [22, "booking-error", "too-many-missing-numbers"],
-            [26, "booking-error", "cannot-infer-units"],
         ])
     );
     let rows = beancount_rows("b.beancount", &journal);

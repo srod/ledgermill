@@ -100,7 +100,8 @@ posting. It takes the commodity of its account, and where the account holds none
 `Too many missing numbers` (ledgermill does not supply the commodity, so it rejects forms like
 `@ 2 EUR` alone which the reference completes). A total price on written zero units is a price of
 zero (`probes/booking-zero-units-total-price.beancount`). A total price on units left out is
-rejected at its posting, `cannot-infer-units`, and the rest of the journal stays listed. The postings are listed by currency group,
+rejected at its posting, `cannot-infer-units`, as the file is read: before every booking error. The
+posting is then booked without the price. The postings are listed by currency group,
 in the order booking took the groups, also when the first posting of a group has no row
 (`probes/booking-group-order.beancount`).
 
