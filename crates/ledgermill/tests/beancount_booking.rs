@@ -292,10 +292,7 @@ fn an_unbalanced_sale_takes_only_what_it_asks_for() {
         .filter_map(|finding| finding["details"].get("residual").cloned())
         .collect();
     let euros = |quantity: &str| json!([{"commodity": "EUR", "quantity": quantity}]);
-    assert_eq!(
-        residuals,
-        ["1", "-12", "1", "-1", "-3", "1"].map(euros)
-    );
+    assert_eq!(residuals, ["1", "-12", "1", "-1", "-3", "1"].map(euros));
 
     let rows = beancount_rows("b.beancount", &journal);
     let booked: Vec<Vec<Value>> = (2..rows.as_array().unwrap().len())
@@ -350,7 +347,10 @@ fn a_posting_with_its_units_left_out_adds_a_lot_at_the_cost_as_written() {
         sales_of("booking-units-left-out", 1),
         vec![
             vec![lot("New", "3", 20, "2 USD 2026-01-04"), cash("-6", 21)],
-            vec![lot("Dated", "3", 24, "2.00 USD 2026-01-02 x"), cash("-6", 25)],
+            vec![
+                lot("Dated", "3", 24, "2.00 USD 2026-01-02 x"),
+                cash("-6", 25)
+            ],
             vec![lot("Short", "-3", 28, "2.00 USD 2026-01-04"), cash("6", 29)],
             vec![lot("Held", "3", 32, "2 USD 2026-01-02"), cash("-6", 33)],
             vec![lot("Other", "2", 36, "3 USD 2026-01-04"), cash("-6", 37)],
