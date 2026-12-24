@@ -162,7 +162,7 @@ It comes before the balance errors in the order of check-order.md (booking step)
 with a total cost) makes bean-query crash with a Python error, so it is not probed and must not be run.
 ledgermill reports `booking-error` with `details.reason: zero-amount-at-cost` on the posting and keeps the transaction.
 
-ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-units`, `cannot-infer-anything`,
+ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-units`,
 `cannot-infer-price` and `cannot-infer-price-currency` come from a case the probes above do not produce
 (ordinary shapes end in one of the errors above, the rest make the reference crash), so their line is
 **unprobed**: they stay on the header.

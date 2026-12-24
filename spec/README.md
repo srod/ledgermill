@@ -324,7 +324,7 @@ leaves it out: the transactions of such a journal are for diagnostics only (the 
 them). `details.reason` is one of `ambiguous-lot-match`,
 `ambiguous-auto-posting`, `not-enough-lots`, `no-matching-lot`, `too-many-missing-numbers`,
 `cannot-determine-currency`, `cannot-infer-units`, `cannot-infer-currency`,
-`cannot-infer-anything`, `cannot-infer-price`, `cannot-infer-price-currency`,
+`cannot-infer-price`, `cannot-infer-price-currency`,
 `several-cost-currencies-match`, `negative-cost`, `negative-price`, `unbalanced`,
 `unsupported-booking-method`, `zero-amount-at-cost` (zero units with a cost per unit; on the
 posting, and the transaction stays listed) or `auto-posting-with-several-currencies`.

@@ -650,23 +650,25 @@ fn lots_of_both_signs_are_each_reduced_only_by_the_other_sign() {
 }
 
 #[test]
-fn two_open_costs_after_selling_out_are_refused_as_unsupported() {
-    let journal = include_str!(
-        "../../../spec/beancount/probes/refused/booking-sold-out-two-open-costs.beancount"
-    );
+fn two_open_costs_after_selling_out_reduce_and_then_add_a_short_lot() {
+    let journal = probe("booking-sold-out-two-open-costs");
+    assert_eq!(short_findings("b.beancount", &journal), json!([]));
     assert_eq!(
-        short_findings("b.beancount", journal),
-        json!([[7, "unsupported-syntax", "inferred-cost"]])
+        postings_of(&beancount_rows("b.beancount", &journal), 1),
+        [
+            json!(["Assets:Stock", "-10", 8, "1 EUR 2026-01-02"]),
+            json!(["Assets:Stock", "-5", 9, "1 EUR 2026-01-04"]),
+            json!(["Assets:Bank", "15", 10, null]),
+        ]
     );
 }
 
-// bean-check accepts both: the sale is in dollars, the purchase left open in euros. Two costs to
-// work out are a limit of ours, and no lot is at fault.
+// The sale is in dollars, the purchase left open in euros: each is worked out in its own group.
 #[test]
-fn lots_are_not_blamed_for_a_cost_the_cash_would_place() {
-    for (bought, construct) in [
-        ("5 CCC {EUR}", "inferred-cost"),
-        ("5 CCC @ EUR", "inferred-price"),
+fn the_cash_places_a_cost_or_price_left_open_beside_an_open_sale() {
+    for (bought, price, lot) in [
+        ("5 CCC {EUR}", json!(null), json!("1 EUR 2026-01-04")),
+        ("5 CCC @ EUR", json!("1 EUR"), json!(null)),
     ] {
         let journal = format!(
             "2026-01-01 open Assets:S\n2026-01-01 open Assets:X\n2026-01-01 open Assets:C\n\
@@ -675,9 +677,12 @@ fn lots_are_not_blamed_for_a_cost_the_cash_would_place() {
         );
         assert_eq!(
             short_findings("b.beancount", &journal),
-            json!([[7, "unsupported-syntax", construct]]),
+            json!([]),
             "{bought}"
         );
+        let rows = beancount_rows("b.beancount", &journal);
+        let row = &rows[1][5][2];
+        assert_eq!([&row[1], &row[4], &row[5]], [&json!("5"), &price, &lot]);
     }
 }
 
@@ -742,18 +747,21 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
     );
 }
 
-// An open cost beside one that reduces is ours to refuse only when the booking crate can work the
-// transaction out. Where it cannot, the error is the journal's, on that transaction alone.
+// No units at an open cost add nothing and have no row, beside a short lot too.
 #[test]
-fn what_cannot_be_worked_out_leaves_out_one_transaction_only() {
-    for (postings, reason) in [
+fn no_units_at_an_open_cost_add_nothing() {
+    for (postings, line, code, reason) in [
         (
             "  Assets:S  1 AAA {}\n  Assets:S  0 AAA {}\n  Assets:C  2 USD\n",
-            "cannot-infer-anything",
+            7,
+            "unbalanced-transaction",
+            None,
         ),
         (
             "  Assets:S  0 AAA {}\n  Assets:S  0 AAA {2 USD}\n",
-            "cannot-infer-units",
+            9,
+            "booking-error",
+            Some("zero-amount-at-cost"),
         ),
     ] {
         let journal = format!(
@@ -764,12 +772,117 @@ fn what_cannot_be_worked_out_leaves_out_one_transaction_only() {
         );
         assert_eq!(
             short_findings("b.beancount", &journal),
-            json!([[7, "booking-error", reason]]),
+            json!([[line, code, reason]]),
             "{postings}"
         );
         let rows = beancount_rows("b.beancount", &journal);
-        assert_eq!(rows.as_array().unwrap().len(), 2, "{postings}");
+        assert_eq!(rows.as_array().unwrap().len(), 3, "{postings}");
     }
+}
+
+/// Ten AAA held at 1 EUR, then `postings` from line 9 on, in a transaction of their own.
+fn after_ten_held(postings: &str) -> String {
+    format!(
+        "2026-01-01 open Assets:S\n2026-01-01 open Assets:X\n2026-01-01 open Assets:Cash\n\
+         2026-01-01 open Assets:N \"NONE\"\n\
+         2026-01-02 *\n  Assets:S  10 AAA {{1 EUR}}\n  Assets:Cash  -10 EUR\n\
+         2026-01-04 *\n{postings}"
+    )
+}
+
+// What balancing gives is worked out from the lots the transaction matches and the prices as
+// written, so none of these is an error.
+#[test]
+fn a_cost_is_worked_out_from_what_the_other_postings_weigh_once_booked() {
+    for (postings, expected) in [
+        (
+            "  Assets:S  -10 AAA {}\n  Assets:Cash  -100 USD @ 0.9 EUR\n  Assets:Cash  50 EUR\n  Assets:X  5 BBB {EUR}\n",
+            json!([["-10", "1"], ["-100", null], ["50", null], ["5", "10.0"]]),
+        ),
+        (
+            "  Assets:S  -10 AAA {}\n  Assets:S  -5 AAA {}\n  Assets:Cash  15 EUR\n",
+            json!([["-10", "1"], ["-5", "1"], ["15", null]]),
+        ),
+        (
+            "  Assets:S  -5 AAA {}\n  Assets:X  0 BBB {EUR}\n  Assets:Cash  5 EUR\n",
+            json!([["-5", "1"], ["5", null]]),
+        ),
+        (
+            "  Assets:S  AAA {5}\n  Assets:Cash  -10 EUR\n  Assets:Cash  -3 USD\n  Assets:Cash  3 USD\n",
+            json!([["2", "5"], ["-10", null], ["-3", null], ["3", null]]),
+        ),
+        (
+            "  Assets:N  10 AAA {1 EUR}\n  Assets:Cash  -10 EUR\n\
+             2026-01-05 *\n  Assets:N  -5 AAA {}\n  Assets:N  1 AAA {3}\n  Assets:Cash  2 EUR\n",
+            json!([["-5", "1"], ["1", "3"], ["2", null]]),
+        ),
+        (
+            "  Assets:X  5 BBB {EUR}\n  Assets:X  5 CCC {USD}\n  Assets:Cash  -10 EUR\n  Assets:Cash  -10 USD\n",
+            json!([["5", "2"], ["-10", null], ["5", "2"], ["-10", null]]),
+        ),
+    ] {
+        let journal = after_ten_held(postings);
+        assert_eq!(
+            short_findings("b.beancount", &journal),
+            json!([]),
+            "{postings}"
+        );
+        let rows = beancount_rows("b.beancount", &journal);
+        let got: Vec<Value> = rows.as_array().unwrap().last().unwrap()[5]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let cost = p[5].as_str().and_then(|lot| lot.split(' ').next());
+                json!([p[1], cost])
+            })
+            .collect();
+        assert_eq!(json!(got), expected, "{postings}");
+    }
+}
+
+// Each currency group is matched and then worked out before the next, after all postings have
+// been given their currency.
+#[test]
+fn the_first_error_is_that_of_the_first_group_that_fails() {
+    for (postings, line, reason) in [
+        (
+            "  Assets:X  5 BBB {EUR}\n  Assets:X  1 CCC {EUR}\n  Assets:Cash  -5 EUR\n  Assets:S  -50 AAA {1 USD}\n  Assets:Cash  50 USD\n",
+            9,
+            "too-many-missing-numbers",
+        ),
+        (
+            "  Assets:X  5 BBB {EUR}\n  Assets:Cash  5 EUR\n  Assets:S  -50 AAA {1 USD}\n  Assets:Cash  50 USD\n",
+            9,
+            "negative-cost",
+        ),
+        (
+            "  Assets:X  BBB {EUR}\n  Assets:X  5 CCC {USD}\n  Assets:Cash  -10 EUR\n  Assets:Cash  -10 USD\n",
+            9,
+            "too-many-missing-numbers",
+        ),
+    ] {
+        let journal = after_ten_held(postings);
+        assert_eq!(
+            short_findings("b.beancount", &journal),
+            json!([[line, "booking-error", reason]]),
+            "{postings}"
+        );
+    }
+}
+
+// `{}` of a commodity held at costs in two currencies says nothing of its own, so it cannot be
+// given a currency, which fails before any lot is matched.
+#[test]
+fn a_posting_no_currency_can_be_told_for_fails_before_the_lots() {
+    let journal = after_ten_held(
+        "  Assets:S  1 AAA {2 USD}\n  Assets:Cash  -2 USD\n\
+         2026-01-05 *\n  Assets:S  5 AAA {}\n  Assets:S  -50 AAA {1 EUR}\n  Assets:Cash  50 EUR\n  Assets:Cash  -1 USD\n",
+    );
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([[12, "booking-error", "cannot-infer-currency"]])
+    );
 }
 
 #[test]

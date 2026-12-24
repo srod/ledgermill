@@ -225,6 +225,8 @@ pub(super) struct Row {
     pub units: Decimal,
     pub currency: String,
     pub lot: Option<Lot>,
+    /// The price per unit and its currency.
+    pub price: Option<(Decimal, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -253,14 +255,4 @@ pub(super) enum BookFailure {
     Unsupported(Unsupported),
     /// An account books by AVERAGE, which the booking code does not implement.
     Average(String),
-}
-
-impl BookFailure {
-    /// The same failure, blamed on the posting with this index when it is a plain one.
-    pub(super) fn on(self, posting: usize) -> BookFailure {
-        match self {
-            BookFailure::Booking(reason) => BookFailure::OnPosting(reason, posting),
-            other => other,
-        }
-    }
 }

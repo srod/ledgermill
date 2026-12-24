@@ -74,9 +74,10 @@ balances in: the cost's or price's currency, else the one the rest of the transa
 it. So `{}`, `{DATE}` and `{"label"}` pick the euro lots when euros balance the posting, also
 under STRICT when the account holds dollar lots of the same commodity, and a purchase in dollars
 in the same transaction does not get in the way of a sale of euro lots. Too few lots in that
-currency is "not enough lots", and none is "no matching lot". When nothing but the commodity
-could say which currency is meant, the reference cannot categorise the posting; ledgermill refuses
-it too, as `several-cost-currencies-match` on the transaction's line.
+currency is "not enough lots", and none is "no matching lot". When nothing says which currency
+is meant, the posting cannot be categorised (`cannot-infer-currency` on its line). When only the
+commodity could, because the other postings are in it, the reference finds no position and
+ledgermill says `several-cost-currencies-match` on the transaction's line.
 
 An account can hold lots of both signs (two currencies, or a purchase and a short sale in one
 transaction). FIFO, LIFO and HIFO consume only those opposite in sign to the posting; when too

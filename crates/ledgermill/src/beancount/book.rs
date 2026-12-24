@@ -4,13 +4,12 @@
 //!
 //! The lot matching itself is the booking crate's (through `lima.rs`); the figures are ours.
 
-use super::lima::{Books, Feed, FeedCost};
-use super::plain::{BookFailure, Day, Lot, RawPosting, RawPrice, RawTransaction, Row};
+use super::lima::{Books, Feed, FeedCost, FeedPrice};
+use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction, Row};
 use super::pydec::Num as Decimal;
 use crate::diagnostic::BookingReason;
 use crate::problem::Unsupported;
 use foldhash::HashMap;
-use std::borrow::Cow;
 
 /// A posting after booking: one row of the postings table.
 #[derive(Debug, Clone)]
@@ -70,49 +69,29 @@ fn cost_of(p: &RawPosting) -> Result<Option<FeedCost>, BookFailure> {
     }))
 }
 
-/// What matching lots reads of a posting, which may still lack what balancing gives: a total that
-/// cannot be divided is left out, and only a price's currency counts.
-fn feed_to_match(p: &RawPosting) -> Feed {
-    let cost = cost_of(p).unwrap_or_else(|_| {
-        p.cost.as_ref().map(|c| FeedCost {
-            per_unit: None,
-            currency: c.currency.clone(),
-            date: c.date,
-            label: c.label.clone(),
-        })
-    });
-    let price = p
-        .price
-        .as_ref()
-        .and_then(|price| Some((Decimal::zero(), price.currency.clone()?)));
-    Feed {
-        account: p.account.clone(),
-        units: p.units.clone(),
-        currency: p.currency.clone(),
-        cost,
-        price,
-    }
-}
-
+/// The posting as booking is given it, what it leaves out still open.
 fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
     let cost = cost_of(p)?;
     let price = match &p.price {
         None => None,
-        Some(RawPrice {
-            number: Some(number),
-            total,
-            currency: Some(currency),
-        }) => {
-            if *total {
-                let units = p.units.as_ref().ok_or(BookFailure::TooPrecise)?;
-                let value = per_unit(number, units).ok_or(BookFailure::TooPrecise)?;
-                Some((value, currency.clone()))
-            } else {
-                Some((number.clone(), currency.clone()))
-            }
+        Some(price) => {
+            let number = match &price.number {
+                Some(number) if price.total => {
+                    let units = p.units.as_ref().ok_or(BookFailure::TooPrecise)?;
+                    Some(per_unit(number, units).ok_or(BookFailure::TooPrecise)?)
+                }
+                Some(number) => Some(number.clone()),
+                // The reference crashes on no units with a price to work out: refused.
+                None if p.units.as_ref().is_some_and(Decimal::is_zero) => {
+                    return Err(BookFailure::Unsupported(Unsupported::InferredPrice));
+                }
+                None => None,
+            };
+            Some(FeedPrice {
+                per_unit: number,
+                currency: price.currency.clone(),
+            })
         }
-        // `infer` fills every part in before a posting is fed.
-        Some(_) => return Err(BookFailure::Unsupported(Unsupported::InferredPrice)),
     };
     Ok(Feed {
         account: p.account.clone(),
@@ -144,196 +123,6 @@ fn weight_currency(
         (None, Some((_, currency))) => currency.clone(),
         (None, None) => row_currency.to_string(),
     }
-}
-
-/// A cost with no number at all (`{}`, `{EUR}`, `{"label"}`, `{date}`).
-fn open_cost(p: &RawPosting) -> bool {
-    p.cost
-        .as_ref()
-        .is_some_and(|c| c.per_unit.is_none() && c.total.is_none())
-}
-
-/// Whether every open cost of the transaction is on negative units, and nothing else is open.
-fn sells_at_open_cost(tx: &RawTransaction) -> bool {
-    let mut open = tx.postings.iter().filter(|p| open_cost(p)).peekable();
-    open.peek().is_some()
-        && open.all(|p| p.units.as_ref().is_some_and(Decimal::is_negative))
-        && !tx.postings.iter().any(open_price)
-}
-
-/// A price missing its number, its currency or both.
-fn open_price(p: &RawPosting) -> bool {
-    p.price
-        .as_ref()
-        .is_some_and(|p| p.number.is_none() || p.currency.is_none())
-}
-
-/// The currency a posting balances in and its weight; a cost or price must be complete.
-fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
-    let (Some(units), Some(currency)) = (&p.units, &p.currency) else {
-        return Err(BookFailure::Booking(BookingReason::TooManyMissingNumbers));
-    };
-    let feed = feed_of(p)?;
-    match (feed.cost, feed.price) {
-        (
-            Some(FeedCost {
-                per_unit: Some(value),
-                currency: Some(cost_currency),
-                ..
-            }),
-            _,
-        ) => Ok((cost_currency, units.mul(&value))),
-        (Some(_), _) => Err(BookFailure::Unsupported(Unsupported::InferredCost)),
-        (None, Some((value, price_currency))) => Ok((price_currency, units.mul(&value))),
-        (None, None) => Ok((currency.clone(), units.clone())),
-    }
-}
-
-/// Work out the one cost (on a posting that adds a lot) or price that is left to balancing, as
-/// the figure that makes the other postings of its currency add up to zero
-/// (spec/beancount/inferred-cost-and-price.md). Returns the transaction with it filled in.
-fn infer<'t>(
-    books: &Books,
-    date: Day,
-    tx: &'t RawTransaction,
-) -> Result<Cow<'t, RawTransaction>, BookFailure> {
-    // The lots of an AVERAGE account are not tracked, and `book` refuses them anyway.
-    if tx.postings.iter().any(|p| books.averages(&p.account)) {
-        return Ok(Cow::Borrowed(tx));
-    }
-    if !tx.postings.iter().any(|p| open_price(p) || open_cost(p)) {
-        return Ok(Cow::Borrowed(tx));
-    }
-    // The reference refuses lots before it works anything out.
-    let feeds: Vec<Feed> = tx.postings.iter().map(feed_to_match).collect();
-    let reducing = books.reducing(&feeds).map_err(|failure| match failure {
-        BookFailure::OnPosting(reason @ BookingReason::AmbiguousAutoPosting, _) => {
-            BookFailure::OnPosting(reason, last_auto(&tx.postings))
-        }
-        other => other,
-    })?;
-    // An open cost is one to work out unless the posting reduces lots, which give theirs.
-    let wanted: Vec<usize> = tx
-        .postings
-        .iter()
-        .zip(reducing)
-        .enumerate()
-        .filter(|(_, (p, reducing))| open_price(p) || (open_cost(p) && !reducing))
-        .map(|(i, _)| i)
-        .collect();
-    let Some(&at) = wanted.first() else {
-        return Ok(Cow::Borrowed(tx));
-    };
-    // What the crate objects to, with the costs left open, is the journal's error and comes before
-    // anything we would say. It names no posting for a count of missing numbers: `at` is it.
-    let objected = |otherwise| match objection(books, date, tx, &feeds) {
-        Some(BookFailure::Booking(BookingReason::TooManyMissingNumbers)) => {
-            BookFailure::OnPosting(BookingReason::TooManyMissingNumbers, at)
-        }
-        Some(failure) => failure,
-        None => otherwise,
-    };
-    if wanted.len() > 1 {
-        return Err(objected(BookFailure::OnPosting(
-            BookingReason::TooManyMissingNumbers,
-            at,
-        )));
-    }
-    let target = &tx.postings[at];
-    let is_cost = open_cost(target);
-    let construct = if is_cost {
-        Unsupported::InferredCost
-    } else {
-        Unsupported::InferredPrice
-    };
-    let Some(units) = &target.units else {
-        return Err(BookFailure::OnPosting(
-            BookingReason::TooManyMissingNumbers,
-            at,
-        ));
-    };
-    let others = || tx.postings.iter().enumerate().filter(|(i, _)| *i != at);
-    // A reduction with an open cost weighs what its lots cost, known only after matching.
-    if others().any(|(_, p)| open_cost(p)) {
-        return Err(objected(BookFailure::Unsupported(construct)));
-    }
-    // The reference blames the first posting of the group that lacks a number.
-    if let Some((first, _)) = others().find(|(_, p)| is_auto(p) || p.units.is_none()) {
-        return Err(BookFailure::OnPosting(
-            if is_cost {
-                BookingReason::CannotInferCurrency
-            } else {
-                BookingReason::TooManyMissingNumbers
-            },
-            at.min(first),
-        ));
-    }
-    let mut sums: Vec<(String, Decimal)> = Vec::new();
-    for (index, p) in others() {
-        let (currency, weight) = weight_of(p).map_err(|e| e.on(at.min(index)))?;
-        match sums.iter_mut().find(|(c, _)| *c == currency) {
-            Some((_, sum)) => *sum = sum.add(&weight),
-            None => sums.push((currency, weight)),
-        }
-    }
-    let written = if is_cost {
-        target
-            .cost
-            .as_ref()
-            .and_then(|c| c.currency.clone())
-            .or_else(|| target.price.as_ref().and_then(|p| p.currency.clone()))
-    } else {
-        target.price.as_ref().and_then(|p| p.currency.clone())
-    };
-    let group = match (written, sums.as_slice()) {
-        (Some(currency), _) => currency,
-        (None, [(currency, _)]) => currency.clone(),
-        _ => {
-            return Err(BookFailure::OnPosting(
-                BookingReason::CannotInferCurrency,
-                at,
-            ));
-        }
-    };
-    let sum = sums
-        .iter()
-        .find(|(c, _)| *c == group)
-        .map_or_else(Decimal::zero, |(_, s)| s.clone());
-    // A price written with its number needs no figure, only the currency.
-    let needs_figure = is_cost || target.price.as_ref().is_some_and(|p| p.number.is_none());
-    let value = if !needs_figure {
-        Decimal::zero()
-    } else if units.is_zero() {
-        // Nothing is added, so a payment is left unbalanced (the reference says so). With a price,
-        // or with nothing to pay, the reference crashes or was not probed: refuse.
-        if is_cost && !sum.is_zero() {
-            Decimal::zero()
-        } else {
-            return Err(objected(BookFailure::Unsupported(construct)));
-        }
-    } else if sum.is_zero() {
-        Decimal::zero()
-    } else {
-        sum.negated().div(units).ok_or(BookFailure::TooPrecise)?
-    };
-    let mut out = tx.clone();
-    let slot = &mut out.postings[at];
-    if is_cost {
-        if value.is_negative() {
-            return Err(BookFailure::OnPosting(BookingReason::NegativeCost, at));
-        }
-        if let Some(cost) = slot.cost.as_mut() {
-            cost.per_unit = Some(value);
-            cost.currency = Some(group);
-        }
-    } else if let Some(price) = slot.price.as_mut() {
-        if price.number.is_none() {
-            price.number = Some(value.abs());
-            price.total = false;
-        }
-        price.currency = Some(group);
-    }
-    Ok(Cow::Owned(out))
 }
 
 /// Lines of the postings with zero units and a cost written per unit (`0 BTC {10 EUR}`): the
@@ -403,23 +192,10 @@ fn expand_auto(
     Some((expanded, origins))
 }
 
-/// What the crate objects to in the transaction with its costs still open, the elided posting
-/// repeated for each currency. Nothing is booked.
-fn objection(books: &Books, date: Day, tx: &RawTransaction, feeds: &[Feed]) -> Option<BookFailure> {
-    let mut tried = books.try_book(date, feeds);
-    if let Err(BookFailure::SeveralCurrencies(currencies)) = &tried
-        && let Some((expanded, _)) = expand_auto(tx, feeds, currencies)
-    {
-        tried = books.try_book(date, &expanded);
-    }
-    tried.err()
-}
+/// The rows and, for each posting fed to the crate, the posting as written it comes from.
+type Crate = (Vec<Row>, Vec<usize>);
 
-/// The rows, the postings fed to the crate and where each comes from.
-type Crate = (Vec<Row>, Vec<Feed>, Vec<usize>);
-
-/// What the booking crate makes of a transaction: the rows, the postings it was fed and, for each,
-/// the posting as written it comes from.
+/// What the booking crate makes of a transaction.
 fn through_the_crate(
     books: &mut Books,
     date: Day,
@@ -448,7 +224,7 @@ fn through_the_crate(
         }
         other => other,
     })?;
-    Ok((rows, feeds, origins))
+    Ok((rows, origins))
 }
 
 pub(super) fn book(
@@ -456,25 +232,6 @@ pub(super) fn book(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Booked, BookFailure> {
-    // A sale at an open cost needs nothing worked out, which booking itself tells: `infer` would
-    // run the reductions once more. A failure books nothing, and is found again below.
-    let as_written = sells_at_open_cost(tx)
-        .then(|| through_the_crate(books, date, tx).ok())
-        .flatten();
-    let filled = match as_written {
-        Some(_) => Cow::Borrowed(tx),
-        None => infer(books, date, tx)?,
-    };
-    // The reference does not list a posting of zero units whose cost was left to work out (such a
-    // transaction is always rejected, as nothing balances the payment: inferred-cost-and-price.md).
-    let empty_lots: Vec<usize> = tx
-        .postings
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| open_cost(p) && p.units.as_ref().is_some_and(Decimal::is_zero))
-        .map(|(i, _)| i)
-        .collect();
-    let tx = filled.as_ref();
     if tx.postings.iter().all(is_auto) {
         // Nothing to balance: a lone elided posting vanishes, two cannot be told apart.
         return match tx.postings.len() {
@@ -489,13 +246,10 @@ pub(super) fn book(
         };
     }
     // A transaction of plain postings is booked without the crate.
-    let (rows, feeds, origins) = match as_written {
-        Some(booked) => booked,
-        None => match books.book_plain(&tx.postings) {
-            // No feeds: such postings have no price, and each is the posting as written.
-            Some(rows) => (rows, Vec::new(), Vec::new()),
-            None => through_the_crate(books, date, tx)?,
-        },
+    let (rows, origins) = match books.book_plain(&tx.postings) {
+        // Each row is the posting as written.
+        Some(rows) => (rows, Vec::new()),
+        None => through_the_crate(books, date, tx)?,
     };
 
     // Weights, by the currency they balance in.
@@ -515,15 +269,14 @@ pub(super) fn book(
         .map(|row| {
             let origin = origins.get(row.origin).copied().unwrap_or(row.origin);
             let raw = &tx.postings[origin];
-            let price = feeds.get(row.origin).and_then(|feed| feed.price.as_ref());
             let elided = raw.units.is_none() && raw.cost.is_none() && raw.price.is_none();
-            let group = weight_currency(&row.currency, row.lot.as_ref(), price);
+            let group = weight_currency(&row.currency, row.lot.as_ref(), row.price.as_ref());
             Slot {
                 origin,
                 units: row.units,
                 currency: row.currency,
                 lot: row.lot,
-                price: price.cloned(),
+                price: row.price,
                 group,
                 elided,
                 negative_zero: false,
@@ -582,7 +335,7 @@ pub(super) fn book(
     }
     // An elided posting whose amount is exactly zero is not kept; one that only rounds to zero
     // stays, as `0.00` or `-0.00` (numbers-and-interpolation.md).
-    slots.retain(|s| !(s.elided && s.exact_zero) && !empty_lots.contains(&s.origin));
+    slots.retain(|s| !(s.elided && s.exact_zero));
 
     // Balance: every currency within half of its last written place; none written means exact.
     let mut residuals: Vec<(String, Decimal)> = Vec::new();
