@@ -56,6 +56,8 @@ All notable changes to ledgermill are written here. The format follows
   rounds them; there is no posting when nothing is left for them.
 - A Beancount price which names no currency takes the one the account's lots cost, not that of cash or units
   held, as `bean-check` does.
+- A Beancount posting ledgermill doesn't support no longer hides the journal's own booking errors, nor empties
+  the journal when booking leaves its transaction out.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
   - selling more than is held with the gain left out is a `booking-error` on that transaction, not an

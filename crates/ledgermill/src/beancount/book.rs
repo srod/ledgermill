@@ -87,51 +87,53 @@ fn cost_of(p: &RawPosting) -> Result<Option<FeedCost>, BookFailure> {
 }
 
 /// The posting as booking is given it, what it leaves out still open.
-fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
-    // A total cost that cannot be divided is ours to refuse, but lots refused elsewhere in the
-    // transaction are its error first, so booking still sees the posting, without the figure.
-    let (cost, too_precise) = match cost_of(p) {
-        Ok(cost) => (cost, false),
-        Err(_) => {
-            let open = p.cost.as_ref().map(|c| FeedCost {
-                per_unit: None,
-                currency: c.currency.clone(),
-                date: c.date,
-                label: c.label.clone(),
-            });
-            (open, true)
-        }
-    };
-    let price = match &p.price {
-        None => None,
-        Some(price) => {
-            let number = match &price.number {
-                Some(number) if price.total => {
-                    let units = p.units.as_ref().ok_or(BookFailure::TooPrecise)?;
-                    Some(per_unit(number, units).ok_or(BookFailure::TooPrecise)?)
+///
+/// What is ours to refuse hides the whole journal, so it is not refused here: the errors booking
+/// finds are the journal's own and come first. The posting goes in all the same, marked.
+fn feed_of(p: &RawPosting) -> Feed {
+    let mut refused = None;
+    // A total which cannot be divided stands as it is for the figure of each unit.
+    let cost = cost_of(p).unwrap_or_else(|_| {
+        refused = Some(Unsupported::NumberTooPrecise);
+        p.cost.as_ref().map(|c| FeedCost {
+            per_unit: c.total.clone(),
+            currency: c.currency.clone(),
+            date: c.date,
+            label: c.label.clone(),
+        })
+    });
+    let price = p.price.as_ref().map(|price| {
+        let number = match &price.number {
+            Some(number) if price.total => {
+                let divided = p.units.as_ref().and_then(|units| per_unit(number, units));
+                if divided.is_none() {
+                    refused = Some(Unsupported::NumberTooPrecise);
                 }
-                Some(number) => Some(number.clone()),
-                // The reference crashes on no units with a price to work out: refused.
-                None if p.units.as_ref().is_some_and(Decimal::is_zero) => {
-                    return Err(BookFailure::Unsupported(Unsupported::InferredPrice));
-                }
-                None => None,
-            };
-            Some(FeedPrice {
-                per_unit: number,
-                currency: price.currency.clone(),
-            })
+                Some(divided.unwrap_or_else(|| number.clone()))
+            }
+            number => number.clone(),
+        };
+        // The reference does not map a price to work out next to a cost, and crashes on no units
+        // with one.
+        let open = price.number.is_none() || price.currency.is_none();
+        let no_units = price.number.is_none() && p.units.as_ref().is_some_and(Decimal::is_zero);
+        if (open && p.cost.is_some()) || no_units {
+            refused = Some(Unsupported::InferredPrice);
         }
-    };
-    Ok(Feed {
+        FeedPrice {
+            per_unit: number,
+            currency: price.currency.clone(),
+        }
+    });
+    Feed {
         account: p.account.clone(),
         units: p.units.clone(),
         currency: p.currency.clone(),
         cost,
         price,
-        too_precise,
+        refused,
         stands_in: false,
-    })
+    }
 }
 
 fn is_auto(p: &RawPosting) -> bool {
@@ -164,8 +166,8 @@ fn weight_currency(
 ///
 /// A cost with a total (`{{10 EUR}}`, or `{1 # 5 EUR}`) is left out on purpose: the reference
 /// crashes on zero units with a total cost, so the rule was never probed for it. Such a posting
-/// cannot reach here anyway, because `feed_of` divides the total by the units and refuses
-/// (`number-too-precise`) when they are zero. We refuse what we cannot check rather than guess.
+/// cannot reach here anyway, because `feed_of` divides the total by the units and marks it to be
+/// refused (`number-too-precise`) when they are zero. We refuse what we cannot check rather than guess.
 pub(super) fn zero_units_at_cost<'a>(
     tx: &'a RawTransaction,
     booked: &'a Booked,
@@ -245,7 +247,7 @@ fn through_the_crate(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Crate, BookFailure> {
-    let mut feeds: Vec<Feed> = tx.postings.iter().map(feed_of).collect::<Result<_, _>>()?;
+    let mut feeds: Vec<Feed> = tx.postings.iter().map(feed_of).collect();
     // Which posting as written each fed posting comes from.
     let mut origins: Vec<usize> = (0..feeds.len()).collect();
     let mut rows = books.book(date, &feeds);

@@ -172,14 +172,6 @@ fn posting(
             },
         }),
     };
-    // A price to work out next to a cost is not mapped by the reference (nor by us).
-    if cost.is_some()
-        && price
-            .as_ref()
-            .is_some_and(|p| p.number.is_none() || p.currency.is_none())
-    {
-        return Err(Unsupported::InferredPrice);
-    }
     Ok(RawPosting {
         account: owned(p.account().item()),
         flag: p.flag().map(|f| flag_char(*f.item())),
@@ -902,8 +894,8 @@ pub(super) struct Feed {
     pub currency: Option<String>,
     pub cost: Option<FeedCost>,
     pub price: Option<FeedPrice>,
-    /// A figure of the posting cannot be held: nothing is booked, if booking finds nothing else.
-    pub too_precise: bool,
+    /// Why the posting is refused, if booking finds no error of the journal's own.
+    pub refused: Option<Unsupported>,
     /// Added for one currency of an elided posting.
     pub stands_in: bool,
 }
@@ -1294,10 +1286,19 @@ impl Books {
             bookings: booked,
             reducing,
             ..
-        } = booking::book_with_residuals(date, &refs, &reference, lookup, method)
-            .map_err(|e| failure(&e))?;
-        if feed.iter().any(|f| f.too_precise) {
-            return Err(BookFailure::TooPrecise);
+        } = booking::book_with_residuals(date, &refs, &reference, lookup, method).map_err(|e| {
+            use booking::{BookingError as E, PostingBookingError as P};
+            // No price can be worked out for no units: the failure is the refusal's own.
+            match e {
+                E::Posting(at, P::CannotInferPricePerUnit) => feed
+                    .get(at)
+                    .and_then(|f| f.refused)
+                    .map_or_else(|| failure(&e), BookFailure::Unsupported),
+                e => failure(&e),
+            }
+        })?;
+        if let Some(refused) = feed.iter().find_map(|f| f.refused) {
+            return Err(BookFailure::Unsupported(refused));
         }
         let mut rows = Vec::new();
         for (origin, p) in booked.interpolated_postings.iter().enumerate() {

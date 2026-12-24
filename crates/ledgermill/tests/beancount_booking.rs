@@ -1333,3 +1333,55 @@ fn a_price_without_a_currency_takes_the_cost_currency_of_the_lots_held() {
         ]
     );
 }
+
+// What ledgermill refuses hides the whole journal, so it is refused only where booking finds no
+// error of the journal's own.
+#[test]
+fn booking_is_asked_before_a_posting_is_refused() {
+    let journal = probe("booking-refusals-after-errors");
+    let not_enough = |line: u32| json!([line, "booking-error", "not-enough-lots"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            [7, "booking-error", "too-many-missing-numbers"],
+            not_enough(9),
+            not_enough(13),
+            not_enough(17),
+            not_enough(21),
+        ])
+    );
+    assert_eq!(
+        beancount_rows("b.beancount", &journal)
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // With nothing else to report, each is still refused.
+    let opened = "2026-01-01 open Assets:S\n2026-01-01 open Assets:C\n2026-01-04 *\n";
+    for (postings, construct) in [
+        (
+            "  Assets:C  0 DDD @ EUR\n  Assets:C  5 EUR\n",
+            "inferred-price",
+        ),
+        (
+            "  Assets:C  AAA @@ 10 EUR\n  Assets:C  -100.00 EUR\n",
+            "number-too-precise",
+        ),
+        (
+            "  Assets:S  0 BBB {{10 EUR}}\n  Assets:C\n",
+            "number-too-precise",
+        ),
+        (
+            "  Assets:S  5 BBB {1 EUR} @ EUR\n  Assets:C  -5 EUR\n",
+            "inferred-price",
+        ),
+    ] {
+        assert_eq!(
+            short_findings("b.beancount", &format!("{opened}{postings}")),
+            json!([[3, "unsupported-syntax", construct]]),
+            "{postings}"
+        );
+    }
+}

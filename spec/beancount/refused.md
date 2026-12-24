@@ -52,6 +52,10 @@ booking, have the reference's 28 digits and are booked (`probes/booking-large-fi
 lots-and-booking.md). ledgermill refuses a rejected journal as unsupported rather than as an error when the
 construct is one it would refuse anyway, so the harness reports SKIP, not "both fail".
 
+`inferred-price`, and `number-too-precise` for a total on zero units or a total price on units left out,
+are refused only where booking finds no error of the journal's own
+(`probes/booking-refusals-after-errors.beancount` in lots-and-booking.md).
+
 Also refused, without a probe because nothing needs a reference to confirm it:
 
 - `number-too-large`: more than 22 characters in a number. `number-too-precise`: a figure that
