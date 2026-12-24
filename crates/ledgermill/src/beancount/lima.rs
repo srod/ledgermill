@@ -1159,6 +1159,24 @@ impl Books {
         self.method_of(account) == Method::Average
     }
 
+    /// The lots of the commodity which units of this sign would reduce.
+    fn opposite_lots<'a>(
+        &'a self,
+        account: &str,
+        currency: &'a str,
+        negative: bool,
+    ) -> impl Iterator<Item = &'a booking::Position<Types>> {
+        self.inventory
+            .get(account)
+            .into_iter()
+            .flat_map(|positions| positions.iter())
+            .filter(move |p| {
+                &*p.currency == currency
+                    && !p.units.is_zero()
+                    && p.units.is_sign_negative() != negative
+            })
+    }
+
     /// For each posting of a transaction, in the order written, whether it adds a lot: its account
     /// holds none of the commodity with the opposite sign (which the posting would reduce), or the
     /// earlier postings have reduced all of it. `None` stands for a posting that has no cost or
@@ -1189,17 +1207,7 @@ impl Books {
                     return true;
                 };
                 let negative = units.is_negative();
-                let opposite = || {
-                    self.inventory
-                        .get(account)
-                        .into_iter()
-                        .flat_map(|positions| positions.iter())
-                        .filter(|p| {
-                            &*p.currency == currency
-                                && !p.units.is_zero()
-                                && p.units.is_sign_negative() != negative
-                        })
-                };
+                let opposite = || self.opposite_lots(account, currency, negative);
                 let (taken, held) = tallies.entry((account, currency, negative)).or_default();
                 let adds = if taken.is_zero() {
                     opposite().next().is_none()
@@ -1325,7 +1333,15 @@ impl Books {
 
     /// Why the lots held do not allow what these postings reduce, if they don't. Nothing is booked.
     pub(super) fn lot_refusal(&self, date: Day, feed: &[Feed]) -> Option<BookFailure> {
-        if feed.iter().any(|f| self.averages(&f.account)) {
+        // Most purchases reduce nothing, and need not be booked twice.
+        let reduces = |f: &Feed| match (&f.units, &f.currency) {
+            (Some(units), Some(currency)) => self
+                .opposite_lots(&f.account, currency, units.is_negative())
+                .next()
+                .is_some(),
+            _ => false,
+        };
+        if !feed.iter().any(reduces) || feed.iter().any(|f| self.averages(&f.account)) {
             return None;
         }
         let postings: Vec<PostingIn> = feed.iter().map(to_posting).collect::<Option<_>>()?;
