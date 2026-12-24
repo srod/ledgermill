@@ -62,4 +62,4 @@
 2026-01-13 * "the sum takes the weight of one lot at a time"
   Assets:C  45.10 EUR
   Assets:F  -7 QQQ {}
-  Assets:X  RRR {0.00000123 EUR}
+  Assets:X  RRR {0.00000123 EUR, 2026-01-13}
