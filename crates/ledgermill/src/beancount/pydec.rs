@@ -524,13 +524,14 @@ impl Num {
 /// Add a zero at `zero_exp` to a non-zero `nz`, preserving exact places up to `PRECISION` digits
 /// without allocating `pow10` across huge exponent gaps.
 fn add_zero(nz: &Num, zero_exp: i64) -> Num {
-    if zero_exp >= nz.exponent {
-        return nz.clone().rounded();
-    }
     let min_exp = nz
         .adjusted_exponent()
         .saturating_sub(i64::from(PRECISION) - 1);
     let target = zero_exp.max(min_exp);
+    // A coarser place than it has: it is longer than `PRECISION`, which rounding shortens.
+    if target >= nz.exponent {
+        return nz.clone().rounded();
+    }
     Num::of(nz.aligned(target), target).rounded()
 }
 
