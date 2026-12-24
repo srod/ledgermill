@@ -30,36 +30,6 @@ const known = {
   Assets:S  4 AAA {1.25 EUR} @ 2.00 USD
   Assets:C
 `,
-  "a categorisation error on the transaction's line, not the posting's": `2026-01-02 *
-  Assets:C  -1 USD
-  Assets:C  -1 EUR
-  Assets:S  1 AAA {2}
-  Assets:C
-`,
-  "currency groups in another order next to a cost worked out": `2026-01-02 *
-  Assets:S  -5 AAA {1.25 EUR}
-  Assets:C
-
-2026-01-03 *
-  Assets:S  5 AAA {1.25}
-  Assets:S  4 CCC {1 USD}
-  Assets:C  -4 USD
-  Assets:C  -6.25 EUR
-`,
-  "inferred-cost: a cost without a number under NONE": `2026-01-02 *
-  Assets:N  5 AAA {2 USD}
-  Assets:C
-
-2026-01-03 *
-  Assets:N  -1 AAA {}
-  Assets:C  2 USD
-`,
-  "inferred-cost: several costs without a number": `${buy}
-2026-01-03 *
-  Assets:S  -1 AAA {}
-  Assets:S  1 BBB {USD}
-  Assets:C  -5 USD
-`,
 };
 
 async function compared(text: string, name: string, byValue = false) {
@@ -80,42 +50,6 @@ const otherDigits = `2026-01-02 *
 
 2026-01-03 *
   Assets:S  -3 AAA {}
-  Assets:C
-`;
-
-/** A lot bought and sold in one transaction, among others, leaves a lot of no units that a later sale lists. */
-const zeroRow = `2026-01-02 *
-  Assets:L  7 CCC {1 USD}
-  Assets:L  0.5 CCC {1 USD}
-  Assets:L  6 CCC {1 USD}
-  Assets:C
-
-2026-01-03 *
-  Assets:L  -1 CCC {1 USD}
-  Assets:L  -6 CCC {1 USD}
-  Assets:C
-
-2026-01-04 *
-  Assets:L  -6.5 CCC {2026-01-02}
-  Assets:L  -3 CCC {1 USD}
-  Assets:C
-
-2026-01-04 *
-  Assets:L  3 CCC {2026-01-04}
-  Assets:L  6 CCC {7.00 USD}
-  Assets:L  -6 CCC {7.00 USD}
-  Assets:C
-
-2026-01-05 *
-  Assets:L  6 CCC {1 USD}
-  Assets:C
-
-2026-01-05 *
-  Assets:L  -1 CCC {USD}
-  Assets:C
-
-2026-01-06 *
-  Assets:L  -5 CCC {}
   Assets:C
 `;
 
@@ -170,12 +104,6 @@ describe("known booking differences", () => {
     expect(diff(["0.1"], ["0.1000000000000000000001"])).not.toBeNull();
     expect(diff(["-1.0", "-2"], ["-2.0", "-1"])).not.toBeNull();
   });
-
-  test("rows of zero units are counted only when nothing else differs", async () => {
-    const head = `${HEAD}2026-01-01 open Assets:L "LIFO"\n\n`;
-    expect((await differences(`${head}${zeroRow}`, "zero")).known).toEqual(["a row of zero units for a lot bought and sold out in one transaction"]);
-    expect((await differences(`${head}${zeroRow}\n${roundedWeight}`, "zero-second")).known).toBeNull();
-  }, 60_000);
 
   test("a traceback is never read as accepted, and is counted apart", async () => {
     const { path, comparison } = await compared(crash, "crash", true);

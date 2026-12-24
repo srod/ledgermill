@@ -24,16 +24,6 @@ const UNITS_WORKING_OUT_TO_ZERO = false;
  * than they have, `0.5 AAA {1.25 USD}`): ledgermill works out a wrong quantity. Off: such a transaction is not written.
  */
 const UNITS_LEFT_OUT_BESIDE_ROUNDED_WEIGHT = false;
-/**
- * A number left out in each of two currencies (a cost in EUR and the cash in USD, say): the reference books it, ledgermill cannot
- * infer a currency. Off: a transaction leaves out one number at most.
- */
-const ONE_NUMBER_MISSING_IN_TWO_CURRENCIES = false;
-/**
- * A purchase whose cost names a number and no currency (`{2.00} @ 3.00 EUR`): booked, but every later sale from the lot is refused as
- * `inferred-cost`. Off: never written.
- */
-const PURCHASE_COST_WITHOUT_CURRENCY = false;
 
 const METHODS = ["STRICT", "STRICT_WITH_SIZE", "FIFO", "LIFO", "HIFO", "NONE"] as const;
 type Method = (typeof METHODS)[number];
@@ -272,7 +262,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         return p.leftOut === "units" ? 2 : places;
       };
       const somePrice = () => (chance(0.35) ? pick(PRICES) : null);
-      const canLeaveOut = (currency: Currency) => !missing.has(currency) && (ONE_NUMBER_MISSING_IN_TWO_CURRENCIES || missing.size === 0);
+      const canLeaveOut = (currency: Currency) => !missing.has(currency);
 
       /**
        * A posting that adds a lot of `sign` in `currency`, if nothing of the other sign would make it a reduction. With its units left
@@ -313,7 +303,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           openLot = true;
           leftOut = "cost";
           made.push("cost number left out on a new lot", spec.startsWith('{"') ? 'cost {"label"}' : "cost {CUR}");
-        } else if (PURCHASE_COST_WITHOUT_CURRENCY && chance(0.1)) {
+        } else if (chance(0.1)) {
           price ??= pick(PRICES);
           spec = `{${money(cost)}}`;
           made.push("cost currency left out on a new lot");
@@ -521,8 +511,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       else if (style === "written") {
         // With two currencies, the cash of one of them may be left out too.
         const open = [...weights.keys()].filter((c) => !missing.has(c));
-        const room = ONE_NUMBER_MISSING_IN_TWO_CURRENCIES || missing.size === 0;
-        const leftOut = !unbalanced && room && weights.size > 1 && open.length > 0 && chance(0.08) ? pick(open) : null;
+        const leftOut = !unbalanced && weights.size > 1 && open.length > 0 && chance(0.08) ? pick(open) : null;
         if (leftOut) made.push("cash of one of two currencies left out");
         let off = unbalanced ? pick([-5, -2, -1, 1, 3]) * 10000 : 0;
         for (const [c, w] of weights) {
