@@ -900,6 +900,8 @@ pub(super) struct Feed {
     pub price: Option<FeedPrice>,
     /// A figure of the posting cannot be held: nothing is booked, if booking finds nothing else.
     pub too_precise: bool,
+    /// Added for one currency of an elided posting.
+    pub stands_in: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -946,6 +948,7 @@ struct PostingIn {
     currency: Option<Arc<str>>,
     cost: Option<CostIn>,
     price: Option<PriceIn>,
+    stands_in: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -985,6 +988,10 @@ impl booking::PostingSpec for PostingIn {
 
     fn price(&self) -> Option<&PriceIn> {
         self.price.as_ref()
+    }
+
+    fn stands_in_for_auto(&self) -> bool {
+        self.stands_in
     }
 }
 
@@ -1069,7 +1076,16 @@ impl booking::Tolerance for Figures<'_> {
         units: rust_decimal::Decimal,
         per_unit: rust_decimal::Decimal,
     ) -> Option<rust_decimal::Decimal> {
-        units.checked_mul(per_unit)
+        // to the reference's 28 digits
+        to_decimal(&number(units).mul(&number(per_unit)))
+    }
+
+    fn add(
+        &self,
+        sum: rust_decimal::Decimal,
+        weight: rust_decimal::Decimal,
+    ) -> Option<rust_decimal::Decimal> {
+        to_decimal(&number(sum).add(&number(weight)))
     }
 
     fn per_unit(
@@ -1486,5 +1502,6 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
         currency: f.currency.as_deref().map(Arc::from),
         cost,
         price,
+        stands_in: f.stands_in,
     })
 }

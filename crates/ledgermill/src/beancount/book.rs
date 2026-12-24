@@ -113,6 +113,7 @@ fn feed_of(p: &RawPosting) -> Result<Feed, BookFailure> {
         cost,
         price,
         too_precise,
+        stands_in: false,
     })
 }
 
@@ -194,6 +195,7 @@ fn expand_auto(
             for currency in currencies {
                 expanded.push(Feed {
                     currency: Some(currency.clone()),
+                    stands_in: true,
                     ..feed.clone()
                 });
                 origins.push(i);
