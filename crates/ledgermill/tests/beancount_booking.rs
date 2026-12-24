@@ -712,6 +712,7 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
         json!([
             [10, "booking-error", "zero-amount-at-cost"],
             [26, "booking-error", "too-many-missing-numbers"],
+            [36, "booking-error", "not-enough-lots"],
         ])
     );
     assert_eq!(
@@ -719,7 +720,7 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
             .as_array()
             .unwrap()
             .len(),
-        4
+        5
     );
 }
 

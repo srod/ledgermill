@@ -420,15 +420,14 @@ fn through_the_crate(
     // Which posting as written each fed posting comes from.
     let mut origins: Vec<usize> = (0..feeds.len()).collect();
     let mut rows = books.book(date, &feeds);
-    if let Err(BookFailure::SeveralCurrencies(currencies)) = &rows {
-        // The elided posting stands for one posting per currency still to balance.
-        let mut currencies = currencies.clone();
-        currencies.sort();
-        if let Some((expanded, expanded_origins)) = expand_auto(tx, &feeds, &currencies) {
-            feeds = expanded;
-            origins = expanded_origins;
-            rows = books.book(date, &feeds);
-        }
+    // The elided posting stands for one posting per currency still to balance, in the order the
+    // other postings name them, which is the order the groups are booked in.
+    if let Err(BookFailure::SeveralCurrencies(currencies)) = &rows
+        && let Some((expanded, expanded_origins)) = expand_auto(tx, &feeds, currencies)
+    {
+        feeds = expanded;
+        origins = expanded_origins;
+        rows = books.book(date, &feeds);
     }
     // The crate counts the postings it was fed; the reference blames them as written.
     let rows = rows.map_err(|failure| match failure {

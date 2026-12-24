@@ -25,3 +25,15 @@
   Assets:Over    -5 AAA {}
   Assets:Over    -2 AAA {}
   Assets:Cash
+
+2026-01-08 open Assets:First
+
+2026-01-08 * "buy in two currencies"
+  Assets:First    5 AAA {1 USD}
+  Assets:First    5 BBB {1 EUR}
+  Assets:Cash
+
+2026-01-09 * "the elided posting first: the currencies still keep the order written"
+  Assets:Cash
+  Assets:First  -50 AAA {1 USD}
+  Assets:First   -5 BBB {9 EUR}
