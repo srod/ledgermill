@@ -2,14 +2,16 @@
 //! `limabean-booking` (matches reductions to lots). Both are our forks, pinned by commit.
 //!
 //! Nothing outside this module names a type of either crate: they come in as text and plain
-//! values and go out as the plain values of `plain.rs`. Numbers are `rust_decimal::Decimal` here
-//! because the booking crate needs it; they cross the seam as `pydec::Num`.
+//! values and go out as the plain values of `plain.rs`. The parser gives `rust_decimal::Decimal`, the
+//! booking crate computes with [`Figure`]; numbers cross the seam as `pydec::Num`.
 //!
 //! Only the booking algorithm is taken from the booking crate. Every figure that reaches the
-//! output (per-unit prices, interpolated amounts) is derived by `book.rs`, because the crate's
-//! arithmetic differs from the reference tool's (spec/beancount/numbers-and-interpolation.md).
+//! output from a written figure (per-unit prices, interpolated amounts) is derived by `book.rs`;
+//! what the crate works out it computes with the reference tool's arithmetic
+//! (spec/beancount/numbers-and-interpolation.md).
 
 use super::expr::Expressions;
+use super::figure::Figure;
 use super::plain::{
     BookFailure, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting,
     RawPrice, RawTransaction, Read, Row,
@@ -23,7 +25,8 @@ use beancount_parser_lima as parser;
 use beancount_parser_lima::Report;
 use foldhash::HashMap;
 use limabean_booking as booking;
-use std::cell::{OnceCell, RefCell};
+use limabean_booking::Number as _;
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 // ───────────── reading ─────────────
@@ -925,26 +928,14 @@ impl booking::BookingTypes for Types {
     type Account = Arc<str>;
     type Date = Day;
     type Currency = Arc<str>;
-    type Number = rust_decimal::Decimal;
+    type Number = Figure;
     type Label = Arc<str>;
-}
-
-/// For the crate, which only matches lots and tests balance with it: more than 28 places are
-/// rounded away (`rust_decimal` holds no more).
-fn to_decimal(n: &Number) -> Option<rust_decimal::Decimal> {
-    let n = if n.places() > 28 {
-        n.quantized(28)
-    } else {
-        n.clone()
-    };
-    let (mantissa, places) = n.scaled_i128()?;
-    rust_decimal::Decimal::try_from_i128_with_scale(mantissa, places).ok()
 }
 
 #[derive(Debug, Clone)]
 struct PostingIn {
     account: Arc<str>,
-    units: Option<rust_decimal::Decimal>,
+    units: Option<Figure>,
     currency: Option<Arc<str>>,
     cost: Option<CostIn>,
     price: Option<PriceIn>,
@@ -953,7 +944,7 @@ struct PostingIn {
 
 #[derive(Debug, Clone)]
 struct CostIn {
-    per_unit: Option<rust_decimal::Decimal>,
+    per_unit: Option<Figure>,
     currency: Option<Arc<str>>,
     date: Option<Day>,
     label: Option<Arc<str>>,
@@ -961,7 +952,7 @@ struct CostIn {
 
 #[derive(Debug, Clone)]
 struct PriceIn {
-    per_unit: Option<rust_decimal::Decimal>,
+    per_unit: Option<Figure>,
     currency: Option<Arc<str>>,
 }
 
@@ -974,7 +965,7 @@ impl booking::PostingSpec for PostingIn {
         self.account.clone()
     }
 
-    fn units(&self) -> Option<rust_decimal::Decimal> {
+    fn units(&self) -> Option<Figure> {
         self.units
     }
 
@@ -1002,11 +993,11 @@ impl booking::CostSpec for CostIn {
         self.date
     }
 
-    fn per_unit(&self) -> Option<rust_decimal::Decimal> {
+    fn per_unit(&self) -> Option<Figure> {
         self.per_unit
     }
 
-    fn total(&self) -> Option<rust_decimal::Decimal> {
+    fn total(&self) -> Option<Figure> {
         None
     }
 
@@ -1026,11 +1017,11 @@ impl booking::CostSpec for CostIn {
 impl booking::PriceSpec for PriceIn {
     type Types = Types;
 
-    fn per_unit(&self) -> Option<rust_decimal::Decimal> {
+    fn per_unit(&self) -> Option<Figure> {
         self.per_unit
     }
 
-    fn total(&self) -> Option<rust_decimal::Decimal> {
+    fn total(&self) -> Option<Figure> {
         None
     }
 
@@ -1039,76 +1030,26 @@ impl booking::PriceSpec for PriceIn {
     }
 }
 
-/// The reference tool's arithmetic, as the booking crate asks for it. Its default tolerance is
-/// half of the last place written, and none where no place is written; the crate uses it for the
-/// figures it works out, and `book.rs` judges the balance itself.
+/// What the booking crate asks of the reference tool's arithmetic, beyond that of [`Figure`]. Its
+/// default tolerance is half of the last place written, and none where no place is written; the
+/// crate uses it for the figures it works out, and `book.rs` judges the balance itself.
 #[derive(Debug, Clone)]
-struct Figures<'a> {
-    /// Each cost or price worked out, as the crate holds it and as the reference writes it: the
-    /// crate's number has at most 28 places and may have lost some of the reference's digits.
-    worked_out: &'a RefCell<Vec<(rust_decimal::Decimal, Number)>>,
-}
+struct Reference;
 
-impl Figures<'_> {
-    fn written(&self, held: rust_decimal::Decimal) -> Number {
-        self.worked_out
-            .borrow()
-            .iter()
-            .find(|(value, _)| value.abs() == held.abs())
-            .map_or_else(
-                || number(held),
-                |(_, written)| {
-                    if held.is_sign_negative() {
-                        written.clone()
-                    } else {
-                        written.abs()
-                    }
-                },
-            )
-    }
-}
-
-impl booking::Tolerance for Figures<'_> {
+impl booking::Tolerance for Reference {
     type Types = Types;
 
-    fn weight(
-        &self,
-        units: rust_decimal::Decimal,
-        per_unit: rust_decimal::Decimal,
-    ) -> Option<rust_decimal::Decimal> {
-        // to the reference's 28 digits
-        to_decimal(&number(units).mul(&number(per_unit)))
+    /// The product as it is: the crate would round it to the places of the units.
+    fn weight(&self, units: Figure, per_unit: Figure) -> Option<Figure> {
+        units.checked_mul(per_unit)
     }
 
-    fn add(
-        &self,
-        sum: rust_decimal::Decimal,
-        weight: rust_decimal::Decimal,
-    ) -> Option<rust_decimal::Decimal> {
-        to_decimal(&number(sum).add(&number(weight)))
-    }
-
-    fn per_unit(
-        &self,
-        total: rust_decimal::Decimal,
-        units: rust_decimal::Decimal,
-    ) -> Option<rust_decimal::Decimal> {
-        let written = if total.is_zero() {
-            Number::zero()
-        } else {
-            number(total).div(&number(units))?
-        };
-        let held = to_decimal(&written)?;
-        self.worked_out.borrow_mut().push((held, written));
-        Some(held)
-    }
-
-    fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<rust_decimal::Decimal> {
+    fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<Figure> {
         None
     }
 
-    fn inferred_tolerance_multiplier(&self) -> Option<rust_decimal::Decimal> {
-        Some(rust_decimal::Decimal::new(5, 1))
+    fn inferred_tolerance_multiplier(&self) -> Option<Figure> {
+        Some(Figure::new(5, 1))
     }
 }
 
@@ -1179,27 +1120,8 @@ fn failure(error: &booking::BookingError) -> BookFailure {
 /// What each account holds, from the transactions booked so far.
 pub(super) struct Books {
     inventory: HashMap<Arc<str>, booking::Positions<Types>>,
-    /// The cost of each lot as first written (the crate keeps it as `rust_decimal`, which loses
-    /// the exponent the output shows). Keyed by account, cost currency, date, label and value.
-    costs: HashMap<(String, String, Day, Option<String>, String), Number>,
     methods: HashMap<String, Method>,
     default: Method,
-}
-
-fn cost_key(
-    account: &str,
-    currency: &str,
-    date: Day,
-    label: Option<&str>,
-    per_unit: &rust_decimal::Decimal,
-) -> (String, String, Day, Option<String>, String) {
-    (
-        account.to_string(),
-        currency.to_string(),
-        date,
-        label.map(str::to_string),
-        per_unit.normalize().to_string(),
-    )
 }
 
 fn booking_method(m: Method) -> Option<booking::Booking> {
@@ -1219,7 +1141,6 @@ impl Books {
     pub(super) fn new(methods: HashMap<String, Method>, default: Method) -> Books {
         Books {
             inventory: HashMap::default(),
-            costs: HashMap::default(),
             methods,
             default,
         }
@@ -1247,7 +1168,7 @@ impl Books {
         let mut several = false;
         // Every number as the crate would be given it: nothing is changed before all are known.
         let mut units = Vec::with_capacity(postings.len());
-        let mut sum = rust_decimal::Decimal::ZERO;
+        let mut sum = Figure::zero();
         // The finest place written, which sets what is too small to leave over.
         let mut places: Option<u32> = None;
         for (i, p) in postings.iter().enumerate() {
@@ -1256,7 +1177,7 @@ impl Books {
             }
             match (&p.units, &p.currency) {
                 (Some(written), Some(own)) => {
-                    let d = to_decimal(written)?;
+                    let d = Figure::of(written)?;
                     sum = sum.checked_add(d)?;
                     if d.scale() > 0 {
                         places = Some(places.map_or(d.scale(), |finest| finest.min(d.scale())));
@@ -1269,7 +1190,7 @@ impl Books {
                 }
                 (None, None) if elided.is_none() => {
                     elided = Some(i);
-                    units.push(rust_decimal::Decimal::ZERO);
+                    units.push(Figure::zero());
                 }
                 _ => return None,
             }
@@ -1280,17 +1201,10 @@ impl Books {
                 return None;
             }
             let beyond = match places {
-                Some(places) => {
-                    let half = rust_decimal::Decimal::new(5, 1);
-                    sum.abs() >= rust_decimal::Decimal::new(1, places).checked_mul(half)?
-                }
-                None => !sum.is_zero(),
+                Some(places) => sum.abs() >= Figure::new(5, places.checked_add(1)?),
+                None => sum != Figure::zero(),
             };
-            let left = if beyond {
-                -sum
-            } else {
-                rust_decimal::Decimal::ZERO
-            };
+            let left = if beyond { -sum } else { Figure::zero() };
             *units.get_mut(at)? = left;
         }
         let mut rows = Vec::with_capacity(postings.len());
@@ -1320,11 +1234,9 @@ impl Books {
                     method,
                 )
                 .ok()?;
-            // As written, not through `rust_decimal`: the result of an expression can have
-            // more places than it holds.
             rows.push(Row {
                 origin,
-                units: p.units.clone().unwrap_or_else(|| number(units)),
+                units: p.units.clone().unwrap_or_else(|| units.num()),
                 currency: own.to_string(),
                 lot: None,
                 price: None,
@@ -1355,45 +1267,14 @@ impl Books {
         };
         // Not `booking::book`, which refuses an unbalanced transaction: `book.rs` decides what is
         // unbalanced, and such a transaction is still listed and reported (balancing.md).
-        let worked_out = RefCell::default();
-        let figures = Figures {
-            worked_out: &worked_out,
-        };
         let booking::BookingsAndResiduals {
             bookings: booked,
             reducing,
             ..
-        } = booking::book_with_residuals(date, &refs, &figures, lookup, method)
+        } = booking::book_with_residuals(date, &refs, &Reference, lookup, method)
             .map_err(|e| failure(&e))?;
         if feed.iter().any(|f| f.too_precise) {
             return Err(BookFailure::TooPrecise);
-        }
-        // A lot added here shows the cost as written or worked out, even when an equal lot is
-        // held with other digits; a reduction shows the digits of the lot held. Under NONE
-        // booking no lot is matched, so every cost adds one.
-        let new_cost = |origin: usize, held: rust_decimal::Decimal| {
-            let cost = feed.get(origin)?.cost.as_ref()?;
-            (reducing.get(origin) == Some(&false)).then(|| {
-                cost.per_unit
-                    .clone()
-                    .unwrap_or_else(|| figures.written(held))
-            })
-        };
-        // Remember the cost of every new lot before looking any up.
-        for (origin, (f, p)) in feed.iter().zip(&booked.interpolated_postings).enumerate() {
-            let Some(costs) = &p.cost else { continue };
-            for (cost_currency, c) in costs.iter() {
-                if let Some(per_unit) = new_cost(origin, c.per_unit) {
-                    let key = cost_key(
-                        &f.account,
-                        cost_currency,
-                        c.date,
-                        c.label.as_deref(),
-                        &c.per_unit,
-                    );
-                    self.costs.entry(key).or_insert(per_unit);
-                }
-            }
         }
         let mut rows = Vec::new();
         for (origin, p) in booked.interpolated_postings.iter().enumerate() {
@@ -1404,7 +1285,7 @@ impl Books {
                 let worked_out = p.price.as_ref();
                 let per_unit = match &written.per_unit {
                     Some(number) => number.clone(),
-                    None => figures.written(worked_out?.per_unit).abs(),
+                    None => worked_out?.per_unit.num().abs(),
                 };
                 let currency = match &written.currency {
                     Some(currency) => currency.clone(),
@@ -1414,35 +1295,17 @@ impl Books {
             });
             match &p.cost {
                 Some(costs) => {
-                    let account = fed.map_or("", |f| f.account.as_str());
+                    // A lot added here has the posting's own cost and units; a reduction has
+                    // those of the lot held. Under NONE booking no lot is matched.
+                    let opened = reducing.get(origin) == Some(&false);
                     for (cost_currency, c) in costs.iter() {
-                        let label = c.label.as_ref().map(|l| l.to_string());
-                        let key = cost_key(
-                            account,
-                            cost_currency.as_ref(),
-                            c.date,
-                            label.as_deref(),
-                            &c.per_unit,
-                        );
-                        // Every lot held was added here, and its cost remembered above.
-                        let new = new_cost(origin, c.per_unit);
-                        let opened = new.is_some();
-                        let per_unit = match new {
-                            Some(per_unit) => per_unit,
-                            None => self
-                                .costs
-                                .get(&key)
-                                .cloned()
-                                .ok_or(BookFailure::Unsupported(Unsupported::InferredCost))?,
-                        };
-                        // A lot added by a posting is that posting's units as written.
                         let units = fed.filter(|_| opened).and_then(|f| f.units.clone());
                         rows.push(Row {
                             origin,
-                            units: units.unwrap_or_else(|| number(c.units)),
+                            units: units.unwrap_or_else(|| c.units.num()),
                             currency: units_currency.clone(),
                             lot: Some(Lot {
-                                per_unit,
+                                per_unit: c.per_unit.num(),
                                 currency: cost_currency.to_string(),
                                 date: c.date,
                                 label: c.label.as_ref().map(|l| l.to_string()),
@@ -1456,7 +1319,7 @@ impl Books {
                     origin,
                     units: fed
                         .and_then(|f| f.units.clone())
-                        .unwrap_or_else(|| number(p.units)),
+                        .unwrap_or_else(|| p.units.num()),
                     currency: units_currency,
                     lot: None,
                     price,
@@ -1474,7 +1337,7 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
     let cost = match &f.cost {
         Some(c) => Some(CostIn {
             per_unit: match &c.per_unit {
-                Some(n) => Some(to_decimal(n)?),
+                Some(n) => Some(Figure::of(n)?),
                 None => None,
             },
             currency: c.currency.as_deref().map(Arc::from),
@@ -1486,7 +1349,7 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
     let price = match &f.price {
         Some(p) => Some(PriceIn {
             per_unit: match &p.per_unit {
-                Some(n) => Some(to_decimal(n)?),
+                Some(n) => Some(Figure::of(n)?),
                 None => None,
             },
             currency: p.currency.as_deref().map(Arc::from),
@@ -1496,7 +1359,7 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
     Some(PostingIn {
         account: Arc::from(f.account.as_str()),
         units: match &f.units {
-            Some(n) => Some(to_decimal(n)?),
+            Some(n) => Some(Figure::of(n)?),
             None => None,
         },
         currency: f.currency.as_deref().map(Arc::from),

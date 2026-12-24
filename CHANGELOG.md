@@ -46,6 +46,12 @@ All notable changes to ledgermill are written here. The format follows
     `cannot-infer-currency`; the reason `cannot-infer-anything` is gone;
   - postings are listed with their currency groups in `bean-query`'s order, also when a currency only comes from
     what the account holds.
+- Beancount booking computes with `bean-check`'s 28 digits instead of 28 decimal places:
+  - small prices and costs (`-3000 JPY @@ 20 EUR`) no longer leave a transaction unbalanced or a later sale
+    with no matching lot;
+  - figures past 96 bits are booked instead of refused as `number-too-precise`, and the refusal `inferred-cost`
+    is gone;
+  - equal lots written with different digits (`2.00`, `2`) each show their own.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
   - selling more than is held with the gain left out is a `booking-error` on that transaction, not an

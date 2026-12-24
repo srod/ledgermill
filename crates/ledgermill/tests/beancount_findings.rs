@@ -85,14 +85,6 @@ fn the_arithmetic_the_parser_cannot_read_and_lot_merging_are_refused() {
         2,
         "number-expression",
     );
-    refused(
-        "x.beancount",
-        include_str!(
-            "../../../spec/beancount/probes/refused/number-expression-result-too-large.beancount"
-        ),
-        3,
-        "number-too-precise",
-    );
     // The first of four operands of 28 and 29 digits: more than 22 characters.
     refused(
         "x.beancount",

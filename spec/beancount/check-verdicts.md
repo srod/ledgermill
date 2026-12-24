@@ -101,6 +101,7 @@ How to read it:
 | `spec/beancount/probes/booking-currency-groups-fifo-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-default-is-strict.beancount` | rejects | `booking-default-is-strict.beancount:9: Ambiguous matches for "-1 BTC {}": 1 BTC {10 EUR, 2026-01-02}, 1 BTC {20 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-empty-cost-written-first.beancount` | rejects | `booking-empty-cost-written-first.beancount:10: No position matches "Posting(account='Assets:Stock', units=-10 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-empty-cost-written-first.beancount', 'lineno': 12})" against balance (10 AAA {2 EUR, 2026-01-03})` |
+| `spec/beancount/probes/booking-exact-figures.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo-several-lots-then-short-sale.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo-several-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo-short-lots.beancount` | accepts | |
@@ -110,6 +111,7 @@ How to read it:
 | `spec/beancount/probes/booking-hifo-then-another-commodity-at-cost.beancount` | accepts | |
 | `spec/beancount/probes/booking-hifo-tie-none-mixed.beancount` | accepts | |
 | `spec/beancount/probes/booking-hifo.beancount` | accepts | |
+| `spec/beancount/probes/booking-large-figures.beancount` | accepts | |
 | `spec/beancount/probes/booking-lifo-several-lots-twice.beancount` | accepts | |
 | `spec/beancount/probes/booking-lifo-short-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-lifo.beancount` | accepts | |
@@ -386,7 +388,6 @@ How to read it:
 | `spec/beancount/probes/prices-inferred-wrong-sign.beancount` | rejects | `prices-inferred-wrong-sign.beancount:6: Transaction does not balance: (100.00 EUR)` |
 | `spec/beancount/probes/prices.beancount` | accepts | |
 | `spec/beancount/probes/refused/average-booking.beancount` | rejects | `average-booking.beancount:8: AVERAGE method is not supported` |
-| `spec/beancount/probes/refused/booking-result-too-large.beancount` | accepts | |
 | `spec/beancount/probes/refused/check-commodity-config-anchored.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USDX' in 'Assets:AB'` |
 | `spec/beancount/probes/refused/check-commodity-config-duplicate-key.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |
 | `spec/beancount/probes/refused/check-commodity-config-empty-dict.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |
@@ -413,7 +414,6 @@ How to read it:
 | `spec/beancount/probes/refused/number-expression-division-by-zero-negative-price.beancount` | rejects | `number-expression-division-by-zero-negative-price.beancount:9: Negative prices are not allowed: -12 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)` |
 | `spec/beancount/probes/refused/number-expression-division-by-zero.beancount` | crashes | |
 | `spec/beancount/probes/refused/number-expression-operands-too-large.beancount` | accepts | |
-| `spec/beancount/probes/refused/number-expression-result-too-large.beancount` | accepts | |
 | `spec/beancount/probes/refused/number-expression-stacked-sign.beancount` | accepts | |
 | `spec/beancount/probes/refused/number-expression-tolerance-sum.beancount` | accepts | |
 | `spec/beancount/probes/refused/option-tolerance.beancount` | rejects | `option-tolerance.beancount:7: Transaction does not balance: (-0.4 EUR)` |

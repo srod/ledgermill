@@ -15,6 +15,7 @@ mod book;
 mod check;
 mod check_commodity;
 mod expr;
+mod figure;
 mod implicit_prices;
 mod lima;
 mod noduplicates;

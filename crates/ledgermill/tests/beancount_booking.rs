@@ -1123,130 +1123,76 @@ const THIRD_MAX: &str = "(30000000000000 * 1000000000000000)";
 /// 1e19: two of them multiplied do not fit `Decimal`.
 const TEN_E19: &str = "10000000000000000000";
 
-/// Booking must refuse a figure `Decimal` cannot hold as `number-too-precise`, as it does for
-/// the product of two big operands in an expression, instead of panicking inside the booking
-/// crate. The reference (bean-check 3.2.3) computes these with no limit.
-fn refused_as_too_precise(body: &str, line: u32) {
+/// The findings of `body` under the accounts of [`OPENED`], and the last posting of its last
+/// transaction. These figures are past what a 96-bit decimal holds; the reference (bean-check
+/// 3.2.3) computes them.
+fn booked(body: &str) -> (Value, Value) {
     let journal = format!("{OPENED}{body}");
-    let ledger = ledgermill::load(&[file("o.beancount", &journal)]);
-    assert!(ledger.transactions().is_empty(), "{journal}");
-    assert_eq!(
+    let rows = beancount_rows("o.beancount", &journal);
+    let last = rows.as_array().unwrap().last().unwrap();
+    let posting = last[5].as_array().unwrap().last().unwrap();
+    (
         short_findings("o.beancount", &journal),
-        json!([[line, "unsupported-syntax", "number-too-precise"]]),
-        "{journal}"
-    );
+        json!([posting[1], posting[2]]),
+    )
 }
 
 #[test]
-fn units_times_a_cost_per_unit_that_overflows_is_refused_not_a_panic() {
-    for (units, cash) in [("", "-1"), ("-", "1")] {
-        refused_as_too_precise(
-            &format!(
-                "2026-01-02 * \"t\"\n  Assets:A  {units}{TEN_E19} AAPL {{{TEN_E19} EUR}}\n  Assets:Cash  {cash} EUR\n"
-            ),
-            6,
-        );
-    }
-    // A cost written as `per-unit # total` is a per-unit cost too.
-    refused_as_too_precise(
-        &format!(
-            "2026-01-02 * \"t\"\n  Assets:A  {TEN_E19} AAPL {{{TEN_E19} # 1 EUR}}\n  Assets:Cash  -1 EUR\n"
-        ),
-        6,
-    );
-}
-
-#[test]
-fn units_times_a_price_that_overflows_is_refused_not_a_panic() {
-    for (units, cash) in [("", "-1"), ("-", "1")] {
-        refused_as_too_precise(
-            &format!(
-                "2026-01-02 * \"t\"\n  Assets:A  {units}{TEN_E19} AAPL @ {TEN_E19} EUR\n  Assets:Cash  {cash} EUR\n"
-            ),
-            6,
-        );
-    }
-    // Decimals in both factors still need more than the 96 bits `Decimal` holds.
-    refused_as_too_precise(
-        "2026-01-02 * \"t\"\n  Assets:A  12345678901234567.89 AAPL @ 12345678901234567.89 EUR\n  Assets:Cash  -1 EUR\n",
-        6,
-    );
-}
-
-#[test]
-fn several_weights_whose_sum_overflows_are_refused_not_a_panic() {
-    let postings = [
-        // plain amounts
+fn weights_past_96_bits_are_balanced_as_the_reference_balances_them() {
+    let unbalanced = json!([[6, "unbalanced-transaction", null]]);
+    let half = format!("{HALF_MAX} EUR");
+    for postings in [
+        format!("  Assets:A  {TEN_E19} AAPL {{{TEN_E19} EUR}}\n  Assets:Cash  -1 EUR\n"),
+        format!("  Assets:A  -{TEN_E19} AAPL @ {TEN_E19} EUR\n  Assets:Cash  1 EUR\n"),
+        format!("  Assets:A  {half}\n  Assets:B  {half}\n  Assets:Cash  {half}\n"),
         format!(
-            "  Assets:A  {HALF_MAX} EUR\n  Assets:B  {HALF_MAX} EUR\n  Assets:Cash  {HALF_MAX} EUR\n"
+            "  Assets:A  2 AAPL {{{half}}}\n  Assets:B  1 MSFT @ {half}\n  Assets:Cash  -1 EUR\n"
         ),
-        format!(
-            "  Assets:A  -{HALF_MAX} EUR\n  Assets:B  -{HALF_MAX} EUR\n  Assets:Cash  -{HALF_MAX} EUR\n"
-        ),
-        // costs
-        format!(
-            "  Assets:A  1 AAPL {{{HALF_MAX} EUR}}\n  Assets:B  1 AAPL {{{HALF_MAX} EUR}}\n  Assets:Cash  1 AAPL {{{HALF_MAX} EUR}}\n"
-        ),
-        // prices
-        format!(
-            "  Assets:A  1 AAPL @ {HALF_MAX} EUR\n  Assets:B  1 AAPL @ {HALF_MAX} EUR\n  Assets:Cash  1 AAPL @ {HALF_MAX} EUR\n"
-        ),
-        // a cost and a price
-        format!(
-            "  Assets:A  2 AAPL {{{HALF_MAX} EUR}}\n  Assets:B  1 MSFT @ {HALF_MAX} EUR\n  Assets:Cash  -1 EUR\n"
-        ),
-    ];
-    for body in postings {
-        refused_as_too_precise(&format!("2026-01-02 * \"t\"\n{body}"), 6);
+    ] {
+        let (findings, _) = booked(&format!("2026-01-02 * \"t\"\n{postings}"));
+        assert_eq!(findings, unbalanced, "{postings}");
     }
 }
 
 #[test]
-fn an_elided_posting_that_would_hold_a_figure_that_overflows_is_refused_not_a_panic() {
-    let postings = [
-        // the elided posting takes the sum of the others
-        format!("  Assets:A  {HALF_MAX} EUR\n  Assets:B  {HALF_MAX} EUR\n  Assets:Cash\n"),
-        format!("  Assets:A  {TEN_E19} AAPL {{{TEN_E19} EUR}}\n  Assets:Cash\n"),
-        format!("  Assets:A  {TEN_E19} AAPL @ {TEN_E19} EUR\n  Assets:Cash\n"),
-    ];
-    for body in postings {
-        refused_as_too_precise(&format!("2026-01-02 * \"t\"\n{body}"), 6);
+fn an_elided_posting_takes_a_sum_past_96_bits() {
+    let half = format!("{HALF_MAX} EUR");
+    for (postings, left) in [
+        (
+            format!("  Assets:A  {half}\n  Assets:B  {half}\n"),
+            "-1.000000000000000000000000000E+29",
+        ),
+        (
+            format!("  Assets:A  {TEN_E19} AAPL {{{TEN_E19} EUR}}\n"),
+            "-1.000000000000000000000000000E+38",
+        ),
+    ] {
+        let body = format!("2026-01-02 * \"t\"\n{postings}  Assets:Cash\n");
+        assert_eq!(booked(&body), (json!([]), json!([left, "EUR"])));
     }
 }
 
 #[test]
-fn what_an_account_holds_growing_past_decimal_is_refused_not_a_panic() {
+fn an_account_holds_and_sells_more_than_96_bits_of_weight() {
     let day = |d: u32, units: &str, cash: &str| {
         format!("2026-01-0{d} * \"t\"\n  Assets:A  {units}\n  Assets:Cash  {cash}\n\n")
     };
-    // Each transaction fits, and so do two of them; the third makes the account hold more than
-    // `Decimal` can.
-    let cases = [
-        (format!("{THIRD_MAX} EUR"), format!("-{THIRD_MAX} EUR")),
-        (
-            format!("1 AAPL {{{THIRD_MAX} EUR}}"),
-            format!("-{THIRD_MAX} EUR"),
-        ),
-        (
-            format!("{THIRD_MAX} AAPL {{1 EUR}}"),
-            format!("-{THIRD_MAX} EUR"),
-        ),
-    ];
-    for (units, cash) in cases {
+    let cash = format!("-{THIRD_MAX} EUR");
+    for units in [
+        format!("{THIRD_MAX} EUR"),
+        format!("{THIRD_MAX} AAPL {{1 EUR}}"),
+    ] {
         let body: String = (2..=4).map(|d| day(d, &units, &cash)).collect();
-        refused_as_too_precise(&body, 6 + 2 * 4);
+        assert_eq!(booked(&body).0, json!([]), "{units}");
     }
-}
-
-#[test]
-fn a_sale_whose_lots_weigh_more_than_decimal_is_refused_not_a_panic() {
-    // Two lots of 5e28 bought with different money: each purchase fits, the sale weighs both.
+    // Two lots of 5e28 bought with different money: the sale weighs both.
     let body = format!(
         "2026-01-02 * \"b\"\n  Assets:A  1 AAPL {{{HALF_MAX} EUR}}\n  Assets:Cash  -{HALF_MAX} EUR\n\n\
          2026-01-03 * \"b\"\n  Assets:A  1 AAPL {{{HALF_MAX} EUR, 2026-01-03}}\n  Assets:B  -{HALF_MAX} EUR\n\n\
          2026-01-04 * \"sale\"\n  Assets:A  -2 AAPL {{}}\n  Assets:Cash  1 EUR\n  Income:X\n"
     );
-    refused_as_too_precise(&body, 6 + 8);
+    let left = "1.000000000000000000000000000E+29";
+    assert_eq!(booked(&body), (json!([]), json!([left, "EUR"])));
 }
 
 #[test]
@@ -1263,4 +1209,41 @@ fn figures_that_fit_decimal_exactly_are_still_booked() {
             .len(),
         2
     );
+}
+
+// Prices, costs and lots far below one: every figure has the reference's digits, a lot is found at
+// the cost it was written or worked out with, and equal lots keep their own digits.
+#[test]
+fn figures_keep_every_digit_the_reference_gives_them() {
+    let journal = probe("booking-exact-figures");
+    assert_eq!(short_findings("b.beancount", &journal), json!([]));
+    let rows = beancount_rows("b.beancount", &journal);
+    let lots: Vec<Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t[5].as_array().unwrap())
+        .filter(|p| !p[5].is_null())
+        .map(|p| json!([p[3], p[1], p[5]]))
+        .collect();
+    let lot = |line: u32, units: &str, lot: &str| json!([line, units, lot]);
+    let third = "0.006666666666666666666666666667 EUR";
+    assert_eq!(
+        lots,
+        [
+            lot(8, "10", "2.50000000000000000000000000 EUR 2026-01-02"),
+            lot(11, "-10", "2.50000000000000000000000000 EUR 2026-01-02"),
+            lot(15, "-3000", &format!("{third} 2026-01-04")),
+            lot(16, "10", "2.00000000000000000000000000 EUR 2026-01-04"),
+            lot(19, "3000", &format!("{third} 2026-01-05")),
+            lot(23, "-3000", &format!("{third} 2026-01-05")),
+            lot(24, "10", "2.00000000000000000000000000 EUR 2026-01-06"),
+            lot(27, "2", "2.00 EUR 2026-01-07"),
+            lot(28, "3", "2 EUR 2026-01-07"),
+            lot(33, "-2", "2.00 EUR 2026-01-07"),
+            lot(34, "-3", "2 EUR 2026-01-07"),
+            lot(41, "3", "2 EUR 2026-01-09"),
+        ]
+    );
+    assert_eq!(rows[8][5][3][4], json!("2 EUR"));
 }

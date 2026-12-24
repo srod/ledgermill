@@ -299,27 +299,23 @@ impl Num {
         (digits, self.exponent.saturating_add(stripped))
     }
 
-    /// The value as an integer mantissa and a count of places, for `rust_decimal`; `None` when
-    /// it does not fit.
-    pub(super) fn scaled_i128(&self) -> Option<(i128, u32)> {
-        if let Some(places) = self
-            .exponent
-            .checked_neg()
-            .and_then(|p| u32::try_from(p).ok())
-        {
-            let mantissa = match &self.coefficient {
-                Coef::Small(small) => i128::from(*small),
-                Coef::Big(big) => big.to_i128()?,
-            };
-            Some((mantissa, places))
-        } else {
-            let shift = u32::try_from(self.exponent).ok()?;
-            if shift > 60 {
-                return None;
-            }
-            let mantissa = self.coefficient.to_big() * pow10(shift);
-            Some((mantissa.to_i128()?, 0))
-        }
+    /// The coefficient, the exponent and whether it is a zero with a minus sign; `None` when the
+    /// coefficient does not fit.
+    pub(super) fn parts(&self) -> Option<(i128, i64, bool)> {
+        let coefficient = match &self.coefficient {
+            Coef::Small(small) => i128::from(*small),
+            Coef::Big(big) => big.to_i128()?,
+        };
+        Some((coefficient, self.exponent, self.negative_zero))
+    }
+
+    /// The number of which these are the [`Num::parts`].
+    pub(super) fn from_parts(coefficient: i128, exponent: i64, negative_zero: bool) -> Num {
+        let coefficient = match i64::try_from(coefficient) {
+            Ok(small) => Coef::Small(small),
+            Err(_) => Coef::Big(BigInt::from(coefficient)),
+        };
+        Num::of(coefficient, exponent).signed_zero(negative_zero)
     }
 
     /// Position of the most significant digit: `exponent + digit_count - 1`.

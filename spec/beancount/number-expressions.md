@@ -151,10 +151,9 @@ than 22 characters are refused) that the reader replaces by the value. What it r
   `Num::div`. `Num` keeps the sign of a zero (`-0.00`): a product or a quotient is negative when exactly one
   operand is, a sum only when both terms are, a subtraction adds the flipped sign of the subtrahend, and
   the unary minus gives a plain zero. A posting printed with a negative zero shows it (`-0.00`).
-- **Numbers kept whole**: a posting's units, a cost and a price keep the digits the arithmetic gave (the booking
-  crate sees them rounded to 28 places, which only matters for matching lots). A result the crate cannot hold
-  (more than 96 bits, such as `1.524157875323883675019051999E+38`) is refused as `number-too-precise`,
-  like any number that needs more digits than are handled (`probes/refused/number-expression-result-too-large.beancount`).
+- **Numbers kept whole**: a posting's units, a cost and a price keep the digits the arithmetic gave, also in
+  booking, and a result past 96 bits is rounded to 28 digits like any other (`1.524157875323883675019051999E+38`,
+  `probes/booking-large-figures.beancount` in lots-and-booking.md).
   An operand is a number as written anywhere: more than 22 characters is `number-too-large`, so the
   28- and 29-digit operands of `probes/refused/number-expression-operands-too-large.beancount` are refused.
 - **Syntax errors** are `parse-error`, on the line of the expression, or the line after when the expression

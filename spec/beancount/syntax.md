@@ -64,7 +64,7 @@ Three classes.
 | a division by zero in a number | supported (error `division-by-zero`, the entry is left out) | `refused/number-expression-division-by-zero`, `refused/number-expression-division-by-zero-first-operand` (the reference crashes or fails; not run) |
 | arithmetic the parser cannot read: a sign in front of a sign without parentheses, a `~` tolerance that is a sum without parentheses | unsupported | `refused/number-expression-stacked-sign`, `refused/number-expression-tolerance-sum` |
 | a number of more than 22 characters, an operand of arithmetic too | unsupported | `refused/number-expression-operands-too-large` (`number-too-large`) |
-| a result of arithmetic that needs more digits than the booking code holds | unsupported | `refused/number-expression-result-too-large` (`number-too-precise`) |
+| a result of arithmetic past 96 bits | supported, rounded to 28 digits | `booking-large-figures` |
 | partial costs `{2 # EUR}`, `{# 1 EUR}` | unsupported | `cost-partial-per-unit`, `cost-partial-total` |
 | cost merge `{..., *}` | unsupported | `cost-merge` |
 | booking method AVERAGE | unsupported | `average-booking` |

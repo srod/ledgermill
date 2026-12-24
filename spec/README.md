@@ -246,8 +246,7 @@ both merges their lists ([several-files](beancount/several-files.md)). `include`
   `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
   starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
 - `number-expression` (arithmetic the parser cannot read: a sign in front of a sign, or a `~` tolerance that is a sum, without parentheses; the rest of arithmetic is read, [number-expressions](beancount/number-expressions.md)) and `number-too-large` (more than 22 characters);
-- `inferred-price` (a price to work out next to a cost, or with zero units), `inferred-cost` (a
-  cost to work out next to a reduction with an open cost, or with zero units and nothing to pay),
+- `inferred-price` (a price to work out next to a cost, or with zero units),
   `cost-partial` (`{# 5 EUR}`, `{2 # EUR}`), `cost-merge` (`{..., *}`), `number-too-precise`;
 - `implicit-prices-limit`: more than 256 `implicit_prices` plugin lines, or more than 1,000,000 price entries
   from them;
