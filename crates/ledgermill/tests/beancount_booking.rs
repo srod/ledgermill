@@ -342,7 +342,6 @@ fn a_posting_with_its_units_left_out_adds_a_lot_at_the_cost_as_written() {
         json!([format!("Assets:{account}"), units, line, lot])
     };
     let cash = |units: &str, line: u32| json!(["Assets:Cash", units, line, null]);
-    // bean-query gives no date to a lot whose units it worked out; ours is the transaction's
     assert_eq!(
         sales_of("booking-units-left-out", 1),
         vec![
@@ -369,6 +368,14 @@ fn a_posting_with_its_units_left_out_adds_a_lot_at_the_cost_as_written() {
                 lot("Beside", "2", 51, "3 USD 2026-01-04"),
                 cash("-8", 52),
             ],
+        ]
+    );
+    // bean-query gives no date to these two lots; ours is the transaction's
+    assert_eq!(
+        sales_of("booking-units-left-out-undated", 1),
+        vec![
+            vec![lot("New", "3", 10, "2 USD 2026-01-04"), cash("-6", 11)],
+            vec![lot("Short", "-3", 14, "2.00 USD 2026-01-04"), cash("6", 15)],
         ]
     );
     assert_eq!(

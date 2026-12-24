@@ -57,7 +57,9 @@ const placesMayDiffer = new Set(["assign-inclusive-order-names-x123.journal"]);
 
 // Probes ledgermill refuses whole, which are only format()-checked like the ones in probes/refused: the 28- and 32-place rates of
 // unique-prices-places make it refuse the journal (`number-too-large`, spec/beancount/unique-prices.md); unique-prices-places-short is compared instead.
-const refusedWhole = new Set(["unique-prices-places.beancount"]);
+// booking-units-left-out-undated is accepted by both, but the reference gives its lots no date and ledgermill the transaction's
+// (spec/beancount/lots-and-booking.md); booking-units-left-out writes the dates and is compared.
+const refusedWhole = new Set(["unique-prices-places.beancount", "booking-units-left-out-undated.beancount"]);
 
 // Pairs of spec probes (spec/hledger/assertion-order.md, assertion-failures.md,
 // assignment-processing.md): each file has its own running balances, and the first file with an

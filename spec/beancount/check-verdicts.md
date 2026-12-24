@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-518 journals: 226 accepted, 291 rejected, 1 crashed.
+519 journals: 227 accepted, 291 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -140,6 +140,7 @@ How to read it:
 | `spec/beancount/probes/booking-strict-with-size.beancount` | accepts | |
 | `spec/beancount/probes/booking-tied-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-units-left-out-errors.beancount` | rejects | `booking-units-left-out-errors.beancount:10: Could not resolve units currency` |
+| `spec/beancount/probes/booking-units-left-out-undated.beancount` | accepts | |
 | `spec/beancount/probes/booking-units-left-out.beancount` | accepts | |
 | `spec/beancount/probes/booking-zero-amount-at-cost-negative.beancount` | rejects | `booking-zero-amount-at-cost-negative.beancount:5: Amount is zero: "0 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-places.beancount` | rejects | `booking-zero-amount-at-cost-places.beancount:5: Amount is zero: "0.00 BTC"` |
