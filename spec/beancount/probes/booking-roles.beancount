@@ -1,0 +1,20 @@
+2026-01-01 open Assets:Named AAA
+2026-01-01 open Assets:Both AAA
+2026-01-01 open Assets:Cash
+
+2026-01-02 * "a long and a short lot in each account"
+  Assets:Named   10 AAA {2 EUR}
+  Assets:Named   -1 AAA {3 EUR, "s"}
+  Assets:Both     5 AAA {2 EUR}
+  Assets:Both    -2 AAA {4 EUR}
+  Assets:Cash
+
+2026-01-04 * "added to the long lot it names, then the short one bought back"
+  Assets:Named    2 AAA {2 EUR, 2026-01-02}
+  Assets:Named    1 AAA {"s"}
+  Assets:Cash
+
+2026-01-04 * "sold from the long lot, then more taken from the short one"
+  Assets:Both    -3 AAA {}
+  Assets:Both    -1 AAA {4 EUR}
+  Assets:Cash

@@ -192,33 +192,29 @@ fn infer<'t>(
     if tx.postings.iter().any(|p| books.averages(&p.account)) {
         return Ok(Cow::Borrowed(tx));
     }
-    let adds = books.adds_lots(tx.postings.iter().map(|p| match (&p.cost, &p.currency) {
-        (Some(cost), Some(currency)) if p.units.is_some() || cost.currency.is_some() => {
-            Some((p.account.as_str(), currency.as_str(), p.units.as_ref()))
-        }
-        _ => None,
-    }));
-    let wanted: Vec<usize> = tx
-        .postings
-        .iter()
-        .zip(adds)
-        .enumerate()
-        .filter(|(_, (p, adds))| {
-            open_price(p) || (open_cost(p) && (*adds || p.units.is_none() || p.currency.is_none()))
-        })
-        .map(|(i, _)| i)
-        .collect();
-    let Some(&at) = wanted.first() else {
+    if !tx.postings.iter().any(|p| open_price(p) || open_cost(p)) {
         return Ok(Cow::Borrowed(tx));
-    };
+    }
     // The reference refuses lots before it works anything out.
     let feeds: Vec<Feed> = tx.postings.iter().map(feed_to_match).collect();
-    books.reducing(&feeds).map_err(|failure| match failure {
+    let reducing = books.reducing(&feeds).map_err(|failure| match failure {
         BookFailure::OnPosting(reason @ BookingReason::AmbiguousAutoPosting, _) => {
             BookFailure::OnPosting(reason, last_auto(&tx.postings))
         }
         other => other,
     })?;
+    // An open cost is one to work out unless the posting reduces lots, which give theirs.
+    let wanted: Vec<usize> = tx
+        .postings
+        .iter()
+        .zip(reducing)
+        .enumerate()
+        .filter(|(_, (p, reducing))| open_price(p) || (open_cost(p) && !reducing))
+        .map(|(i, _)| i)
+        .collect();
+    let Some(&at) = wanted.first() else {
+        return Ok(Cow::Borrowed(tx));
+    };
     if wanted.len() > 1 {
         return Err(BookFailure::OnPosting(
             BookingReason::TooManyMissingNumbers,

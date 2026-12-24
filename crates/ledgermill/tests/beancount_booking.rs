@@ -681,6 +681,44 @@ fn lots_are_not_blamed_for_a_cost_the_cash_would_place() {
     }
 }
 
+// Which postings reduce is told by matching them, not by adding up the units held.
+#[test]
+fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
+    let lot = |account: &str, units: &str, line: u32, lot: &str| {
+        json!([format!("Assets:{account}"), units, line, lot])
+    };
+    let cash = |units: &str, line: u32| json!(["Assets:Cash", units, line, null]);
+    assert_eq!(
+        sales_of("booking-roles", 1),
+        vec![
+            vec![
+                lot("Named", "2", 13, "2 EUR 2026-01-02"),
+                lot("Named", "1", 14, "3 EUR 2026-01-02 s"),
+                cash("-7", 15),
+            ],
+            vec![
+                lot("Both", "-5", 18, "2 EUR 2026-01-02"),
+                lot("Both", "2", 18, "4 EUR 2026-01-02"),
+                lot("Both", "-1", 19, "4 EUR 2026-01-04"),
+                cash("6", 20),
+            ],
+        ]
+    );
+    // no units reduce nothing, so no cost has to be found for them among the short lots
+    let journal = probe("booking-roles-errors");
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([[10, "booking-error", "zero-amount-at-cost"]])
+    );
+    assert_eq!(
+        beancount_rows("b.beancount", &journal)
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");

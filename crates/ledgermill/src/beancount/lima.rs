@@ -1159,77 +1159,6 @@ impl Books {
         self.method_of(account) == Method::Average
     }
 
-    /// The lots of the commodity which units of this sign would reduce.
-    fn opposite_lots<'a>(
-        &'a self,
-        account: &str,
-        currency: &'a str,
-        negative: bool,
-    ) -> impl Iterator<Item = &'a booking::Position<Types>> {
-        self.inventory
-            .get(account)
-            .into_iter()
-            .flat_map(|positions| positions.iter())
-            .filter(move |p| {
-                &*p.currency == currency
-                    && !p.units.is_zero()
-                    && p.units.is_sign_negative() != negative
-            })
-    }
-
-    /// For each posting of a transaction, in the order written, whether it adds a lot: its account
-    /// holds none of the commodity with the opposite sign (which the posting would reduce), or the
-    /// earlier postings have reduced all of it. `None` stands for a posting that has no cost or
-    /// lacks its currency, or that has neither units nor a cost currency; it adds none. One whose
-    /// units are left out otherwise always adds a lot: they are worked out after lots are
-    /// matched, so it cannot reduce any.
-    ///
-    /// The booking crate decides the same from the earlier postings of the same currency group and
-    /// the lots held in other cost currencies, which that group cannot touch
-    /// (spec/beancount/lots-and-booking.md). The groups need no telling apart here: the crate
-    /// refuses a posting that reduces while its own group has no lot left for it, so in a booked
-    /// transaction both give one answer.
-    pub(super) fn adds_lots<'a>(
-        &self,
-        postings: impl Iterator<Item = Option<(&'a str, &'a str, Option<&'a Number>)>>,
-    ) -> Vec<bool> {
-        // By account, commodity and the postings' own sign: what the postings so far took from
-        // the lots, and what those lots held. Only a later posting needs the latter, so that
-        // a first one stops at the first lot it finds.
-        let mut tallies: HashMap<(&str, &str, bool), (rust_decimal::Decimal, Option<_>)> =
-            HashMap::default();
-        postings
-            .map(|posting| {
-                let Some((account, currency, units)) = posting else {
-                    return false;
-                };
-                let Some(units) = units else {
-                    return true;
-                };
-                let negative = units.is_negative();
-                let opposite = || self.opposite_lots(account, currency, negative);
-                let (taken, held) = tallies.entry((account, currency, negative)).or_default();
-                let adds = if taken.is_zero() {
-                    opposite().next().is_none()
-                } else {
-                    *taken
-                        >= *held.get_or_insert_with(|| {
-                            opposite().fold(rust_decimal::Decimal::ZERO, |sum, p| {
-                                sum.saturating_add(p.units.abs())
-                            })
-                        })
-                };
-                // Under NONE booking nothing is matched, so nothing is taken.
-                if !adds && self.method_of(account) != Method::None {
-                    // Units the crate cannot hold are refused when the postings are booked.
-                    let units = to_decimal(units).map_or(rust_decimal::Decimal::MAX, |d| d.abs());
-                    *taken = taken.saturating_add(units);
-                }
-                adds
-            })
-            .collect()
-    }
-
     /// Book the postings of a transaction that has no cost and no price, without the booking
     /// crate: every posting has its units and currency, except for at most one that has nothing
     /// and then every other posting is in one currency. The crate would give each posting as
@@ -1363,14 +1292,6 @@ impl Books {
         if let Some(f) = feed.iter().find(|f| self.averages(&f.account)) {
             return Err(BookFailure::Average(f.account.clone()));
         }
-        // A lot added here shows the cost as written, even when an equal lot is held with other
-        // digits; a reduction shows the digits of the lot held.
-        let adds = self.adds_lots(feed.iter().map(|f| match (&f.cost, &f.currency) {
-            (Some(cost), Some(currency)) if f.units.is_some() || cost.currency.is_some() => {
-                Some((f.account.as_str(), currency.as_str(), f.units.as_ref()))
-            }
-            _ => None,
-        }));
         let postings: Vec<PostingIn> = feed
             .iter()
             .map(to_posting)
@@ -1384,14 +1305,30 @@ impl Books {
         };
         // Not `booking::book`, which refuses an unbalanced transaction: `book.rs` decides what is
         // unbalanced, and such a transaction is still listed and reported (balancing.md).
-        let booked = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method)
-            .map_err(|e| failure(&e))?
-            .bookings;
+        let booking::BookingsAndResiduals {
+            bookings: booked,
+            reducing,
+            ..
+        } = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method)
+            .map_err(|e| failure(&e))?;
+        // A lot added here shows the cost as written, even when an equal lot is held with other
+        // digits; a reduction shows the digits of the lot held. Under NONE booking no lot is
+        // matched, so every cost adds one. With neither units nor a cost currency written there is
+        // no written cost to keep, and the posting is refused below (`inferred-cost`).
+        let adds: Vec<bool> = feed
+            .iter()
+            .zip(&reducing)
+            .map(|(f, reducing)| {
+                !reducing
+                    && f.cost
+                        .as_ref()
+                        .is_some_and(|c| f.units.is_some() || c.currency.is_some())
+            })
+            .collect();
         // Remember the written cost of every new lot before looking any up.
         for (f, adds) in feed.iter().zip(&adds) {
-            // A reduction that names a cost does not write the cost of a lot (under NONE booking
-            // every cost is a lot's).
-            if !adds && self.method_of(&f.account) != Method::None {
+            // A reduction that names a cost does not write the cost of a lot.
+            if !adds {
                 continue;
             }
             let Some(cost) = &f.cost else { continue };
@@ -1452,9 +1389,7 @@ impl Books {
                                 currency: cost_currency.to_string(),
                                 date: c.date,
                                 label: c.label.as_ref().map(|l| l.to_string()),
-                                // Under NONE booking a posting never reduces a lot (no lot is matched), so each cost adds one.
-                                opened: adds.get(origin) == Some(&true)
-                                    || self.method_of(account) == Method::None,
+                                opened: adds.get(origin) == Some(&true),
                             }),
                         });
                     }

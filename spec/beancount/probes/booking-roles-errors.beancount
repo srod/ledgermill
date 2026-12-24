@@ -1,0 +1,16 @@
+2026-01-01 open Assets:Short AAA
+2026-01-01 open Assets:Other EUR
+2026-01-01 open Assets:Cash
+
+2026-01-02 * "sold short"
+  Assets:Short   -5 AAA {1 EUR}
+  Assets:Cash
+
+2026-01-04 * "no units, beside a short lot"
+  Assets:Short    0 AAA {2 EUR}
+  Assets:Cash     1 EUR
+  Assets:Cash    -1 EUR
+
+2026-01-05 * "listed all the same"
+  Assets:Cash     2 EUR
+  Assets:Other   -2 EUR

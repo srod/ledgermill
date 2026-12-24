@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-519 journals: 227 accepted, 291 rejected, 1 crashed.
+521 journals: 228 accepted, 292 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -126,6 +126,8 @@ How to read it:
 | `spec/beancount/probes/booking-lots-of-both-signs.beancount` | rejects | `booking-lots-of-both-signs.beancount:14: Not enough lots to reduce "-4 AAA {}": 3 AAA {1 EUR, 2026-01-02}, -2 AAA {2 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-none.beancount` | accepts | |
 | `spec/beancount/probes/booking-option.beancount` | accepts | |
+| `spec/beancount/probes/booking-roles-errors.beancount` | rejects | `booking-roles-errors.beancount:10: Amount is zero: "0 AAA"` |
+| `spec/beancount/probes/booking-roles.beancount` | accepts | |
 | `spec/beancount/probes/booking-selectors.beancount` | accepts | |
 | `spec/beancount/probes/booking-sells-everything-errors.beancount` | rejects | `booking-sells-everything-errors.beancount:32: Ambiguous matches for "-2.0 AAA {}": 1.01 AAA {1 EUR, 2026-01-02}, 1.02 AAA {2 EUR, 2026-01-03}` |
 | `spec/beancount/probes/booking-sells-everything.beancount` | accepts | |
