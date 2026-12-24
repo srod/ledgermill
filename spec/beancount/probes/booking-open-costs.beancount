@@ -32,7 +32,7 @@
   Assets:Cash  5 EUR
 
 2026-01-04 * "units left out beside another currency"
-  Assets:S     AAA {5}
+  Assets:S     AAA {5, 2026-01-04}
   Assets:Cash  -10 EUR
   Assets:Cash  -3 USD
   Assets:Cash  3 USD
@@ -56,3 +56,9 @@
 2026-01-07 * "and bought back"
   Assets:F     1 BBB {}
   Assets:Cash  -3 EUR
+
+2026-01-08 * "a currency the account supplies does not order its group"
+  Assets:N     1 AAA {}
+  Assets:Cash  -4 USD
+  Assets:Cash  4 USD
+  Assets:Cash  -2 EUR

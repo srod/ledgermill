@@ -43,7 +43,9 @@ All notable changes to ledgermill are written here. The format follows
     cost or price to work out sits beside a sale at `{}`, another open cost or a price;
   - the first error of a transaction is the one `bean-check` reports first, on the same line;
   - `{}` of a commodity held in two cost currencies, with nothing to say which, is
-    `cannot-infer-currency`; the reason `cannot-infer-anything` is gone.
+    `cannot-infer-currency`; the reason `cannot-infer-anything` is gone;
+  - postings are listed with their currency groups in `bean-query`'s order, also when a currency only comes from
+    what the account holds.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
   - selling more than is held with the gain left out is a `booking-error` on that transaction, not an

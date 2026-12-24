@@ -377,20 +377,28 @@ pub(super) fn book(
         }
     }
 
-    // Postings of one currency stay together, in the order the currencies first appear among the
-    // postings that have an amount.
-    let mut order: Vec<String> = Vec::new();
-    for s in slots
-        .iter()
-        .filter(|s| !s.elided)
-        .chain(slots.iter().filter(|s| s.elided))
-    {
-        if !order.contains(&s.group) {
-            order.push(s.group.clone());
+    // Postings of one currency stay together, in the order of the first posting which writes each
+    // currency, or of the first one it is supplied to where none does, as the groups are booked.
+    let writes_its_group = |s: &Slot| {
+        let raw = &tx.postings[s.origin];
+        if raw.cost.is_none() && raw.price.is_none() {
+            return raw.currency.as_ref() == Some(&s.group);
         }
+        let cost = raw.cost.as_ref().and_then(|c| c.currency.as_ref());
+        let price = raw.price.as_ref().and_then(|p| p.currency.as_ref());
+        cost.or(price) == Some(&s.group)
+    };
+    let mut first: HashMap<String, (bool, bool, usize)> = HashMap::default();
+    for s in &slots {
+        let key = (s.elided, !writes_its_group(s), s.origin);
+        let best = first.entry(s.group.clone()).or_insert(key);
+        *best = (*best).min(key);
     }
-    let rank = |group: &str| order.iter().position(|g| g == group).unwrap_or(usize::MAX);
-    slots.sort_by_key(|s| rank(&s.group));
+    slots.sort_by_key(|s| {
+        first
+            .get(&s.group)
+            .map(|&(elided, _, origin)| (elided, origin))
+    });
 
     let postings = slots
         .into_iter()

@@ -681,7 +681,8 @@ fn the_cash_places_a_cost_or_price_left_open_beside_an_open_sale() {
             "{bought}"
         );
         let rows = beancount_rows("b.beancount", &journal);
-        let row = &rows[1][5][2];
+        // Euros are written first: the sale's dollars are only the account's to supply.
+        let row = &rows[1][5][0];
         assert_eq!([&row[1], &row[4], &row[5]], [&json!("5"), &price, &lot]);
     }
 }
@@ -911,6 +912,16 @@ fn several_currency_groups_are_booked_one_after_another() {
             json!(["Assets:F", "-5", 52, "2 EUR 2026-01-05"]),
             json!(["Assets:F", "-4", 53, "3 EUR 2026-01-06"]),
             json!(["Assets:Cash", "32", 54, null]),
+        ]
+    );
+    // The purchase is written first, but its currency is only the account's to supply.
+    assert_eq!(
+        postings_of(&beancount_rows("b.beancount", &journal), 10),
+        [
+            json!(["Assets:Cash", "-4", 62, null]),
+            json!(["Assets:Cash", "4", 63, null]),
+            json!(["Assets:N", "1", 61, "2 EUR 2026-01-08"]),
+            json!(["Assets:Cash", "-2", 64, null]),
         ]
     );
     assert_eq!(

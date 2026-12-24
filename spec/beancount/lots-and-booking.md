@@ -897,7 +897,7 @@ c22c68,Assets:Cash,,-40,EUR,,,,,,,10
 995a67,Assets:Cash,,2,EUR,,,,,,,27
 ed045c,Assets:S,,-5,AAA,1,EUR,2026-01-02,,,,30
 ed045c,Assets:Cash,,5,EUR,,,,,,,32
-6ffe7c,Assets:S,,2,AAA,5,EUR,,,,,35
+6ffe7c,Assets:S,,2,AAA,5,EUR,2026-01-04,,,,35
 6ffe7c,Assets:Cash,,-10,EUR,,,,,,,36
 6ffe7c,Assets:Cash,,-3,USD,,,,,,,37
 6ffe7c,Assets:Cash,,3,USD,,,,,,,38
@@ -914,6 +914,10 @@ ba2417,Assets:Cash,,-5,BBB,,,,,,,45
 32f9a7,Assets:Cash,,32,EUR,,,,,,,54
 564da6,Assets:F,,1,BBB,3,EUR,2026-01-06,,,,57
 564da6,Assets:Cash,,-3,EUR,,,,,,,58
+71bad6,Assets:Cash,,-4,USD,,,,,,,62
+71bad6,Assets:Cash,,4,USD,,,,,,,63
+71bad6,Assets:N,,1,AAA,2,EUR,2026-01-08,,,,61
+71bad6,Assets:Cash,,-2,EUR,,,,,,,64
 ```
 
 booking-open-costs-errors:
