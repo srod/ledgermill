@@ -439,7 +439,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                         findings.push(error.at(&file.name, line, None));
                     }
                     Ok(booked) => {
-                        for line in book::zero_units_at_cost(tx) {
+                        for line in book::zero_units_at_cost(tx, &booked) {
                             // The transaction stays: bean-query lists it, unlike other booking errors.
                             findings.push(Diagnostic::ZeroUnitsAtCost.at(&file.name, line, None));
                         }

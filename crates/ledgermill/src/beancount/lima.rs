@@ -10,6 +10,7 @@
 //! what the crate works out it computes with the reference tool's arithmetic
 //! (spec/beancount/numbers-and-interpolation.md).
 
+use super::book::fewest_places;
 use super::expr::Expressions;
 use super::figure::Figure;
 use super::plain::{
@@ -1034,14 +1035,30 @@ impl booking::PriceSpec for PriceIn {
 /// default tolerance is half of the last place written, and none where no place is written; the
 /// crate uses it for the figures it works out, and `book.rs` judges the balance itself.
 #[derive(Debug, Clone)]
-struct Reference;
+struct Reference<'a> {
+    /// The places units left out of each commodity are rounded to.
+    places: HashMap<&'a str, u32>,
+}
 
-impl booking::Tolerance for Reference {
+impl booking::Tolerance for Reference<'_> {
     type Types = Types;
 
     /// The product as it is: the crate would round it to the places of the units.
     fn weight(&self, units: Figure, per_unit: Figure) -> Option<Figure> {
         units.checked_mul(per_unit)
+    }
+
+    fn units_left_out(
+        &self,
+        weight: Figure,
+        per_unit: Figure,
+        currency: Option<&Arc<str>>,
+    ) -> Option<Figure> {
+        let units = weight.checked_div(per_unit)?;
+        match currency.and_then(|c| self.places.get(&**c)) {
+            Some(&places) => units.rounded_to(places),
+            None => Some(units),
+        }
     }
 
     fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<Figure> {
@@ -1267,11 +1284,17 @@ impl Books {
         };
         // Not `booking::book`, which refuses an unbalanced transaction: `book.rs` decides what is
         // unbalanced, and such a transaction is still listed and reported (balancing.md).
+        let reference = Reference {
+            places: fewest_places(
+                feed.iter()
+                    .map(|f| (f.units.as_ref(), f.currency.as_deref())),
+            ),
+        };
         let booking::BookingsAndResiduals {
             bookings: booked,
             reducing,
             ..
-        } = booking::book_with_residuals(date, &refs, &Reference, lookup, method)
+        } = booking::book_with_residuals(date, &refs, &reference, lookup, method)
             .map_err(|e| failure(&e))?;
         if feed.iter().any(|f| f.too_precise) {
             return Err(BookFailure::TooPrecise);
@@ -1280,6 +1303,14 @@ impl Books {
         for (origin, p) in booked.interpolated_postings.iter().enumerate() {
             let units_currency = p.currency.to_string();
             let fed = feed.get(origin);
+            // Units left out with nothing left for them: at a price no row, as at a cost, where
+            // booking gives no lot for them.
+            if p.price.is_none()
+                && p.units.sign().is_none()
+                && fed.is_some_and(|f| f.units.is_none() && f.price.is_some())
+            {
+                continue;
+            }
             // A price as written, its missing parts as booking worked them out.
             let price = fed.and_then(|f| f.price.as_ref()).and_then(|written| {
                 let worked_out = p.price.as_ref();

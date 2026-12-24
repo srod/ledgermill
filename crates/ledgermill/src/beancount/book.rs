@@ -40,6 +40,23 @@ fn per_unit(total: &Decimal, units: &Decimal) -> Option<Decimal> {
     total.div(&units.abs())
 }
 
+/// The precision of each currency among the amounts written in it: the fewest places, those
+/// written as integers aside. What is left out is rounded to it.
+pub(super) fn fewest_places<'a>(
+    written: impl Iterator<Item = (Option<&'a Decimal>, Option<&'a str>)>,
+) -> HashMap<&'a str, u32> {
+    let mut places: HashMap<&str, u32> = HashMap::default();
+    for (units, currency) in written {
+        if let (Some(units), Some(currency)) = (units, currency)
+            && units.places() > 0
+        {
+            let entry = places.entry(currency).or_insert(units.places());
+            *entry = (*entry).min(units.places());
+        }
+    }
+    places
+}
+
 /// The posting's cost as the crate is given it: per unit, a written total divided by the units.
 fn cost_of(p: &RawPosting) -> Result<Option<FeedCost>, BookFailure> {
     let Some(c) = &p.cost else {
@@ -142,20 +159,31 @@ fn weight_currency(
 
 /// Lines of the postings with zero units and a cost written per unit (`0 BTC {10 EUR}`): the
 /// reference rejects each as a booking error but still lists the transaction
-/// (spec/beancount/check-errors.md, "Zero units at a cost").
+/// (spec/beancount/check-errors.md, "Zero units at a cost"). So it does for units left out which
+/// round to zero, of which `booked` has a row.
 ///
 /// A cost with a total (`{{10 EUR}}`, or `{1 # 5 EUR}`) is left out on purpose: the reference
 /// crashes on zero units with a total cost, so the rule was never probed for it. Such a posting
 /// cannot reach here anyway, because `feed_of` divides the total by the units and refuses
 /// (`number-too-precise`) when they are zero. We refuse what we cannot check rather than guess.
-pub(super) fn zero_units_at_cost(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
+pub(super) fn zero_units_at_cost<'a>(
+    tx: &'a RawTransaction,
+    booked: &'a Booked,
+) -> impl Iterator<Item = u32> + 'a {
     tx.postings
         .iter()
         .filter(|p| {
-            p.units.as_ref().is_some_and(Decimal::is_zero)
-                && p.cost
-                    .as_ref()
-                    .is_some_and(|c| c.per_unit.is_some() && c.total.is_none())
+            let zero = match &p.units {
+                Some(units) => units.is_zero(),
+                None => booked
+                    .postings
+                    .iter()
+                    .any(|b| b.line == p.line && b.units.is_zero()),
+            };
+            zero && p
+                .cost
+                .as_ref()
+                .is_some_and(|c| c.per_unit.is_some() && c.total.is_none())
         })
         .map(|p| p.line)
 }
@@ -309,16 +337,11 @@ pub(super) fn book(
         }
     };
 
-    // Precision of each currency: the fewest places among the amounts written in it.
-    let mut places: HashMap<&str, u32> = HashMap::default();
-    for p in &tx.postings {
-        if let (Some(units), Some(currency)) = (&p.units, &p.currency)
-            && units.places() > 0
-        {
-            let entry = places.entry(currency.as_str()).or_insert(units.places());
-            *entry = (*entry).min(units.places());
-        }
-    }
+    let places = fewest_places(
+        tx.postings
+            .iter()
+            .map(|p| (p.units.as_ref(), p.currency.as_deref())),
+    );
 
     let mut sums: HashMap<String, Decimal> = HashMap::default();
     for s in slots.iter().filter(|s| !s.elided) {

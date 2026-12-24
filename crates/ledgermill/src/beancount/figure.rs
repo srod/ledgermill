@@ -52,6 +52,17 @@ impl Figure {
     }
 }
 
+impl Figure {
+    /// Half to even to `places`, a negative number which rounds to zero keeping its sign.
+    pub(super) fn rounded_to(self, places: u32) -> Option<Figure> {
+        let rounded = Figure::of(&self.num().quantized(places))?;
+        Some(Figure {
+            negative_zero: rounded.coefficient == 0 && (self.coefficient < 0 || self.negative_zero),
+            ..rounded
+        })
+    }
+}
+
 impl PartialEq for Figure {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == Ordering::Equal

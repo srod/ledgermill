@@ -52,6 +52,8 @@ All notable changes to ledgermill are written here. The format follows
   - figures past 96 bits are booked instead of refused as `number-too-precise`, and the refusal `inferred-cost`
     is gone;
   - equal lots written with different digits (`2.00`, `2`) each show their own.
+- Beancount units left out are rounded to the fewest places written for their commodity, as `bean-check`
+  rounds them; there is no posting when nothing is left for them.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
   - selling more than is held with the gain left out is a `booking-error` on that transaction, not an

@@ -1247,3 +1247,57 @@ fn figures_keep_every_digit_the_reference_gives_them() {
     );
     assert_eq!(rows[8][5][3][4], json!("2 EUR"));
 }
+
+// Units left out are rounded to the fewest places written for their commodity, and weigh what they
+// were rounded to. None at all is no row; a quantity which only rounds to zero is one.
+#[test]
+fn units_left_out_are_rounded_to_the_places_written_for_the_commodity() {
+    let journal = probe("booking-units-rounded");
+    let worked_out: Vec<Value> = beancount_rows("b.beancount", &journal)
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t[5].as_array().unwrap())
+        .filter(|p| [10, 16, 21, 25, 31, 36, 42, 47, 52].contains(&p[3].as_u64().unwrap()))
+        .map(|p| json!([p[3], p[1]]))
+        .collect();
+    assert_eq!(
+        worked_out,
+        [
+            json!([10, "30.3"]),
+            json!([16, "33.3"]),
+            json!([21, "32.66666666666666666666666667"]),
+            json!([25, "33.3"]),
+            json!([42, "0.0"]),
+            json!([47, "-0.0"]),
+            json!([52, "0.0"]),
+        ]
+    );
+    let mut reported: Vec<(u64, String)> = short_findings("b.beancount", &journal)
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f[0].as_u64().unwrap(),
+                f[2].as_str().or(f[1].as_str()).unwrap().into(),
+            )
+        })
+        .collect();
+    reported.sort();
+    let unbalanced = |line| (line, "unbalanced-transaction".to_string());
+    let zero = |line| (line, "zero-amount-at-cost".to_string());
+    assert_eq!(
+        reported,
+        [
+            unbalanced(5),
+            unbalanced(13),
+            unbalanced(24),
+            unbalanced(40),
+            zero(42),
+            unbalanced(45),
+            zero(47),
+            unbalanced(50),
+        ]
+    );
+}
