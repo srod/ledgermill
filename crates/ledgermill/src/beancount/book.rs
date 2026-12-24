@@ -153,6 +153,14 @@ fn open_cost(p: &RawPosting) -> bool {
         .is_some_and(|c| c.per_unit.is_none() && c.total.is_none())
 }
 
+/// Whether every open cost of the transaction is on negative units, and nothing else is open.
+fn sells_at_open_cost(tx: &RawTransaction) -> bool {
+    let mut open = tx.postings.iter().filter(|p| open_cost(p)).peekable();
+    open.peek().is_some()
+        && open.all(|p| p.units.as_ref().is_some_and(Decimal::is_negative))
+        && !tx.postings.iter().any(open_price)
+}
+
 /// A price missing its number, its currency or both.
 fn open_price(p: &RawPosting) -> bool {
     p.price
@@ -448,7 +456,15 @@ pub(super) fn book(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Booked, BookFailure> {
-    let filled = infer(books, date, tx)?;
+    // A sale at an open cost needs nothing worked out, which booking itself tells: `infer` would
+    // run the reductions once more. A failure books nothing, and is found again below.
+    let as_written = sells_at_open_cost(tx)
+        .then(|| through_the_crate(books, date, tx).ok())
+        .flatten();
+    let filled = match as_written {
+        Some(_) => Cow::Borrowed(tx),
+        None => infer(books, date, tx)?,
+    };
     // The reference does not list a posting of zero units whose cost was left to work out (such a
     // transaction is always rejected, as nothing balances the payment: inferred-cost-and-price.md).
     let empty_lots: Vec<usize> = tx
@@ -473,10 +489,13 @@ pub(super) fn book(
         };
     }
     // A transaction of plain postings is booked without the crate.
-    let (rows, feeds, origins) = match books.book_plain(&tx.postings) {
-        // No feeds: such postings have no price, and each is the posting as written.
-        Some(rows) => (rows, Vec::new(), Vec::new()),
-        None => through_the_crate(books, date, tx)?,
+    let (rows, feeds, origins) = match as_written {
+        Some(booked) => booked,
+        None => match books.book_plain(&tx.postings) {
+            // No feeds: such postings have no price, and each is the posting as written.
+            Some(rows) => (rows, Vec::new(), Vec::new()),
+            None => through_the_crate(books, date, tx)?,
+        },
     };
 
     // Weights, by the currency they balance in.

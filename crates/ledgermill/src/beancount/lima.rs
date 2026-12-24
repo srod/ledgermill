@@ -1329,6 +1329,15 @@ impl Books {
             ..
         } = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method)
             .map_err(|e| failure(&e))?;
+        // `book.rs` works out the cost of a lot before it is added. It also books a sale as written
+        // to learn that it reduces, so nothing may be kept of one that turns out to add.
+        if feed
+            .iter()
+            .zip(&reducing)
+            .any(|(f, reducing)| !reducing && f.cost.as_ref().is_some_and(|c| c.per_unit.is_none()))
+        {
+            return Err(BookFailure::Unsupported(Unsupported::InferredCost));
+        }
         // A lot added here shows the cost as written, even when an equal lot is held with other
         // digits; a reduction shows the digits of the lot held. Under NONE booking no lot is
         // matched, so every cost adds one. With neither units nor a cost currency written there is
