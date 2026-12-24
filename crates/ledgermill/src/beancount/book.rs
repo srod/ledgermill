@@ -104,6 +104,10 @@ fn feed_of(p: &RawPosting) -> Feed {
     });
     let price = p.price.as_ref().map(|price| {
         let number = match &price.number {
+            // On no units it is a price of nothing, which no division gives.
+            Some(_) if price.total && p.units.as_ref().is_some_and(Decimal::is_zero) => {
+                Some(Decimal::zero())
+            }
             Some(number) if price.total => {
                 let divided = p.units.as_ref().and_then(|units| per_unit(number, units));
                 if divided.is_none() {

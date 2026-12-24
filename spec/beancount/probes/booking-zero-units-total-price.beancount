@@ -1,0 +1,23 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:X
+2026-01-01 open Assets:C
+
+2026-01-02 * "hold"
+  Assets:S  10 AAA {1 EUR}
+  Assets:C  -10 EUR
+
+2026-01-03 * "a total price on no units is a price of nothing"
+  Assets:X  0 BBB @@ 10 EUR
+  Assets:C  EUR
+
+2026-01-04 * "nothing held says no commodity, whatever the cost or price names"
+  Assets:X  {EUR}
+  Assets:C  5 EUR
+
+2026-01-05 * "also with a price alone"
+  Assets:X  @ EUR
+  Assets:C  5 EUR
+
+2026-01-06 * "one commodity held is enough to lack numbers instead"
+  Assets:S  {EUR}
+  Assets:C  5 EUR

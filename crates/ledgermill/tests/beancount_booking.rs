@@ -1421,3 +1421,22 @@ fn postings_are_listed_in_the_order_their_currency_groups_were_booked() {
         ]
     );
 }
+
+// A total price on no units is a price of nothing, and hides nothing. `{}` and `@` alone take the
+// commodity of their account, and there is none to take unless it holds exactly one.
+#[test]
+fn a_total_price_on_no_units_and_postings_with_neither_units_nor_currency() {
+    let journal = probe("booking-zero-units-total-price");
+    let currency = |line: u32| json!([line, "booking-error", "cannot-infer-currency"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            currency(14),
+            currency(18),
+            [22, "booking-error", "too-many-missing-numbers"],
+        ])
+    );
+    let rows = beancount_rows("b.beancount", &journal);
+    let posting = &rows[1][5][0];
+    assert_eq!([&posting[1], &posting[4]], [&json!("0"), &json!("0 EUR")]);
+}

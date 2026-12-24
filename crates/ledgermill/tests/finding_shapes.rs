@@ -321,10 +321,6 @@ fn beancount_refused_constructs() {
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"cost-merge"},"message":"Merging lots with {*} is not supported."}"#,
             ),
             (
-                &transaction("  Assets:A  0 X @@ 5 EUR\n  Assets:B\n"),
-                r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"number-too-precise"},"message":"This number needs more digits than are handled."}"#,
-            ),
-            (
                 "2026-01-01 open Assets:S X \"AVERAGE\"\n2026-01-01 open Assets:B\n2026-01-02 *\n  Assets:S  1 X {1 EUR}\n  Assets:B\n2026-01-03 *\n  Assets:S  1 X {1 EUR}\n  Assets:B\n",
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":3,"details":{"account":"Assets:S","construct":"average-booking"},"message":"AVERAGE booking is not supported."}"#,
             ),

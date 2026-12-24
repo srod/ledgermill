@@ -58,7 +58,9 @@ All notable changes to ledgermill are written here. The format follows
   held, as `bean-check` does.
 - A Beancount posting ledgermill doesn't support no longer hides the journal's own booking errors, nor empties
   the journal when booking leaves its transaction out.
-- Beancount `{}` with neither units nor currency is `too-many-missing-numbers`, not an elided posting; a
+- Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`,
+  or `too-many-missing-numbers` where its account holds one commodity. `0 BBB @@ 10 EUR` is no longer
+  refused as `number-too-precise`. A
   posting with no row (`0 BBB {EUR}`) still orders its currency group.
 - Beancount booking asks what matches which lots instead of adding up the units held:
   - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
