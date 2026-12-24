@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import {
+  ALL_HIDDEN,
   type Comparison,
   CRASHED,
   firstDiff,
@@ -22,10 +23,7 @@ const CRASH = "the reference crashed";
 
 type Line = { line: number; message: string };
 
-const byLine = (rows: FlatPosting[]) =>
-  rows
-    .map((r) => ({ ...r, file: "" }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.line - b.line || a.currency.localeCompare(b.currency));
+const withoutFile = (rows: FlatPosting[]) => rows.map((r) => ({ ...r, file: "" }));
 
 /**
  * The known differences that account for all of what the comparison of the journal at `path` found, or null when it found nothing or
@@ -34,7 +32,8 @@ const byLine = (rows: FlatPosting[]) =>
 export async function knownDifferences(path: string, c: Comparison): Promise<string[] | null> {
   if (c.formatCheck && c.formatCheck.verdict.status !== "PASS") return null;
   const text = readFileSync(path, "utf8");
-  if (c.raw.status !== "FAIL" || c.raw.note.startsWith("answers differ") || c.raw.note.startsWith("wasm threw")) return null;
+  // Failures that the first error and the rows checked below would not show.
+  if (c.raw.status !== "FAIL" || ["answers differ", "wasm threw", ALL_HIDDEN].some((note) => c.raw.note.startsWith(note))) return null;
   if (c.raw.note.startsWith(CRASHED)) return [CRASH];
 
   const lines = text.split("\n");
@@ -64,8 +63,7 @@ export async function knownDifferences(path: string, c: Comparison): Promise<str
     const ref = numbersByValue(await queryBeancount(path));
     const mine = numbersByValue({ transactions: ours.transactions, postings: ours.postings });
     if (firstDiff(withBasenames(ref.transactions), withBasenames(mine.transactions)) !== null) return null;
-    const [x, y] = [byLine(ref.postings), byLine(mine.postings)];
-    if (firstDiff(x, y) !== null) return null;
+    if (firstDiff(withoutFile(ref.postings), withoutFile(mine.postings)) !== null) return null;
   }
   return used.size > 0 ? [...used] : null;
 }

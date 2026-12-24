@@ -351,17 +351,21 @@ journal is compared raw, for its postings and prices, under `--cost`, and under 
 `P` lines, the fuzzer's commodities). Same seed, same journals; a FAIL prints the journal.
 
 `bun harness/fuzz.ts --booking N SEED` (`booking.ts`) writes Beancount journals about booking. One or two accounts each hold
-several of three commodities, each in several lots, at costs in `EUR` and `USD`, long and now and then short, under every
-booking method the engine supports (from the option, the `open` directive or the default). Five to fifteen transactions buy,
-sell part of a lot, several lots, everything or close to everything, sell more after selling out, sell short and buy back,
-several commodities and both currencies at once, with units of none to two decimals and costs written as `{COST CUR}`, `{COST}`,
-`{}`, `{CUR}`, `{DATE}` or `{"label"}`, with and without a price, the cash written, left out, or the gain left out. Now and then
-a number is left out: the units of a new lot (long or short), its cost, a price without a cost, or the cash of one of two
-currencies. A model of what is held picks postings that book. About one journal in five has one or two invalid transactions on
-purpose (too many, no such lot, ambiguous, a price in another currency than the cost, a cost whose currency nothing says), and
-one in eight a transaction that does not balance, followed by a sale from what it sold: the reference still books it, so the rows
-are compared when the first error agrees. bean-check decides what is valid, not the model. The comparison is that of
-`--beancount`. The summary adds three lines: `booking journals:` with each shape as `times (journals)` (times: postings or
+several of three commodities, each in several lots, at costs in `EUR` and `USD`, long, short and now and then both at once, under
+every booking method the engine supports (from the option, the `open` directive or the default). Five to fifteen transactions buy,
+sell part of a lot, several lots, everything or close to everything, sell more after selling out, sell short and buy back, buy and
+sell out one lot at once, and, with lots of both signs, add to one side while reducing the other; several commodities and currency
+groups at once (the third, `GBP`, is plain cash), with units of none to two decimals and costs written as `{COST CUR}`, `{COST}`,
+`{}`, `{CUR}`, `{DATE}` or `{"label"}`, with and without a price, the cash written, left out, or the gain left out, the posting with
+no amount first, between or last. Now and then numbers are left out, one in each currency group at most: the units of a new lot
+(long or short), its cost, a price without a cost, or the cash (`Cash  USD`). A model of what is held picks postings that book.
+About one journal in five has one or two invalid transactions on purpose (too many, no such lot, ambiguous, a price in another
+currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
+currency groups). Of the others, one in eight has a transaction that does not balance, followed by a sale from what it sold, and
+some have no units at a cost: the reference still books these, so the rows are compared when the first error agrees. bean-check
+decides what is valid, not the model. The comparison is that of `--beancount`; for a journal both reject whose lists are not
+compared, one side listing no transaction at all while the other lists some is a FAIL too. The summary adds three lines:
+`booking journals:` with how many are distinct and each shape as `times (journals)` (times: postings or
 transactions written with it, of those the model expects to book, and for `invalid:` the transactions meant to fail; journals:
 how many have it); `accepted by bean-check: N of M`, with how many of the journals meant to be valid it rejects and how many
 rejected ones had their rows compared too; and `known differences, counted apart`. Only accepted journals have their prices,

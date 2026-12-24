@@ -701,6 +701,24 @@ export function compareRejection(ref: { message: string; first: Position | null 
   return { status: "FAIL", note: `first error: hledger ${theirs} (${ref.message}), ours ${ours.code} at ${mine}` };
 }
 
+/** The start of the note when one side lists no transaction at all of a journal both reject. */
+export const ALL_HIDDEN = "one side lists no transaction";
+
+/**
+ * For a journal whose lists are not diffed: a refusal that hides every transaction, where the reference drops only the bad ones, would
+ * pass. A parse-level error does hide them all, and a reference with a single transaction may keep the bad one we leave out.
+ */
+async function hiddenDifference(path: string, errors: Finding[], mine: number): Promise<Verdict | null> {
+  if (errors.some((f) => PARSE_LEVEL.has(f.code))) return null;
+  try {
+    const theirs = (await queryBeancount(path)).transactions.length;
+    if ((mine === 0 && theirs > 1) || (theirs === 0 && mine > 0)) return { status: "FAIL", note: `${ALL_HIDDEN} (bean-query ${theirs}, ours ${mine})` };
+    return null;
+  } catch (error) {
+    return failed(error);
+  }
+}
+
 /** The verdict of a Beancount case, and whether bean-check accepts the journal and we list what bean-query lists (the other reads start from there). */
 async function compareBeancountCase(path: string, digits?: Digits): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted: boolean }> {
   const rejection = await runBeanCheck(path);
@@ -716,7 +734,8 @@ async function compareBeancountCase(path: string, digits?: Digits): Promise<{ ve
   if (rootsDiff) return no({ status: "FAIL", note: rootsDiff });
   if (rejection) {
     const verdict = compareFirstError(rejection, errors, ours.findings);
-    if (verdict.status !== "PASS" || !listsComparable(errors)) return no(verdict);
+    if (verdict.status !== "PASS") return no(verdict);
+    if (!listsComparable(errors)) return no((await hiddenDifference(path, errors, ours.transactions.length)) ?? verdict);
   } else if (errors[0]) {
     return no({ status: "FAIL", note: `ours reports ${errors[0].code} at line ${errors[0].line}, bean-check accepts` });
   }

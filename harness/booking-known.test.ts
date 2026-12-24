@@ -10,7 +10,6 @@ const dir = mkdtempSync(join(tmpdir(), "booking-known-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const HEAD = `2026-01-01 open Assets:S
-2026-01-01 open Assets:N "NONE"
 2026-01-01 open Assets:C
 
 `;
@@ -53,15 +52,11 @@ const otherDigits = `2026-01-02 *
   Assets:C
 `;
 
-/** Units left out beside a sale whose weight ledgermill rounds: a difference no count allows for. */
-const roundedWeight = `2026-01-07 *
-  Assets:S  0.5 ZZZ {1.25 USD}
-  Assets:C
-
-2026-01-08 *
-  Assets:S  -0.5 ZZZ {1.25 USD}
-  Assets:S  ZZZ {1.00 USD}
-  Assets:C  -0.375 USD
+/** Units left out which the reference rounds to the decimals written beside them: a difference no count allows for. */
+const roundedUnits = `2026-01-07 *
+  Assets:S  2.0 ZZZ {2.00 USD}
+  Assets:S  ZZZ {1.00 USD, 2026-01-03}
+  Assets:C  -5.01 USD
 `;
 
 /** The reference cannot order a lot with no date and ends in a traceback. */
@@ -92,7 +87,7 @@ describe("known booking differences", () => {
     const byValue = (await compared(`${HEAD}${otherDigits}`, "digits", true)).comparison;
     expect([byValue.raw.status, byValue.digitsOnly]).toEqual(["PASS", true]);
     expect((await compared(`${HEAD}${otherDigits}`, "digits-exact")).comparison.raw.status).toBe("FAIL");
-    const second = (await compared(`${HEAD}${otherDigits}\n${roundedWeight}`, "digits-second", true)).comparison;
+    const second = (await compared(`${HEAD}${otherDigits}\n${roundedUnits}`, "digits-second", true)).comparison;
     expect(second.raw.status).toBe("FAIL");
   }, 60_000);
 
@@ -112,17 +107,8 @@ describe("known booking differences", () => {
   }, 30_000);
 
   test("a journal with a second difference is not counted", async () => {
-    // Units left out beside a sale that weighs more places than it was written with: the rows differ, which no count allows for.
-    const second = `${HEAD}2026-01-02 *
-  Assets:S  4 BBB {1.25 EUR} @ 2.00 USD
-  Assets:S  0.5 AAA {1.25 USD}
-  Assets:C
-
-2026-01-03 *
-  Assets:S  -0.5 AAA {1.25 USD}
-  Assets:S  AAA {1.00 USD}
-  Assets:C  -0.375 USD
-`;
+    // The rows differ too, in the units the reference rounds, which no count allows for.
+    const second = `${HEAD}${known["a price in another currency than the cost: accepted"]}\n${roundedUnits}`;
     expect((await differences(second, "second")).known).toBeNull();
   }, 30_000);
 

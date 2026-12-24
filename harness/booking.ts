@@ -1,9 +1,10 @@
-// The journals of `fuzz.ts --booking`: accounts that hold several commodities, each in several lots at costs in two currencies, long
-// and now and then short, under every booking method, bought, sold and bought back several postings at a time, with a number or a
-// currency left out now and then. A model of what is held (the rules of spec/beancount/lots-and-booking.md) picks postings that book and
-// writes cash that balances, and makes a minority of journals invalid on purpose: lots that cannot be taken, a transaction that does not
-// balance, a price in another currency than the lot's cost, and a cost whose currency nothing says. The model only steers: bean-check
-// decides what is valid. Its own random stream.
+// The journals of `fuzz.ts --booking`: accounts that hold several commodities, each in several lots at costs in two currencies, long,
+// short and now and then both, under every booking method, bought, sold and bought back several postings at a time, with numbers or a
+// currency left out now and then, in one currency group or several. A model of what is held (the rules of
+// spec/beancount/lots-and-booking.md) picks postings that book and writes cash that balances, and makes a minority of journals invalid on
+// purpose: lots that cannot be taken, a transaction that does not balance, no units at a cost, a price in another currency than the
+// lot's cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two currencies. The model
+// only steers: bean-check decides what is valid. Its own random stream.
 //
 // Known differences are either counted apart (booking-known.ts) or not written, by the switches below.
 import { rng } from "./rng.ts";
@@ -14,20 +15,20 @@ import { rng } from "./rng.ts";
  * cost always names a date.
  */
 const UNITS_LEFT_OUT_UNDATED = false;
-/**
- * Units that work out to zero, or so near it that the reference rounds them to `-0.0`: it lists no row or rejects with `Amount is
- * zero`, ledgermill lists `0 BBB` or finds the transaction unbalanced. Off: never written, nor units left out of 0.01.
- */
+/** Units left out that work out to zero: the reference lists no row, ledgermill a row of no units. Off: never written. */
 const UNITS_WORKING_OUT_TO_ZERO = false;
 /**
- * Units left out next to a weight ledgermill rounds (units with decimals whose product with the cost or price needs more places
- * than they have, `0.5 AAA {1.25 USD}`): ledgermill works out a wrong quantity. Off: such a transaction is not written.
+ * Units left out that need more decimals than another amount of their commodity in the transaction is written with (integers do not
+ * count): the reference rounds them to the fewest written, ledgermill keeps them in full, so the quantity and maybe the verdict differ.
+ * Off: such a transaction is not written.
  */
-const UNITS_LEFT_OUT_BESIDE_ROUNDED_WEIGHT = false;
+const UNITS_LEFT_OUT_ROUNDED = false;
 
 const METHODS = ["STRICT", "STRICT_WITH_SIZE", "FIFO", "LIFO", "HIFO", "NONE"] as const;
 type Method = (typeof METHODS)[number];
-type Currency = "EUR" | "USD";
+/** Lots cost `EUR` or `USD`; `GBP` is only ever plain cash, a third currency group. */
+type Currency = "EUR" | "USD" | "GBP";
+const COST_CURRENCIES = ["EUR", "USD"] as const;
 const COMMODITIES = ["AAA", "BBB", "CCC"] as const;
 /** The currency a commodity is mostly bought in; `CCC` is bought in both. */
 const HOME: Record<string, Currency | null> = { AAA: "EUR", BBB: "USD", CCC: null };
@@ -38,8 +39,7 @@ const PRICES = [50, 150, 200, 300, 450, 900] as const;
 const ODD_UNITS = [101, 100, 102, 99, 1, 50, 150, 250] as const;
 
 /** `units` in hundredths, negative for a short lot; `cost` in cents. */
-/** `places` are the most decimals a purchase of the lot was written with: a row split off it is shown with those. */
-type Lot = { units: number; cost: number; currency: Currency; date: string; label: string | null; places?: number };
+type Lot = { units: number; cost: number; currency: Currency; date: string; label: string | null };
 /** What is held, by `account commodity`, in the order the lots were first added. */
 type Held = Map<string, Lot[]>;
 type Form =
@@ -49,7 +49,8 @@ type Form =
   | { kind: "currency"; currency: Currency }
   | { kind: "date"; date: string }
   | { kind: "label"; label: string };
-type Taken = { lot: Lot; units: number };
+/** `delta` is what the posting changes the lot by. */
+type Taken = { lot: Lot; delta: number };
 type Booked = { taken: Taken[] } | { error: "no such lot" | "too many" | "ambiguous" };
 
 const money = (cents: number) => (cents / 100).toFixed(2);
@@ -59,14 +60,13 @@ const lotKey = (l: Lot) => `${l.cost} ${l.currency} ${l.date} ${l.label ?? ""}`;
 const sum = (lots: readonly Lot[]) => lots.reduce((n, l) => n + Math.abs(l.units), 0);
 const clone = (held: Held): Held => new Map([...held].map(([k, lots]) => [k, lots.map((l) => ({ ...l }))]));
 const currencies = (lots: readonly Lot[]) => new Set(lots.map((l) => l.currency));
+const bothSigns = (lots: readonly Lot[]) => new Set(lots.map((l) => Math.sign(l.units))).size > 1;
 
 function add(held: Held, key: string, lot: Lot): void {
   const lots = held.get(key) ?? [];
   const same = lots.find((l) => lotKey(l) === lotKey(lot));
-  if (same) {
-    same.units += lot.units;
-    same.places = Math.max(same.places ?? 0, lot.places ?? 0);
-  } else lots.push({ ...lot });
+  if (same) same.units += lot.units;
+  else lots.push({ ...lot });
   held.set(
     key,
     lots.filter((l) => l.units !== 0),
@@ -95,35 +95,39 @@ const fewestPlaces = (units: number): number => {
   if (units % 100 === 0) return 0;
   return units % 10 === 0 ? 1 : 2;
 };
+/** The decimals a number is written with. */
+const places = (text = "") => text.split(".")[1]?.length ?? 0;
 
-/** Whether `units` hundredths times `cents` needs more places than the units are written with, when they are written with any. */
-function weightRounds(units: number, cents: number, places: number): boolean {
-  return places > 0 && (units * cents) % 10 ** (4 - places) !== 0;
-}
-
-/** A reduction of `units` against `opposite`, the lots of the other sign in the posting's cost currency. */
-function book(opposite: readonly Lot[], units: number, form: Form, method: Method): Booked {
-  const found = opposite.filter((l) => matches(l, form));
-  if (found.length === 0) return { error: "no such lot" };
+/**
+ * A posting of `units` that reduces, against `lots`, all those of the account and commodity in its cost currency. STRICT matches lots of
+ * both signs, so it may add to one of them; the ordered methods only those of the other sign.
+ */
+function book(lots: readonly Lot[], units: number, form: Form, method: Method): Booked {
+  const strict = method === "STRICT" || method === "STRICT_WITH_SIZE";
+  const found = lots.filter((l) => matches(l, form) && (strict || Math.sign(l.units) !== Math.sign(units)));
+  const [first] = found;
+  if (!first) return { error: "no such lot" };
   const need = Math.abs(units);
-  const total = sum(found);
-  const take = (lots: readonly Lot[]): Booked => {
+  const take = (ordered: readonly Lot[]): Booked => {
     const taken: Taken[] = [];
     let left = need;
-    for (const lot of lots) {
+    for (const lot of ordered) {
       if (left === 0) break;
       const n = Math.min(left, Math.abs(lot.units));
-      taken.push({ lot, units: n });
+      taken.push({ lot, delta: Math.sign(units) * n });
       left -= n;
     }
     return { taken };
   };
-  if (method === "STRICT" || method === "STRICT_WITH_SIZE") {
-    if (found.length === 1 || total === need) return need <= total ? take(found) : { error: "too many" };
-    const sized = method === "STRICT_WITH_SIZE" ? found.find((l) => Math.abs(l.units) === need) : undefined;
-    return sized ? take([sized]) : { error: "ambiguous" };
+  if (strict) {
+    if (found.length === 1) return need <= Math.abs(first.units) ? take(found) : { error: "too many" };
+    // Everything that matches, whatever its sign.
+    if (found.reduce((n, l) => n + l.units, 0) === -units) return { taken: found.map((lot) => ({ lot, delta: -lot.units })) };
+    const sized = method === "STRICT_WITH_SIZE" ? found.find((l) => l.units === -units) : undefined;
+    if (sized) return take([sized]);
+    return { error: need > sum(found) ? "too many" : "ambiguous" };
   }
-  if (need > total) return { error: "too many" };
+  if (need > sum(found)) return { error: "too many" };
   // Lots that tie stay in the order they were added, in both directions.
   if (method === "FIFO") return take([...found].sort((a, b) => a.date.localeCompare(b.date)));
   if (method === "LIFO") return take([...found].sort((a, b) => b.date.localeCompare(a.date)));
@@ -138,7 +142,7 @@ type Posting = {
   /** The cost spec as written, or "" for none. */
   cost: string;
   price: number | null;
-  /** The currency of the lot's cost, and of the price unless `priceCurrency` says otherwise. */
+  /** The currency of the lot's cost, and of the price unless `priceCurrency` says otherwise; of plain cash, its commodity. */
   currency: Currency;
   priceCurrency?: Currency;
   /** Which number the journal leaves out for the balance to say. */
@@ -147,8 +151,6 @@ type Posting = {
   weight: number;
   /** The units as written, empty when left out. */
   text?: string;
-  /** Set when ledgermill would round the weight of one of its lots (`weightRounds`). */
-  rounds?: boolean;
 };
 
 export type BookingJournal = { text: string; used: string[]; meantValid: boolean };
@@ -176,6 +178,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
   const shapes = new Map<string, { times: number; journals: number }>();
   let journals = 0;
   let meantValidJournals = 0;
+  /** A run whose random stream loops writes fewer of these than it was asked for. */
+  const distinct = new Set<string>();
 
   function journal(): BookingJournal {
     journals++;
@@ -193,7 +197,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
     const methods = new Map<string, Method>();
     let text = option ? `option "booking_method" "${option}"\n` : "";
     for (const account of accounts) {
-      const own = chance(0.5) ? pick(METHODS) : null;
+      let own = chance(0.5) ? pick(METHODS) : null;
+      if (account === "Assets:S2" && chance(0.15)) own = "NONE";
       const method = own ?? option ?? "STRICT";
       methods.set(account, method);
       count(`method ${method}`);
@@ -202,7 +207,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       text += `2026-01-01 open ${account}${own ? ` "${own}"` : ""}\n`;
     }
     text += "2026-01-01 open Assets:Cash\n2026-01-01 open Income:Gains\n\n";
-    for (let k = 0, n = int(5); k < n; k++) text += `2026-01-0${1 + int(9)} price ${pick(COMMODITIES)} ${money(pick(PRICES))} ${pick(["EUR", "USD"])}\n`;
+    if (new Set([...methods.values()].map((m) => m === "NONE")).size > 1) count("a NONE account beside another");
+    for (let k = 0, n = int(5); k < n; k++) text += `2026-01-0${1 + int(9)} price ${pick(COMMODITIES)} ${money(pick(PRICES))} ${pick(COST_CURRENCIES)}\n`;
     if (chance(0.5)) text += `2026-01-0${1 + int(9)} price USD ${pick(["0.90", "1.10"])} EUR\n`;
     text += "\n";
 
@@ -212,9 +218,13 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
     let unbalancedFrom = chance(0.12) ? 1 + int(transactions - 2) : null;
     const invalid = new Set<number>();
     if (unbalancedFrom === null && chance(0.22)) for (let k = 0, n = 1 + int(2); k < n; k++) invalid.add(1 + int(transactions - 1));
+    // No units at a cost is reported and the transaction kept, so it too is the only fault of its journal.
+    let zeroFrom = unbalancedFrom === null && invalid.size === 0 && chance(0.08) ? 1 + int(transactions - 2) : null;
+    /** The `account commodity` of the lots bought and sold out in one transaction. */
+    const cancelled = new Set<string>();
     let meantValid = true;
     let day = 2;
-    /** What the unbalanced transaction sold from: the next transaction sells from it again. */
+    /** What the next transaction sells from: the one before did not balance, or cancelled a lot there. */
     let followUp: { account: string; commodity: string } | null = null;
 
     for (let t = 0; t < transactions; t++) {
@@ -238,28 +248,16 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       const weights = new Map<Currency, number>();
       /** The currencies with a number already left out: a second one could not be worked out. */
       const missing = new Set<Currency>();
-      let openCosts = 0;
-      let openLot = false;
-      /** A cost with a number and no currency: next to a cost or a price to work out, it is refused. */
-      let numberOnly = false;
       let failing: string | null = null;
+      /** The currency of the lots `failing` could not take. */
+      let failingCurrency: Currency | null = null;
       const made: string[] = [];
       let sold = null as { account: string; commodity: string } | null;
+      let next = null as { account: string; commodity: string } | null;
 
-      /** `lots` are the parts of the posting, one per lot it reduces. */
-      const write = (p: Omit<Posting, "weight">, weight: number, lots: readonly { units: number; cost: number; places?: number }[] = []) => {
-        const text = p.leftOut === "units" ? "" : written(p.units);
-        const places = text.split(".")[1]?.length ?? 0;
-        const price = p.price;
-        const rounds =
-          text !== "" &&
-          // Which of these a row is shown with depends on how the lots were split, so none may round.
-          (lots.some((l) => [places, fewestPlaces(l.units), l.places ?? 0].some((shown) => weightRounds(l.units, l.cost, shown))) ||
-            (price !== null && weightRounds(p.units, price, places)));
-        postings.push({ ...p, text, rounds, weight });
+      const write = (p: Omit<Posting, "weight" | "text">, weight: number) => {
+        postings.push({ ...p, text: p.leftOut === "units" ? "" : written(p.units), weight });
         weights.set(p.currency, (weights.get(p.currency) ?? 0) + weight);
-        // A lot whose units are worked out may be shown with two.
-        return p.leftOut === "units" ? 2 : places;
       };
       const somePrice = () => (chance(0.35) ? pick(PRICES) : null);
       const canLeaveOut = (currency: Currency) => !missing.has(currency);
@@ -271,10 +269,9 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       const addLot = (account: string, commodity: string, currency: Currency, sign: 1 | -1): boolean => {
         const key = `${account} ${commodity}`;
         const none = methods.get(account) === "NONE";
-        const unitsLeftOut = t > 0 && chance(0.1) && canLeaveOut(currency);
+        const unitsLeftOut = t > 0 && chance(0.12) && canLeaveOut(currency);
         if (!none && !unitsLeftOut && (view(currency).get(key) ?? []).some((l) => Math.sign(l.units) !== sign)) return false;
         let units = sign * quantity();
-        if (unitsLeftOut && !UNITS_WORKING_OUT_TO_ZERO && Math.abs(units) === 1) units = sign * 100;
         if (unitsLeftOut && UNITS_WORKING_OUT_TO_ZERO && chance(0.3)) units = 0;
         const cost = pick(COSTS);
         let lotDate = date;
@@ -293,16 +290,15 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           price = null;
           leftOut = "units";
           made.push(sign > 0 ? "units left out, long" : "units left out, short");
-        } else if (openCosts === 0 && !numberOnly && canLeaveOut(currency) && chance(0.06)) {
-          // The cash is written, so the reference works the cost out. `{}` needs the price to name the currency.
-          // A label of its own: a cost worked out may have other places than the same cost written, and in a merged lot the
-          // reference shows those of the last purchase, ledgermill those of the first.
-          label = `w${t}-${postings.length}`;
-          spec = price !== null && chance(0.5) ? `{"${label}"}` : `{${currency}, "${label}"}`;
-          openCosts++;
-          openLot = true;
+        } else if (canLeaveOut(currency) && chance(0.09)) {
+          // The cash is written, so the reference works the cost out. `{}` needs the price or the rest to name the currency.
+          if (chance(0.5)) label = `w${t}-${postings.length}`;
+          const quoted = label === null ? null : `"${label}"`;
+          const bare = chance(0.5);
+          if (bare) spec = `{${quoted ?? ""}}`;
+          else spec = `{${currency}${quoted === null ? "" : `, ${quoted}`}}`;
           leftOut = "cost";
-          made.push("cost number left out on a new lot", spec.startsWith('{"') ? 'cost {"label"}' : "cost {CUR}");
+          made.push("cost number left out on a new lot", bare ? "purchase at {}" : "purchase at {CUR}");
         } else if (chance(0.1)) {
           price ??= pick(PRICES);
           spec = `{${money(cost)}}`;
@@ -319,53 +315,77 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           made.push("cost {COST CUR}");
         }
         if (leftOut) missing.add(currency);
-        const lot = { units, cost, currency, date: lotDate, label };
-        const places = write({ account, commodity, units, cost: spec, price, currency, leftOut }, units * cost, leftOut ? [] : [{ units, cost }]);
-        add(after, key, { ...lot, places });
+        write({ account, commodity, units, cost: spec, price, currency, leftOut }, units * cost);
+        add(after, key, { units, cost, currency, date: lotDate, label });
         made.push(sign > 0 ? "buy" : "short sale");
         return true;
       };
 
+      /** A lot bought and sold out at once, where the account has none of the commodity for the sale to reduce instead. */
+      const cancel = (account: string, commodity: string, currency: Currency): boolean => {
+        const key = `${account} ${commodity}`;
+        if (t > 0 && ((before.get(key) ?? []).length > 0 || (after.get(key) ?? []).length > 0)) return false;
+        const units = quantity();
+        const cost = pick(COSTS);
+        const label = chance(0.3) ? `z${t}` : null;
+        const spec = `{${money(cost)} ${currency}${label === null ? "" : `, "${label}"`}}`;
+        for (const signed of chance(0.8) ? [units, -units] : [-units, units]) {
+          write({ account, commodity, units: signed, cost: spec, price: null, currency }, signed * cost);
+          add(after, key, { units: signed, cost, currency, date, label });
+        }
+        cancelled.add(key);
+        next = { account, commodity };
+        made.push("a lot bought and sold out in one transaction");
+        return true;
+      };
+
       /**
-       * A reduction of the lots of `account commodity`: of everything (`all`) or some of it. With `wrong`, one that must not book.
-       * Returns the currency and the sign of the lots reduced.
+       * A posting that reduces lots of `account commodity`: of everything (`all`) or some of it. With `wrong`, one that must not book.
+       * `side` picks the sign of the lot it is aimed at; with `own`, the posting has that sign too, beside lots of the other one.
+       * Returns the currency and the sign of the lot aimed at.
        */
-      const reduce = (account: string, commodity: string, all: boolean, wrong: boolean): { currency: Currency; sign: number } | null => {
+      const reduce = (
+        account: string,
+        commodity: string,
+        all: boolean,
+        wrong: boolean,
+        side: number | null = null,
+        own = false,
+      ): { currency: Currency; sign: number } | null => {
         const key = `${account} ${commodity}`;
         const method = methods.get(account) as Method;
         if (method === "NONE") return null;
-        const lots = before.get(key) ?? [];
-        if (lots.length === 0) return null;
-        const target = pick(lots);
+        const targets = (before.get(key) ?? []).filter((l) => side === null || Math.sign(l.units) === side);
+        if (targets.length === 0) return null;
+        const target = pick(targets);
         const currency = target.currency;
         const sign = Math.sign(target.units);
-        const opposite = (view(currency).get(key) ?? []).filter((l) => Math.sign(l.units) === sign && l.currency === currency);
-        if (opposite.length === 0) return null;
-        const lot = pick(opposite);
-        // A second cost without a number next to a new lot's is refused.
-        const open = !openLot && !numberOnly;
+        const inCurrency = (view(currency).get(key) ?? []).filter((l) => l.currency === currency);
+        const same = inCurrency.filter((l) => Math.sign(l.units) === sign);
+        if (same.length === 0 || (own && same.length === inCurrency.length)) return null;
+        const lot = pick(same);
         const forms: Form[] = [{ kind: "cost", cost: lot.cost, currency }];
-        if (openCosts === 0 && chance(0.15)) forms.push({ kind: "number", cost: lot.cost });
-        if (open) forms.push({ kind: "currency", currency }, { kind: "empty" }, { kind: "empty" }, { kind: "date", date: lot.date });
-        if (open && lot.label !== null) forms.push({ kind: "label", label: lot.label });
-        if (wrong) {
-          forms.push({ kind: "cost", cost: 999, currency });
-          if (open) forms.push({ kind: "label", label: "nope" }, { kind: "date", date: "2025-06-01" });
-        }
+        if (chance(0.15)) forms.push({ kind: "number", cost: lot.cost });
+        forms.push({ kind: "currency", currency }, { kind: "empty" }, { kind: "empty" }, { kind: "date", date: lot.date });
+        if (lot.label !== null) forms.push({ kind: "label", label: lot.label });
+        if (wrong) forms.push({ kind: "cost", cost: 999, currency }, { kind: "label", label: "nope" }, { kind: "date", date: "2025-06-01" });
         for (const form of shuffled(forms)) {
-          const found = opposite.filter((l) => matches(l, form));
+          const found = same.filter((l) => matches(l, form));
           const total = sum(found);
+          const net = inCurrency.filter((l) => matches(l, form)).reduce((n, l) => n + l.units, 0);
           for (let attempt = 0; attempt < 4; attempt++) {
             let need: number;
             if (wrong) need = chance(0.4) ? total + pick([1, 100, 200]) : 1 + int(Math.max(1, total));
             else if (total === 0) break;
+            // STRICT takes lots of both signs when the posting asks for what they come to together.
+            else if (!own && attempt === 0 && bothSigns(inCurrency) && chance(0.3)) need = sign * net;
             else if (all) need = total;
             else if (chance(0.15)) need = total - pick([1, 1, 2, 10]);
             else if (chance(0.2)) need = Math.abs(pick(found).units);
             else need = total >= 100 && chance(0.8) ? 100 * (1 + int(Math.floor(total / 100))) : 1 + int(total);
             if (need <= 0) continue;
-            const units = -sign * need;
-            const booked = book(opposite, units, form, method);
+            const units = (own ? sign : -sign) * need;
+            const booked = book(inCurrency, units, form, method);
             if ("error" in booked !== wrong) continue;
             const price = somePrice();
             const spec = {
@@ -376,34 +396,37 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
               date: form.kind === "date" ? `{${form.date}}` : "",
               label: form.kind === "label" ? `{"${form.label}"}` : "",
             }[form.kind];
-            if (form.kind === "number") numberOnly = true;
-            else if (form.kind !== "cost") openCosts++;
             if ("error" in booked) {
               write({ account, commodity, units, cost: spec, price, currency }, units * lot.cost);
               failing = booked.error;
+              failingCurrency = currency;
               return { currency, sign };
             }
-            // Read before the lots are reduced in place.
-            const everything = need === sum(opposite);
-            const close = !everything && sum(opposite) - need <= 10;
+            // Read before the lots are changed in place.
+            const everything = need === sum(same);
+            const close = !everything && sum(same) - need <= 10;
+            const beside = same.length < inCurrency.length;
+            const mixed = bothSigns(booked.taken.map((x) => x.lot));
             let weight = 0;
-            const parts: { units: number; cost: number; places?: number }[] = [];
             for (const taken of booked.taken) {
-              const back = { ...taken.lot, units: -sign * taken.units };
-              weight += back.units * back.cost;
-              parts.push({ units: back.units, cost: back.cost, places: back.places });
-              add(view(currency), key, { ...back });
-              add(after, key, back);
+              const change = { ...taken.lot, units: taken.delta };
+              weight += change.units * change.cost;
+              add(view(currency), key, { ...change });
+              add(after, key, change);
             }
-            write({ account, commodity, units, cost: spec, price, currency }, weight, parts);
+            write({ account, commodity, units, cost: spec, price, currency }, weight);
             made.push(
               { empty: "cost {}", cost: "cost {COST CUR}", number: "cost {COST}", currency: "cost {CUR}", date: "cost {DATE}", label: 'cost {"label"}' }[form.kind],
             );
-            const side = sign > 0 ? "sale" : "buy-back";
-            if (booked.taken.length > 1) made.push(`${side} over several lots`);
-            else if (booked.taken[0]?.lot.units !== 0) made.push(`${side} of part of a lot`);
-            if (everything) made.push(`${side} of everything`);
-            if (close) made.push(`${side} of close to everything`);
+            if (beside) made.push(own ? "lots of both signs: a posting adds to one side" : "lots of both signs: a posting reduces one side");
+            if (mixed) made.push("lots of both signs: one posting takes both");
+            if (cancelled.has(key)) made.push("a sale after a lot was cancelled");
+            if (own) return { currency, sign };
+            const name = sign > 0 ? "sale" : "buy-back";
+            if (booked.taken.length > 1) made.push(`${name} over several lots`);
+            else if (booked.taken[0]?.lot.units !== 0) made.push(`${name} of part of a lot`);
+            if (everything) made.push(`${name} of everything`);
+            if (close) made.push(`${name} of close to everything`);
             if (currencies(before.get(key) ?? []).size > 1 && !/EUR|USD/.test(spec)) made.push("no cost currency over lots in two");
             sold = { account, commodity };
             return { currency, sign };
@@ -412,18 +435,58 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         return null;
       };
 
-      const fault = invalid.has(t) ? pick(["lots", "lots", "lots", "lots", "lots", "lots", "price currency", "no cost currency"] as const) : null;
-      const wrong = fault === "lots";
+      /**
+       * With lots of both signs, two postings: one that adds to a side by naming its lot (only STRICT takes it) and one that reduces the
+       * other, or one that reduces each side.
+       */
+      const twoSides = (account: string, commodity: string): boolean => {
+        if (!bothSigns(before.get(`${account} ${commodity}`) ?? [])) return false;
+        const side = pick([1, -1]);
+        const own = methods.get(account)?.startsWith("STRICT") === true && chance(0.7);
+        const first = reduce(account, commodity, false, false, side, own);
+        const second = reduce(account, commodity, chance(0.2), false, -side);
+        if (first && second) made.push(own ? "both signs: adds to one side, reduces the other" : "both signs: reduces each side");
+        return first !== null || second !== null;
+      };
+
+      /**
+       * A posting that fails in a currency group of its own making: a negative cost, two costs to work out, neither units nor a cost, or a
+       * cost whose currency nothing says.
+       */
+      const broken = (currency: Currency) => {
+        const posting = (units: number, cost: string, leftOut: Posting["leftOut"], weight: number) =>
+          write({ account: accounts[0] as string, commodity: "DDD", units, cost, price: null, currency, leftOut }, weight);
+        const kind = pick(["a negative cost", "two costs to work out", "neither units nor a cost", "a cost in no currency"] as const);
+        if (kind === "a negative cost") posting(500, `{${currency}}`, "cost", -50000 - Math.abs(weights.get(currency) ?? 0));
+        else if (kind === "two costs to work out") {
+          posting(500, `{${currency}}`, "cost", 50000);
+          posting(100, `{${currency}}`, "cost", 0);
+        } else if (kind === "neither units nor a cost") posting(100, `{${currency}}`, "units", 0);
+        else posting(100, "{}", undefined, 10000);
+        missing.add(currency);
+        return kind;
+      };
+
+      const fault = invalid.has(t)
+        ? pick(["lots", "lots", "lots", "lots", "two failures", "two failures", "price currency", "no cost currency", "broken"] as const)
+        : null;
+      const wrong = fault === "lots" || fault === "two failures";
       if (t === 0) {
         for (const account of accounts)
           for (const commodity of shuffled(COMMODITIES).slice(0, 2 + int(2))) {
             const home = HOME[commodity] as Currency | null;
             const short = chance(0.12);
+            // Both signs in one currency, to be matched against each other later.
+            const both = chance(0.2) ? (home ?? pick(COST_CURRENCIES)) : null;
             for (let k = 0, n = 2 + int(3); k < n; k++) {
-              const currency = home === null || chance(0.08) ? pick(["EUR", "USD"] as const) : home;
-              addLot(account, commodity, currency, short ? -1 : 1);
+              const currency = both ?? (home === null || chance(0.08) ? pick(COST_CURRENCIES) : home);
+              let sign: 1 | -1 = short ? -1 : 1;
+              if (both !== null) sign = k === 0 || (k > 1 && chance(0.5)) ? 1 : -1;
+              addLot(account, commodity, currency, sign);
             }
+            if (both !== null) made.push("lots of both signs bought at the start");
           }
+        if (chance(0.15)) cancel(pick(accounts), pick(COMMODITIES), pick(COST_CURRENCIES));
       } else {
         if (followUp) reduce(followUp.account, followUp.commodity, chance(0.3), false);
         followUp = null;
@@ -433,16 +496,22 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           const commodity = pick(COMMODITIES);
           const key = `${account} ${commodity}`;
           const home = HOME[commodity] as Currency | null;
-          const currency = home === null || chance(0.08) ? pick(["EUR", "USD"] as const) : home;
+          const currency = home === null || chance(0.08) ? pick(COST_CURRENCIES) : home;
           if (wrong && failing === null) {
-            if (reduce(account, commodity, false, true)) done++;
+            // Naming a lot of the posting's own sign is wrong under the ordered methods.
+            if (reduce(account, commodity, false, true, null, chance(0.15))) done++;
+            continue;
+          }
+          if (chance(0.5) && twoSides(account, commodity)) {
+            done++;
             continue;
           }
           const roll = r();
           if (roll < 0.18) done += addLot(account, commodity, currency, 1) ? 1 : 0;
           else if (roll < 0.28) done += addLot(account, commodity, currency, -1) ? 1 : 0;
-          else if (roll < 0.62) done += reduce(account, commodity, false, false) ? 1 : 0;
-          else if (roll < 0.76) done += reduce(account, commodity, true, false) ? 1 : 0;
+          else if (roll < 0.33) done += cancel(account, commodity, currency) ? 1 : 0;
+          else if (roll < 0.64) done += reduce(account, commodity, false, false) ? 1 : 0;
+          else if (roll < 0.77) done += reduce(account, commodity, true, false) ? 1 : 0;
           else {
             // Everything, then more of the same: a lot of the other sign. Only for one currency, else lots are left to reduce.
             if (currencies(before.get(key) ?? []).size !== 1) continue;
@@ -456,21 +525,50 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
             }
           }
         }
-        // Units with a price whose number is left out, and no cost. Next to a cost without a number it is refused (`inferred-price`).
-        const currency = pick(["EUR", "USD"] as const);
-        if (openCosts === 0 && !numberOnly && canLeaveOut(currency) && chance(0.06)) {
+        // Units with a price whose number is left out, and no cost.
+        const priced = pick(COST_CURRENCIES);
+        if (canLeaveOut(priced) && chance(0.07)) {
           const units = -quantity();
-          missing.add(currency);
-          write({ account: "Assets:Cash", commodity: "CHF", units, cost: "", price: pick(PRICES), currency, leftOut: "price" }, 0);
-          const last = postings[postings.length - 1] as Posting;
-          last.weight = units * (last.price as number);
-          weights.set(currency, (weights.get(currency) ?? 0) + last.weight);
+          const price = pick(PRICES);
+          missing.add(priced);
+          write({ account: "Assets:Cash", commodity: "CHF", units, cost: "", price, currency: priced, leftOut: "price" }, units * price);
           made.push("price number left out");
+        }
+        // Plain cash in a third currency.
+        if (chance(0.1)) {
+          const units = pick([1, -1]) * quantity();
+          write({ account: "Assets:Cash", commodity: "GBP", units, cost: "", price: null, currency: "GBP" }, units * 100);
+          made.push("plain cash in a third currency");
+        }
+        if (t === zeroFrom) {
+          const lots = [...before].filter(([, l]) => l.length > 0);
+          const mixed = lots.filter(([, l]) => bothSigns(l));
+          if (lots.length > 0 && postings.length > 0) {
+            const [key, found] = pick(mixed.length > 0 && chance(0.6) ? mixed : lots);
+            const [account, commodity] = key.split(" ") as [string, string];
+            const { cost, currency } = pick(found);
+            write({ account, commodity, units: 0, cost: `{${money(chance(0.5) ? cost : pick(COSTS))} ${currency}}`, price: null, currency }, 0);
+            failing = "no units at a cost";
+          } else zeroFrom = t + 1;
+        }
+        if (fault === "two failures" && failingCurrency !== null) {
+          const free = COST_CURRENCIES.filter((c) => c !== failingCurrency && canLeaveOut(c));
+          if (free.length > 0) made.push(`two currency groups fail: lots and ${broken(pick(free))}`);
+        }
+        if (fault === "broken") {
+          const other = pick(COST_CURRENCIES);
+          if (canLeaveOut(other)) failing = broken(other);
         }
       }
       if (postings.length === 0) continue;
-      if (!UNITS_LEFT_OUT_BESIDE_ROUNDED_WEIGHT && postings.some((p) => p.leftOut === "units") && postings.some((p) => p.rounds)) continue;
+      const rounded = postings.some(
+        (p) =>
+          p.leftOut === "units" &&
+          postings.some((q) => q.commodity === p.commodity && places(q.text) > 0 && places(q.text) < fewestPlaces(p.units)),
+      );
+      if (!UNITS_LEFT_OUT_ROUNDED && rounded) continue;
 
+      const zero = failing === "no units at a cost";
       const unbalanced = unbalancedFrom !== null && t >= unbalancedFrom && sold !== null && missing.size === 0 && failing === null;
       // A number that is left out is worked out from the cash, so the cash is written.
       const style = missing.size > 0 || unbalanced ? "written" : pick(["written", "written", "elided", "gain"] as const);
@@ -487,7 +585,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       // A cost that names no currency takes it from the price or from the one cost currency the account holds; one such posting alone
       // may also take the one currency the written amounts are in. Else the reference cannot tell what the posting is.
       const unknown = postings.filter((p) => {
-        if (p.cost === "" || p.price !== null || /EUR|USD/.test(p.cost)) return false;
+        if (p.cost === "" || p.price !== null || /EUR|USD/.test(p.cost) || p.commodity === "DDD") return false;
         const inAccount = new Set([...before].flatMap(([k, lots]) => (k.startsWith(`${p.account} `) ? lots.map((l) => l.currency) : [])));
         return inAccount.size !== 1;
       });
@@ -497,37 +595,62 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       }
       /** What the prices say the postings bring, by currency. */
       const proceeds = new Map<Currency, number>();
-      for (const p of postings) proceeds.set(p.currency, (proceeds.get(p.currency) ?? 0) + (p.price === null ? p.weight : p.units * p.price));
-
-      let body = `${date} * "t${t}"\n`;
       for (const p of postings) {
+        const brings = p.price === null ? p.weight : p.units * p.price;
+        proceeds.set(p.currency, (proceeds.get(p.currency) ?? 0) + brings);
+      }
+
+      const lines = postings.map((p) => {
         const units = p.text ? `${p.text} ` : "";
         const at = p.priceCurrency ?? p.currency;
         let price = p.price === null ? "" : ` @ ${money(p.price)} ${at}`;
         if (p.leftOut === "price") price = ` @ ${at}`;
-        body += `  ${p.account}  ${units}${p.commodity}${p.cost === "" ? "" : ` ${p.cost}`}${price}\n`;
-      }
-      if (style === "elided") body += "  Assets:Cash\n";
+        return `  ${p.account}  ${units}${p.commodity}${p.cost === "" ? "" : ` ${p.cost}`}${price}\n`;
+      });
+      /** Puts a posting of the cash or the gain at any place among the others, and says where. */
+      const insert = (line: string): "first" | "between" | "last" => {
+        const at = chance(0.5) ? lines.length : int(lines.length + 1);
+        let where: "first" | "between" | "last" = at === 0 ? "first" : "between";
+        if (at === lines.length) where = "last";
+        lines.splice(at, 0, line);
+        return where;
+      };
+      /** The currency groups with a number left out. */
+      const open = new Set(missing);
+      if (style === "elided") made.push(`cash left out, written ${insert("  Assets:Cash\n")}`);
       else if (style === "written") {
-        // With two currencies, the cash of one of them may be left out too.
-        const open = [...weights.keys()].filter((c) => !missing.has(c));
-        const leftOut = !unbalanced && weights.size > 1 && open.length > 0 && chance(0.08) ? pick(open) : null;
-        if (leftOut) made.push("cash of one of two currencies left out");
         let off = unbalanced ? pick([-5, -2, -1, 1, 3]) * 10000 : 0;
         for (const [c, w] of weights) {
-          body += `  Assets:Cash  ${c === leftOut ? "" : `${amount(off - w)} `}${c}\n`;
+          // A second number left out in a group would be one too many, which only `broken` writes.
+          const leftOut = !unbalanced && !open.has(c) && chance(c === "GBP" ? 0.5 : 0.08);
+          if (leftOut) {
+            open.add(c);
+            made.push("cash written with its currency only");
+          }
+          insert(`  Assets:Cash  ${leftOut ? "" : `${amount(off - w)} `}${c}\n`);
           off = 0;
         }
       } else {
-        for (const [c, p] of proceeds) body += `  Assets:Cash  ${amount(-p)} ${c}\n`;
-        body += "  Income:Gains\n";
+        for (const [c, p] of proceeds) insert(`  Assets:Cash  ${amount(-p)} ${c}\n`);
+        made.push(`gain left out, written ${insert("  Income:Gains\n")}`);
       }
-      text += `${body}\n`;
+      text += `${date} * "t${t}"\n${lines.join("")}\n`;
+      if (open.size > 1) made.push(`numbers left out in ${open.size} currency groups`);
+      const openSales = postings.filter((p) => p.cost === "{}" && p.leftOut === undefined);
+      const openBuys = postings.filter((p) => p.leftOut === "cost");
+      if (openSales.length > 0 && openBuys.length > 0) {
+        made.push("a purchase with its cost left out beside a sale at {}");
+        if (openBuys.some((p) => openSales.some((s) => s.currency === p.currency))) made.push("the same, in one currency group");
+      }
 
       if (failing !== null) {
         meantValid = false;
         count(`invalid: ${failing}`);
-        continue;
+        if (style !== "written") count(`invalid: ${failing}, with the cash or the gain left out`);
+        for (const shape of made) if (shape.startsWith("two currency groups")) count(shape);
+        // No units at a cost is reported, and the transaction is booked all the same.
+        if (!zero) continue;
+        zeroFrom = null;
       }
       // A transaction that does not balance is booked all the same.
       if (unbalanced) {
@@ -538,19 +661,21 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       }
       held.clear();
       for (const [k, lots] of after) held.set(k, lots);
+      followUp ??= next;
       for (const shape of made) count(shape);
       count({ written: "cash written", elided: "cash left out", gain: "gain left out" }[style]);
       if (postings.some((p) => p.price !== null)) count("with a price");
       if (postings.some((p) => p.units % 100 !== 0)) count("units with decimals");
       if (new Set(postings.map((p) => p.commodity)).size > 1) count("several commodities in a transaction");
-      if (weights.size > 1) count("two cost currencies in a transaction");
+      if (weights.size > 1) count("several currency groups in a transaction");
     }
     if (meantValid) meantValidJournals++;
-    return { text, used: ["EUR", "USD", ...COMMODITIES, "CHF"], meantValid };
+    distinct.add(text);
+    return { text, used: ["EUR", "USD", "GBP", ...COMMODITIES, "CHF"], meantValid };
   }
 
   const summary = () =>
-    `  booking journals: ${journals}, ${meantValidJournals} meant to be valid; shapes as times (journals): ${[...shapes]
+    `  booking journals: ${journals} (${distinct.size} distinct), ${meantValidJournals} meant to be valid; shapes as times (journals): ${[...shapes]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([shape, s]) => `${shape} ${s.times} (${s.journals})`)
       .join(", ")}`;
