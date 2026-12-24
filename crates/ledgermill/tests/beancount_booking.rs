@@ -277,6 +277,10 @@ fn an_unbalanced_sale_takes_only_what_it_asks_for() {
         json!([
             [32, "booking-error", "ambiguous-lot-match"],
             [36, "booking-error", "ambiguous-lot-match"],
+            [88, "booking-error", "not-enough-lots"],
+            [93, "booking-error", "not-enough-lots"],
+            [98, "booking-error", "not-enough-lots"],
+            [103, "booking-error", "no-matching-lot"],
             [40, "unbalanced-transaction", null],
             [44, "unbalanced-transaction", null],
             [48, "unbalanced-transaction", null],
@@ -331,6 +335,17 @@ fn an_unbalanced_sale_takes_only_what_it_asks_for() {
                 lot("Short", "1", 69, one),
                 lot("Two", "-1", 70, one),
                 cash("3", 71),
+            ],
+            vec![
+                lot("Named", "1.02", 79, "3 USD 2026-01-07 l1"),
+                lot("Filter", "1", 80, "3 USD 2026-01-07"),
+                lot("Filter", "1", 81, "4 USD 2026-01-07"),
+                lot("Currencies", "5", 83, "4 USD 2026-01-07"),
+                lot("Gone", "5", 84, "3 USD 2026-01-07"),
+                json!(["Assets:Other", "-10", 85, null]),
+                json!(["Assets:Other", "-35.06", 86, null]),
+                lot("Currencies", "5", 82, "3 EUR 2026-01-07"),
+                json!(["Assets:Other", "-15", 86, null]),
             ],
         ]
     );

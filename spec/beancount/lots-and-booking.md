@@ -45,6 +45,11 @@ only when it asks for exactly the units they hold, with no tolerance. `-2.0` of 
 held is ambiguous under STRICT, and under FIFO takes `1.01` and `0.99`. So it is also in a
 transaction that does not balance.
 
+Refused lots come first. A sale that asks for more than it matches, or matches no lot, is the
+error of its transaction, at its header line, also when a later posting of the commodity leaves a
+cost to work out, and whether or not the units asked for add up to all that is held
+(`probes/booking-sells-everything-errors.beancount`).
+
 Units left out. `BBB {2 USD}` against `-6 USD` adds 3 BBB, with the cost as written; it never
 reduces a lot, so units that come out negative are a lot of their own, also beside a lot held,
 and a later `{}` sale finds both. bean-query shows no date for such a lot unless one is written;
@@ -683,6 +688,10 @@ booking-sells-everything-errors:
 ```text
 bean-check: booking-sells-everything-errors.beancount:32: Ambiguous matches for "-2.0 AAA {}": 1.01 AAA {1 EUR, 2026-01-02}, 1.02 AAA {2 EUR, 2026-01-03}
 bean-check: booking-sells-everything-errors.beancount:36: Ambiguous matches for "-2.0 AAA {}": 1.0 AAA {1 EUR, 2026-01-02}, 1.01 AAA {2 EUR, 2026-01-03}
+bean-check: booking-sells-everything-errors.beancount:88: Not enough lots to reduce "-1.17 AAA {3 USD}": 1.02 AAA {3 USD, 2026-01-07, "l1"}
+bean-check: booking-sells-everything-errors.beancount:93: Not enough lots to reduce "-2 AAA {3 USD}": 1 AAA {3 USD, 2026-01-07}
+bean-check: booking-sells-everything-errors.beancount:98: Not enough lots to reduce "-10 AAA {3 EUR}": 5 AAA {3 EUR, 2026-01-07}
+bean-check: booking-sells-everything-errors.beancount:103: No position matches "..." against balance (5 AAA {3 USD, 2026-01-07})
 bean-check: booking-sells-everything-errors.beancount:40: Transaction does not balance: (1 EUR)
 bean-check: booking-sells-everything-errors.beancount:44: Transaction does not balance: (-12 EUR)
 bean-check: booking-sells-everything-errors.beancount:48: Transaction does not balance: (1 EUR)
@@ -725,6 +734,15 @@ f136d6,Assets:Over,,-1,AAA,2,EUR,2026-01-03,,,,68
 f136d6,Assets:Short,,1,AAA,1,EUR,2026-01-02,,,,69
 f136d6,Assets:Two,,-1,AAA,1,EUR,2026-01-02,,,,70
 f136d6,Assets:Cash,,3,EUR,,,,,,,71
+16964b,Assets:Named,,1.02,AAA,3,USD,2026-01-07,l1,,,79
+16964b,Assets:Filter,,1,AAA,3,USD,2026-01-07,,,,80
+16964b,Assets:Filter,,1,AAA,4,USD,2026-01-07,,,,81
+16964b,Assets:Currencies,,5,AAA,4,USD,2026-01-07,,,,83
+16964b,Assets:Gone,,5,AAA,3,USD,2026-01-07,,,,84
+16964b,Assets:Other,,-10,USD,,,,,,,85
+16964b,Assets:Other,,-35.06,USD,,,,,,,86
+16964b,Assets:Currencies,,5,AAA,3,EUR,2026-01-07,,,,82
+16964b,Assets:Other,,-15,EUR,,,,,,,86
 ```
 
 booking-units-left-out:

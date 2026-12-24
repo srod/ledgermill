@@ -1323,6 +1323,31 @@ impl Books {
         Some(rows)
     }
 
+    /// Why the lots held do not allow what these postings reduce, if they don't. Nothing is booked.
+    pub(super) fn lot_refusal(&self, date: Day, feed: &[Feed]) -> Option<BookFailure> {
+        if feed.iter().any(|f| self.averages(&f.account)) {
+            return None;
+        }
+        let postings: Vec<PostingIn> = feed.iter().map(to_posting).collect::<Option<_>>()?;
+        let refs: Vec<&PostingIn> = postings.iter().collect();
+        let inventory = &self.inventory;
+        let lookup = |account: Arc<str>| inventory.get(&account);
+        let method = |account: Arc<str>| {
+            booking_method(self.method_of(&account)).unwrap_or(booking::Booking::Strict)
+        };
+        let error = booking::book_with_residuals(date, &refs, &Tolerance, lookup, method).err()?;
+        Some(failure(&error)).filter(|refusal| {
+            matches!(
+                refusal,
+                BookFailure::Booking(
+                    BookingReason::AmbiguousLotMatch
+                        | BookingReason::NotEnoughLots
+                        | BookingReason::NoMatchingLot
+                )
+            )
+        })
+    }
+
     /// Book one transaction's postings; on success the inventory moves on.
     pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Vec<Row>, BookFailure> {
         // Refuse AVERAGE here, before any call that could reach the crate's `todo!`.

@@ -160,6 +160,7 @@ fn weight_of(p: &RawPosting) -> Result<(String, Decimal), BookFailure> {
 /// (spec/beancount/inferred-cost-and-price.md). Returns the transaction with it filled in.
 fn infer<'t>(
     books: &Books,
+    date: Day,
     tx: &'t RawTransaction,
 ) -> Result<Cow<'t, RawTransaction>, BookFailure> {
     // The lots of an AVERAGE account are not tracked, and `book` refuses them anyway.
@@ -185,6 +186,18 @@ fn infer<'t>(
     let Some(&at) = wanted.first() else {
         return Ok(Cow::Borrowed(tx));
     };
+    // A posting may count as adding a lot when the reference refuses it or an earlier one:
+    // `adds_lots` adds up units, not what each posting matches, nor in which currency. The
+    // reference refuses lots before it works anything out, and only the crate knows which match.
+    let at_cost: Vec<Feed> = tx
+        .postings
+        .iter()
+        .filter(|p| p.cost.is_some())
+        .filter_map(|p| feed_of(p).ok())
+        .collect();
+    if let Some(refusal) = books.lot_refusal(date, &at_cost) {
+        return Err(refusal);
+    }
     if wanted.len() > 1 {
         return Err(BookFailure::OnPosting(
             BookingReason::TooManyMissingNumbers,
@@ -387,7 +400,7 @@ pub(super) fn book(
     date: Day,
     tx: &RawTransaction,
 ) -> Result<Booked, BookFailure> {
-    let filled = infer(books, tx)?;
+    let filled = infer(books, date, tx)?;
     // The reference does not list a posting of zero units whose cost was left to work out (such a
     // transaction is always rejected, as nothing balances the payment: inferred-cost-and-price.md).
     let empty_lots: Vec<usize> = tx

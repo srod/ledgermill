@@ -69,3 +69,38 @@
   Assets:Short       1 AAA {}
   Assets:Two        -1 AAA {}
   Assets:Cash
+
+2026-01-07 open Assets:Named AAA
+2026-01-07 open Assets:Filter AAA
+2026-01-07 open Assets:Currencies AAA
+2026-01-07 open Assets:Gone AAA
+
+2026-01-07 * "buy"
+  Assets:Named         1.02 AAA {3 USD, "l1"}
+  Assets:Filter           1 AAA {3 USD}
+  Assets:Filter           1 AAA {4 USD}
+  Assets:Currencies       5 AAA {3 EUR}
+  Assets:Currencies       5 AAA {4 USD}
+  Assets:Gone             5 AAA {3 USD}
+  Assets:Other          -10 USD
+  Assets:Other
+
+2026-01-08 * "too much, then the label"
+  Assets:Named        -1.17 AAA {3 USD}
+  Assets:Named        -0.15 AAA {"l1"}
+  Assets:Cash
+
+2026-01-08 * "as much as everything from one cost, then {}"
+  Assets:Filter          -2 AAA {3 USD}
+  Assets:Filter          -1 AAA {}
+  Assets:Cash
+
+2026-01-08 * "as much as everything from one currency, then {}"
+  Assets:Currencies     -10 AAA {3 EUR}
+  Assets:Currencies      -1 AAA {EUR}
+  Assets:Cash
+
+2026-01-08 * "a cost no lot has, as much as everything, then {}"
+  Assets:Gone            -5 AAA {9 USD}
+  Assets:Gone            -1 AAA {}
+  Assets:Cash
