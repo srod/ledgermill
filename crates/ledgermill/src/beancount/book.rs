@@ -110,7 +110,8 @@ fn feed_of(p: &RawPosting) -> Feed {
             }
             Some(number) if price.total => {
                 let divided = p.units.as_ref().and_then(|units| per_unit(number, units));
-                if divided.is_none() {
+                // Units left out are not ours to refuse: see `total_without_units`.
+                if divided.is_none() && p.units.is_some() {
                     refused = Some(Unsupported::NumberTooPrecise);
                 }
                 Some(divided.unwrap_or_else(|| number.clone()))
@@ -138,6 +139,12 @@ fn feed_of(p: &RawPosting) -> Feed {
         refused,
         stands_in: false,
     }
+}
+
+/// A total price says nothing of units left out: the reference rejects the posting, whatever else
+/// its transaction holds. The errors booking finds come first.
+fn total_without_units(p: &RawPosting) -> bool {
+    p.units.is_none() && p.currency.is_some() && p.price.as_ref().is_some_and(|x| x.total)
 }
 
 fn is_auto(p: &RawPosting) -> bool {
@@ -299,7 +306,13 @@ pub(super) fn book(
     let (Rows { rows, currencies }, origins) = match books.book_plain(&tx.postings) {
         // Each row is the posting as written.
         Some(rows) => (rows, Vec::new()),
-        None => through_the_crate(books, date, tx)?,
+        None => {
+            let booked = through_the_crate(books, date, tx)?;
+            if let Some(at) = tx.postings.iter().position(total_without_units) {
+                return Err(BookFailure::OnPosting(BookingReason::CannotInferUnits, at));
+            }
+            booked
+        }
     };
 
     // Weights, by the currency they balance in.

@@ -1367,10 +1367,6 @@ fn booking_is_asked_before_a_posting_is_refused() {
             "inferred-price",
         ),
         (
-            "  Assets:C  AAA @@ 10 EUR\n  Assets:C  -100.00 EUR\n",
-            "number-too-precise",
-        ),
-        (
             "  Assets:S  0 BBB {{10 EUR}}\n  Assets:C\n",
             "number-too-precise",
         ),
@@ -1385,6 +1381,12 @@ fn booking_is_asked_before_a_posting_is_refused() {
             "{postings}"
         );
     }
+    // A total price on units left out is the journal's own error, which hides nothing.
+    let units_out = "  Assets:C  AAA @@ 10 EUR\n  Assets:C  -100.00 EUR\n";
+    assert_eq!(
+        short_findings("b.beancount", &format!("{opened}{units_out}")),
+        json!([[4, "booking-error", "cannot-infer-units"]])
+    );
 }
 
 // Postings are listed in the order booking took their currency groups, which a posting with no row,
@@ -1434,6 +1436,7 @@ fn a_total_price_on_no_units_and_postings_with_neither_units_nor_currency() {
             currency(14),
             currency(18),
             [22, "booking-error", "too-many-missing-numbers"],
+            [26, "booking-error", "cannot-infer-units"],
         ])
     );
     let rows = beancount_rows("b.beancount", &journal);

@@ -159,7 +159,7 @@ How to read it:
 | `spec/beancount/probes/booking-zero-amount-at-cost.beancount` | rejects | `booking-zero-amount-at-cost.beancount:5: Amount is zero: "0 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-plain.beancount` | accepts | |
 | `spec/beancount/probes/booking-zero-amount-with-price.beancount` | accepts | |
-| `spec/beancount/probes/booking-zero-units-total-price.beancount` | rejects | `booking-zero-units-total-price.beancount:14: Could not resolve units currency` |
+| `spec/beancount/probes/booking-zero-units-total-price.beancount` | rejects | `booking-zero-units-total-price.beancount:26: Total price on a posting without units: 10 EUR.` |
 | `spec/beancount/probes/check-accepted.beancount` | accepts | |
 | `spec/beancount/probes/check-account-dates.beancount` | rejects | `check-account-dates.beancount:6: Invalid reference to inactive account 'Expenses:Food'` |
 | `spec/beancount/probes/check-account-names.beancount` | rejects | `check-account-names.beancount:5: Invalid account name: Asset:Typo` |
