@@ -216,11 +216,20 @@ fn infer<'t>(
     let Some(&at) = wanted.first() else {
         return Ok(Cow::Borrowed(tx));
     };
+    // What the crate objects to, with the costs left open, is the journal's error and comes before
+    // anything we would say. It names no posting for a count of missing numbers: `at` is it.
+    let objected = |otherwise| match objection(books, date, tx, &feeds) {
+        Some(BookFailure::Booking(BookingReason::TooManyMissingNumbers)) => {
+            BookFailure::OnPosting(BookingReason::TooManyMissingNumbers, at)
+        }
+        Some(failure) => failure,
+        None => otherwise,
+    };
     if wanted.len() > 1 {
-        return Err(BookFailure::OnPosting(
+        return Err(objected(BookFailure::OnPosting(
             BookingReason::TooManyMissingNumbers,
             at,
-        ));
+        )));
     }
     let target = &tx.postings[at];
     let is_cost = open_cost(target);
@@ -238,12 +247,7 @@ fn infer<'t>(
     let others = || tx.postings.iter().enumerate().filter(|(i, _)| *i != at);
     // A reduction with an open cost weighs what its lots cost, known only after matching.
     if others().any(|(_, p)| open_cost(p)) {
-        // Ours to refuse, unless the journal leaves out too much, which is its own error.
-        return Err(if too_many_missing(books, date, tx, &feeds) {
-            BookFailure::OnPosting(BookingReason::TooManyMissingNumbers, at)
-        } else {
-            BookFailure::Unsupported(construct)
-        });
+        return Err(objected(BookFailure::Unsupported(construct)));
     }
     // The reference blames the first posting of the group that lacks a number.
     if let Some((first, _)) = others().find(|(_, p)| is_auto(p) || p.units.is_none()) {
@@ -297,7 +301,7 @@ fn infer<'t>(
         if is_cost && !sum.is_zero() {
             Decimal::zero()
         } else {
-            return Err(BookFailure::Unsupported(construct));
+            return Err(objected(BookFailure::Unsupported(construct)));
         }
     } else if sum.is_zero() {
         Decimal::zero()
@@ -391,19 +395,16 @@ fn expand_auto(
     Some((expanded, origins))
 }
 
-/// Whether the transaction leaves out more numbers than balancing can give: the crate counts
-/// them once it has matched the lots.
-fn too_many_missing(books: &Books, date: Day, tx: &RawTransaction, feeds: &[Feed]) -> bool {
+/// What the crate objects to in the transaction with its costs still open, the elided posting
+/// repeated for each currency. Nothing is booked.
+fn objection(books: &Books, date: Day, tx: &RawTransaction, feeds: &[Feed]) -> Option<BookFailure> {
     let mut tried = books.try_book(date, feeds);
     if let Err(BookFailure::SeveralCurrencies(currencies)) = &tried
         && let Some((expanded, _)) = expand_auto(tx, feeds, currencies)
     {
         tried = books.try_book(date, &expanded);
     }
-    matches!(
-        tried,
-        Err(BookFailure::Booking(BookingReason::TooManyMissingNumbers))
-    )
+    tried.err()
 }
 
 /// The rows, the postings fed to the crate and where each comes from.

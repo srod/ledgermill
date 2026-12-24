@@ -742,6 +742,36 @@ fn an_account_with_lots_of_both_signs_or_none_to_reduce_is_booked() {
     );
 }
 
+// An open cost beside one that reduces is ours to refuse only when the booking crate can work the
+// transaction out. Where it cannot, the error is the journal's, on that transaction alone.
+#[test]
+fn what_cannot_be_worked_out_leaves_out_one_transaction_only() {
+    for (postings, reason) in [
+        (
+            "  Assets:S  1 AAA {}\n  Assets:S  0 AAA {}\n  Assets:C  2 USD\n",
+            "cannot-infer-anything",
+        ),
+        (
+            "  Assets:S  0 AAA {}\n  Assets:S  0 AAA {2 USD}\n",
+            "cannot-infer-units",
+        ),
+    ] {
+        let journal = format!(
+            "2026-01-01 open Assets:S\n2026-01-01 open Assets:C\n2026-01-01 open Assets:D\n\
+             2026-01-02 *\n  Assets:S  -5 AAA {{2 USD}}\n  Assets:D\n\
+             2026-01-06 *\n{postings}\
+             2026-01-07 *\n  Assets:C  1 USD\n  Assets:D  -1 USD\n"
+        );
+        assert_eq!(
+            short_findings("b.beancount", &journal),
+            json!([[7, "booking-error", reason]]),
+            "{postings}"
+        );
+        let rows = beancount_rows("b.beancount", &journal);
+        assert_eq!(rows.as_array().unwrap().len(), 2, "{postings}");
+    }
+}
+
 #[test]
 fn a_method_on_the_open_directive_beats_the_option() {
     let journal = include_str!("../../../spec/beancount/probes/booking-option.beancount");
