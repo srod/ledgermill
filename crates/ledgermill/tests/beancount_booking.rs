@@ -1567,3 +1567,21 @@ fn a_commodity_left_to_the_account_is_refused_after_the_journals_own_errors() {
         ])
     );
 }
+
+// What is left over is added up with every posting in its place, the elided one at its own: the
+// 28th digit of the sum depends on the order.
+#[test]
+fn what_is_left_over_is_added_up_in_the_order_of_the_postings() {
+    let journal = probe("booking-residual-in-posting-order");
+    let unbalanced = |line: u32| json!([line, "unbalanced-transaction", null]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            unbalanced(5),
+            unbalanced(10),
+            unbalanced(20),
+            unbalanced(25),
+            unbalanced(31),
+        ])
+    );
+}

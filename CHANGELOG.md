@@ -58,6 +58,8 @@ All notable changes to ledgermill are written here. The format follows
   held, as `bean-check` does.
 - A Beancount posting ledgermill doesn't support no longer hides the journal's own booking errors, nor empties
   the journal when booking leaves its transaction out.
+- Beancount adds up what is left over in the order of the postings, the elided one at its own place: an
+  invalid transaction whose difference shows at the 28th digit was accepted.
 - A Beancount posting which leaves its commodity to the account is still `cannot-infer-currency`, now
   only where the transaction has no error of its own: that error is reported instead.
 - Beancount reports a commodity nothing gives (`7 {GBP}`, `{}`) after a second elided posting and before

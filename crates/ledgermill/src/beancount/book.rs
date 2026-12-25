@@ -283,6 +283,22 @@ fn through_the_crate(
     Ok((rows, origins))
 }
 
+/// Add a weight to the sum of its currency. The first term is the sum as it is: adding it to a
+/// zero would drop the positive exponent of `(50 / 0.5)` (`1.0E+2`). A sum that reaches zero starts
+/// again: the places of the terms before it are forgotten (numbers-and-interpolation.md, "A sum
+/// that reaches zero").
+fn add_weight(sums: &mut HashMap<String, Decimal>, currency: &str, weight: Decimal) {
+    let sum = match sums.get(currency) {
+        Some(sum) => sum.add(&weight),
+        None => weight,
+    };
+    if sum.is_zero() {
+        sums.remove(currency);
+    } else {
+        sums.insert(currency.to_string(), sum);
+    }
+}
+
 pub(super) fn book(
     books: &mut Books,
     date: Day,
@@ -362,22 +378,10 @@ pub(super) fn book(
             .map(|p| (p.units.as_ref(), p.currency.as_deref())),
     );
 
+    // What an elided posting takes is what the others leave.
     let mut sums: HashMap<String, Decimal> = HashMap::default();
-    for s in slots.iter().filter(|s| !s.elided) {
-        let w = weight(s);
-        // The first term is the sum as it is: adding it to a zero would drop the positive exponent
-        // of `(50 / 0.5)` (`1.0E+2`).
-        let sum = match sums.get(&s.group) {
-            Some(sum) => sum.add(&w),
-            None => w,
-        };
-        // A sum that reaches zero starts again: the places of the terms before it are forgotten
-        // (numbers-and-interpolation.md, "A sum that reaches zero").
-        if sum.is_zero() {
-            sums.remove(&s.group);
-        } else {
-            sums.insert(s.group.clone(), sum);
-        }
+    for slot in slots.iter().filter(|s| !s.elided) {
+        add_weight(&mut sums, &slot.group, weight(slot));
     }
     for s in slots.iter_mut().filter(|s| s.elided) {
         let sum = sums.get(&s.group).cloned().unwrap_or_else(Decimal::zero);
@@ -388,13 +392,18 @@ pub(super) fn book(
         };
         s.negative_zero = s.units.is_zero() && value.is_negative();
         s.exact_zero = value.is_zero();
-        let entry = sums.entry(s.group.clone()).or_insert_with(Decimal::zero);
-        *entry = entry.add(&s.units);
     }
 
     // An elided posting whose amount is exactly zero is not kept; one that only rounds to zero
     // stays, as `0.00` or `-0.00` (numbers-and-interpolation.md).
     slots.retain(|s| !(s.elided && s.exact_zero));
+
+    // What is left over is added up again, with every posting in its place, the elided one at its
+    // own: a sum is kept to 28 digits, and its last one depends on the order.
+    let mut sums: HashMap<String, Decimal> = HashMap::default();
+    for slot in &slots {
+        add_weight(&mut sums, &slot.group, weight(slot));
+    }
 
     // Balance: every currency within half of its last written place; none written means exact.
     let mut residuals: Vec<(String, Decimal)> = Vec::new();

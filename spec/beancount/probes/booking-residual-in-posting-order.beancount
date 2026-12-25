@@ -1,0 +1,36 @@
+2026-01-01 open Assets:C
+2026-01-01 open Assets:S
+2026-01-01 open Assets:X
+
+2026-01-04 * "the elided amount written first: left over at the 28th digit"
+  Assets:C
+  Assets:S  8 BBB {0.00000123 USD}
+  Assets:S  0.99 CCC {{100.00 USD}}
+
+2026-01-04 * "written between"
+  Assets:S  8 BBB {0.00000123 USD}
+  Assets:C
+  Assets:S  0.99 CCC {{100.00 USD}}
+
+2026-01-04 * "written last it balances"
+  Assets:S  8 BBB {0.00000123 USD}
+  Assets:S  0.99 CCC {{100.00 USD}}
+  Assets:C
+
+2026-01-04 * "so does a currency written alone"
+  Assets:C  USD
+  Assets:S  0.99 CCC {{100.00 USD}}
+  Assets:S  8 BBB {0.00000123 USD}
+
+2026-01-04 * "one of two currencies an elided posting stands for"
+  Assets:C
+  Assets:S  8 BBB {0.00000123 USD}
+  Assets:S  0.99 CCC {{100.00 USD}}
+  Assets:X  0.99 DDD {{100.00 EUR}}
+
+2026-01-04 * "a sum which reaches zero on the way starts again there"
+  Assets:X  5 USD
+  Assets:X  -5 USD
+  Assets:C
+  Assets:S  8 BBB {0.00000123 USD}
+  Assets:S  0.99 CCC {{100.00 USD}}

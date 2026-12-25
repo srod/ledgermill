@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-532 journals: 229 accepted, 302 rejected, 1 crashed.
+533 journals: 229 accepted, 303 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -137,6 +137,7 @@ How to read it:
 | `spec/beancount/probes/booking-option.beancount` | accepts | |
 | `spec/beancount/probes/booking-price-without-currency.beancount` | rejects | `booking-price-without-currency.beancount:39: Failed to categorize posting 1` |
 | `spec/beancount/probes/booking-refusals-after-errors.beancount` | rejects | `booking-refusals-after-errors.beancount:11: Total price on a posting without units: 10 EUR.` |
+| `spec/beancount/probes/booking-residual-in-posting-order.beancount` | rejects | `booking-residual-in-posting-order.beancount:5: Transaction does not balance: (-0.00000000000000000000000001 USD)` |
 | `spec/beancount/probes/booking-roles-errors.beancount` | rejects | `booking-roles-errors.beancount:10: Amount is zero: "0 AAA"` |
 | `spec/beancount/probes/booking-roles.beancount` | accepts | |
 | `spec/beancount/probes/booking-selectors.beancount` | accepts | |

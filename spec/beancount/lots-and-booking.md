@@ -160,7 +160,7 @@ finding per transaction, the first. The answer is the same on every load.
 
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-commodity-from-account.beancount`, `probes/booking-commodity-nothing-says.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-residual-in-posting-order.beancount`, `probes/booking-commodity-from-account.beancount`, `probes/booking-commodity-nothing-says.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
 
 Command:
 
@@ -204,6 +204,7 @@ spec/beancount/show.sh spec/beancount/probes/booking-roles-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-sold-out-two-open-costs.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-residual-in-posting-order.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-commodity-from-account.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-commodity-nothing-says.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-negative-total-units-left-out.beancount
@@ -1420,4 +1421,65 @@ booking-commodity-from-account.beancount:34: Transaction does not balance: (4 EU
    2026-01-07 * "it does not balance,and is listed in that commodity"
      Assets:W    7 AAA {2 EUR,2026-01-07}
      Assets:C  -10 EUR
+```
+
+booking-residual-in-posting-order:
+
+```text
+bean-check: booking-residual-in-posting-order.beancount:5: Transaction does not balance: (-0.00000000000000000000000001 USD)
+bean-check: booking-residual-in-posting-order.beancount:10: Transaction does not balance: (-0.00000000000000000000000001 USD)
+bean-check: booking-residual-in-posting-order.beancount:20: Transaction does not balance: (-0.00000000000000000000000001 USD)
+bean-check: booking-residual-in-posting-order.beancount:25: Transaction does not balance: (-0.00000000000000000000000001 USD)
+bean-check: booking-residual-in-posting-order.beancount:31: Transaction does not balance: (-0.00000000000000000000000001 USD)
+9ce480,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,6
+9ce480,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,7
+9ce480,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,8
+9e28f5,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,11
+9e28f5,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,12
+9e28f5,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,13
+863938,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,16
+863938,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,17
+863938,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,18
+66ea0b,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,21
+66ea0b,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,22
+66ea0b,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,23
+31e81b,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,26
+31e81b,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,27
+31e81b,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,28
+31e81b,Assets:C,,-99.99999999999999999999999999,EUR,,,,,,,26
+31e81b,Assets:X,,0.99,DDD,101.0101010101010101010101010,EUR,2026-01-04,,,,29
+1cb20f,Assets:X,,5,USD,,,,,,,32
+1cb20f,Assets:X,,-5,USD,,,,,,,33
+1cb20f,Assets:C,,-100.0000098400000000000000000,USD,,,,,,,34
+1cb20f,Assets:S,,8,BBB,0.00000123,USD,2026-01-04,,,,35
+1cb20f,Assets:S,,0.99,CCC,101.0101010101010101010101010,USD,2026-01-04,,,,36
+booking-residual-in-posting-order.beancount:5: Transaction does not balance: (-0.00000000000000000000000001 USD)
+   2026-01-04 * "the elided amount written first: left over at the 28th digit"
+     Assets:C  -100.0000098400000000000000000 USD
+     Assets:S                               8 BBB {0.00000123 USD,2026-01-04}
+     Assets:S                            0.99 CCC {101.0101010101010101010101010 USD,2026-01-04}
+booking-residual-in-posting-order.beancount:10: Transaction does not balance: (-0.00000000000000000000000001 USD)
+   2026-01-04 * "written between"
+     Assets:S                               8 BBB {0.00000123 USD,2026-01-04}
+     Assets:C  -100.0000098400000000000000000 USD
+     Assets:S                            0.99 CCC {101.0101010101010101010101010 USD,2026-01-04}
+booking-residual-in-posting-order.beancount:20: Transaction does not balance: (-0.00000000000000000000000001 USD)
+   2026-01-04 * "so does a currency written alone"
+     Assets:C  -100.0000098400000000000000000 USD
+     Assets:S                            0.99 CCC {101.0101010101010101010101010 USD,2026-01-04}
+     Assets:S                               8 BBB {0.00000123 USD,2026-01-04}
+booking-residual-in-posting-order.beancount:25: Transaction does not balance: (-0.00000000000000000000000001 USD)
+   2026-01-04 * "one of two currencies an elided posting stands for"
+     Assets:C  -100.0000098400000000000000000 USD
+     Assets:S                               8 BBB {0.00000123 USD,2026-01-04}
+     Assets:S                            0.99 CCC {101.0101010101010101010101010 USD,2026-01-04}
+     Assets:C  -99.99999999999999999999999999 EUR
+     Assets:X                            0.99 DDD {101.0101010101010101010101010 EUR,2026-01-04}
+booking-residual-in-posting-order.beancount:31: Transaction does not balance: (-0.00000000000000000000000001 USD)
+   2026-01-04 * "a sum which reaches zero on the way starts again there"
+     Assets:X                               5 USD
+     Assets:X                              -5 USD
+     Assets:C  -100.0000098400000000000000000 USD
+     Assets:S                               8 BBB {0.00000123 USD,2026-01-04}
+     Assets:S                            0.99 CCC {101.0101010101010101010101010 USD,2026-01-04}
 ```
