@@ -112,6 +112,7 @@ fn scoped(value: &parser::ScopedExprValue) -> (&parser::ExprValue, bool) {
 /// A posting, or the construct that makes it unreadable for now.
 fn posting(
     p: &parser::Spanned<parser::Posting<'_>>,
+    text: &str,
     starts: &[usize],
     found: &Expressions,
 ) -> Result<RawPosting, Unsupported> {
@@ -141,6 +142,10 @@ fn posting(
         }
         None => None,
     };
+    // A price without a number does not say whether it is a total one, which only matters with
+    // no units: the text does.
+    let total_with_no_number =
+        |at: usize| units.is_none() && text.get(at..).is_some_and(|price| price.starts_with("@@"));
     let price = match p.price_annotation() {
         None => None,
         Some(spec) => Some(match spec.item() {
@@ -162,12 +167,12 @@ fn posting(
             }
             parser::PriceSpec::BareCurrency(currency) => RawPrice {
                 number: None,
-                total: false,
+                total: total_with_no_number(spec.span().start),
                 currency: Some(currency.to_string()),
             },
             parser::PriceSpec::Unspecified => RawPrice {
                 number: None,
-                total: false,
+                total: total_with_no_number(spec.span().start),
                 currency: None,
             },
         }),
@@ -742,7 +747,7 @@ pub(super) fn read(
                     // those below (spec/beancount/number-expressions.md).
                     errors.extend(
                         t.postings()
-                            .filter_map(|p| posting(p, &starts, &found).ok())
+                            .filter_map(|p| posting(p, &normalized, &starts, &found).ok())
                             .filter(|p| p.line < failing)
                             .flat_map(|p| {
                                 super::book::said_on_reading(&p).map(move |reason| ParseIssue {
@@ -766,7 +771,7 @@ pub(super) fn read(
                 let mut postings = Vec::new();
                 let mut refused = None;
                 for p in t.postings() {
-                    match posting(p, &starts, &found) {
+                    match posting(p, &normalized, &starts, &found) {
                         Ok(p) => postings.push(p),
                         Err(construct) => {
                             refused = Some(construct);

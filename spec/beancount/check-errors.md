@@ -148,7 +148,9 @@ price (`@` or `@@`) **writes a currency**, the two being different. A total pric
   in EUR does not balance.
 - **No error for a total price on units left out** (`AAA {2 EUR} @@ 9 USD`): the reference rejects that price first
   (`Total price on a posting without units`) and reads the posting without it
-  (`cost-price-currency-total-units-left-out`).
+  (`cost-price-currency-total-units-left-out`). So is one without a number (`@@ USD`, `@@ EUR`, with a cost or without,
+  `cost-price-currency-total-units-left-out-bare`); a single `@ USD` there is kept, and is the error. ledgermill reports
+  the rejection as `cannot-infer-units`.
 
 It is found while the file is read, like a price written with a minus sign (check-order.md, step 1): it comes before
 every booking error, and is reported even for a transaction that an unreadable line spoils. A negative price in
@@ -232,7 +234,8 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/cost-price-currency-no-cost-currency.beancount`, `probes/cost-price-currency-units.beancount`,
 `probes/cost-price-currency-methods.beancount`, `probes/cost-price-currency-order.beancount`,
 `probes/cost-price-currency-syntax.beancount`, `probes/cost-price-currency-implicit.beancount`,
-`probes/cost-price-currency-sellgains.beancount`, `probes/cost-price-currency-total-units-left-out.beancount`, `probes/cost-price-currency-syntax-forms.beancount`, and, for forms ledgermill refuses,
+`probes/cost-price-currency-sellgains.beancount`, `probes/cost-price-currency-total-units-left-out.beancount`,
+`probes/cost-price-currency-total-units-left-out-bare.beancount`, `probes/cost-price-currency-syntax-forms.beancount`, and, for forms ledgermill refuses,
 `probes/refused/cost-price-currency-{price-number,total-only,price-without-currency,average}.beancount`
 
 Command:
@@ -276,6 +279,7 @@ spec/beancount/show.sh spec/beancount/probes/cost-price-currency-implicit.beanco
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-sellgains.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-total-units-left-out.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax-forms.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-total-units-left-out-bare.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-number.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-total-only.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-without-currency.beancount
@@ -796,6 +800,21 @@ bean-check: cost-price-currency-total-units-left-out.beancount:23: Cost and pric
 22effd,transaction,14,2026-01-03,*,,"total price,units left out"
 4e3b29,transaction,18,2026-01-05,*,,"negative total price,units left out"
 7f3c09,transaction,22,2026-01-06,*,,"negative price in another currency,units written"
+```
+
+cost-price-currency-total-units-left-out-bare (the reference's message has two spaces where the number is not):
+
+```text
+bean-check: cost-price-currency-total-units-left-out-bare.beancount:16: Total price on a posting without units:  USD.
+bean-check: cost-price-currency-total-units-left-out-bare.beancount:20: Total price on a posting without units:  EUR.
+bean-check: cost-price-currency-total-units-left-out-bare.beancount:24: Total price on a posting without units:  USD.
+bean-check: cost-price-currency-total-units-left-out-bare.beancount:28: Total price on a posting without units:  USD.
+bean-check: cost-price-currency-total-units-left-out-bare.beancount:27: Transaction does not balance: (6 EUR)
+410a52,transaction,9,2026-01-02,*,,
+2803fc,transaction,15,2026-01-03,*,,a currency other than the cost's
+9cf486,transaction,19,2026-01-04,*,,the cost's currency
+3106fc,transaction,23,2026-01-05,*,,"glued,on a flagged posting"
+59b07b,transaction,27,2026-01-06,*,,no cost
 ```
 
 cost-price-currency-syntax-forms:

@@ -113,6 +113,27 @@ fn a_total_price_on_units_left_out_is_dropped_before_the_currencies_are_compared
 }
 
 #[test]
+fn a_total_price_without_a_number_on_units_left_out_is_dropped_too() {
+    assert_eq!(
+        found("cost-price-currency-total-units-left-out-bare"),
+        json!([
+            booking(16, "cannot-infer-units"),
+            booking(20, "cannot-infer-units"),
+            booking(24, "cannot-infer-units"),
+            booking(28, "cannot-infer-units"),
+            [27, "unbalanced-transaction", null],
+        ])
+    );
+    let rows = rows("cost-price-currency-total-units-left-out-bare");
+    for line in [16, 20, 24] {
+        let row = format!("{line} Assets:");
+        let row = rows.iter().find(|r| r.starts_with(&row)).unwrap();
+        assert!(row.contains(" -3 AAA {2 EUR"), "{row}");
+        assert!(!row.contains(" @ "), "{row}");
+    }
+}
+
+#[test]
 fn every_booking_method_reports_the_currencies() {
     assert_eq!(
         found("cost-price-currency-methods"),
