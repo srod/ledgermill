@@ -282,6 +282,14 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         postings.push({ ...p, total, text: p.leftOut === "units" ? "" : written(p.units), weight });
         weights.set(p.currency, (weights.get(p.currency) ?? 0) + weight);
       };
+      /** The last posting has no cost: where it is written with a total price, that is what it weighs. */
+      const weighTotal = () => {
+        const last = postings[postings.length - 1] as Posting;
+        if (last.total === undefined) return;
+        const weight = Math.sign(last.units) * last.total * 100;
+        weights.set(last.currency, (weights.get(last.currency) as number) - last.weight + weight);
+        last.weight = weight;
+      };
       const somePrice = () => (chance(0.35) ? pick(PRICES) : null);
       /** A cent more or less for a number to work out to absorb, so that it doesn't divide; none beside a small weight. */
       const nudge = (units: number, cost: number) => (Math.abs(units * cost) > 10 * ONE && chance(0.35) ? pick([-ONE, ONE]) : 0);
@@ -620,6 +628,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         const leftOut = canLeaveOut(currency) && chance(0.5) ? "units" : undefined;
         if (leftOut) missing.add(currency);
         write({ account, commodity, units, cost: "", price, currency, leftOut }, units * price);
+        weighTotal();
       };
 
       /** A posting which names no commodity where the account doesn't hold exactly one. */
@@ -758,12 +767,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
           const account = chance(0.4) && !single.has(picked) ? picked : "Assets:Cash";
           const currency = pick(COST_CURRENCIES);
           write({ account, commodity: "JPY", units, cost: "", price, currency }, units * price);
-          const last = postings[postings.length - 1] as Posting;
-          if (last.total !== undefined) {
-            const weight = Math.sign(units) * last.total * 100;
-            weights.set(currency, (weights.get(currency) as number) - last.weight + weight);
-            last.weight = weight;
-          }
+          weighTotal();
           made.push("foreign cash at a small rate or a total");
         }
         // Plain units written with their own places, which round units left out of the same commodity.

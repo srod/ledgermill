@@ -367,12 +367,14 @@ About one journal in five has one or two invalid transactions on purpose (too ma
 currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
 currency groups). Of the others, one in eight has a transaction that does not balance, followed by a sale from what it sold, and
 some have no units at a cost: the reference still books these, so the rows are compared when the first error agrees. bean-check
-decides what is valid, not the model. The comparison is that of `--beancount`; for a journal both reject whose lists are not
-compared, one side listing no transaction at all while the other lists some is a FAIL too. The summary adds three lines:
+decides what is valid, not the model. The comparison is that of `--beancount`. A journal both reject whose lists are not
+compared is a FAIL too when only one side lists no transaction at all; bean-query may list a single one which ledgermill leaves
+out, and a file ledgermill's parser gives up on is not checked for this. The summary adds four lines:
 `booking journals:` with how many are distinct and each shape as `times (journals)` (times: postings or
 transactions written with it, of those the model expects to book, and for `invalid:` the transactions meant to fail; journals:
 how many have it); `accepted by bean-check: N of M`, with how many of the journals meant to be valid it rejects and how many
-rejected ones had their rows compared too; and `known differences, counted apart`. Only accepted journals have their prices,
+rejected ones had their rows compared too; `the same values in other digits, counted apart`; and `known differences, counted
+apart`. Only accepted journals have their prices,
 cost, value and holdings compared.
 
 Known differences each have a ticket of their own. This mode, and no other, reads the numbers of the rows, prices, cost, value

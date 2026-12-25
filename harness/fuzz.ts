@@ -1258,7 +1258,7 @@ try {
     // `--booking` reads numbers by value: the digits differ there for a reason of their own.
     const c: Comparison = await compareAll(paths, false, queries, { holdings: asked, byValue: bookings !== null });
     if (c.accepted) accepted++;
-    else if (meantValid && !c.raw.note.startsWith(CRASHED)) rejected++;
+    else if (c.accepted === false && meantValid && !c.raw.note.startsWith(CRASHED)) rejected++;
     // A long run prints nothing else while it passes.
     if (bookings && k % 25 === 24) console.error(`booking (seed ${seed}): ${k + 1} of ${count}`);
     const differences = bookings ? await knownDifferences(paths[0] as string, c) : null;
