@@ -2,17 +2,20 @@
 //! `limabean-booking` (matches reductions to lots). Both are our forks, pinned by commit.
 //!
 //! Nothing outside this module names a type of either crate: they come in as text and plain
-//! values and go out as the plain values of `plain.rs`. Numbers are `rust_decimal::Decimal` here
-//! because the booking crate needs it; they cross the seam as `pydec::Num`.
+//! values and go out as the plain values of `plain.rs`. The parser gives `rust_decimal::Decimal`, the
+//! booking crate computes with [`Figure`]; numbers cross the seam as `pydec::Num`.
 //!
 //! Only the booking algorithm is taken from the booking crate. Every figure that reaches the
-//! output (per-unit prices, interpolated amounts) is derived by `book.rs`, because the crate's
-//! arithmetic differs from the reference tool's (spec/beancount/numbers-and-interpolation.md).
+//! output from a written figure (per-unit prices, interpolated amounts) is derived by `book.rs`;
+//! what the crate works out it computes with the reference tool's arithmetic
+//! (spec/beancount/numbers-and-interpolation.md).
 
+use super::book::fewest_places;
 use super::expr::Expressions;
+use super::figure::Figure;
 use super::plain::{
     BookFailure, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting,
-    RawPrice, RawTransaction, Read, Row,
+    RawPrice, RawTransaction, Read, Row, Written,
 };
 use super::pydec::Num as Number;
 use super::tag_lines::{self, is_posting_line};
@@ -23,6 +26,7 @@ use beancount_parser_lima as parser;
 use beancount_parser_lima::Report;
 use foldhash::HashMap;
 use limabean_booking as booking;
+use limabean_booking::Number as _;
 use std::cell::OnceCell;
 use std::sync::Arc;
 
@@ -168,14 +172,16 @@ fn posting(
             },
         }),
     };
-    // A price to work out next to a cost is not mapped by the reference (nor by us).
-    if cost.is_some()
-        && price
-            .as_ref()
-            .is_some_and(|p| p.number.is_none() || p.currency.is_none())
-    {
-        return Err(Unsupported::InferredPrice);
-    }
+    let total_without_units = price
+        .as_ref()
+        .filter(|x| units.is_none() && x.total)
+        .map(|x| {
+            if x.number.as_ref().is_some_and(Number::is_negative) {
+                Written::Negative
+            } else {
+                Written::NotNegative
+            }
+        });
     Ok(RawPosting {
         account: owned(p.account().item()),
         flag: p.flag().map(|f| flag_char(*f.item())),
@@ -183,7 +189,8 @@ fn posting(
         units,
         currency: p.currency().map(|c| owned(c.item())),
         cost,
-        price,
+        price: price.filter(|_| total_without_units.is_none()),
+        total_without_units,
     })
 }
 
@@ -507,7 +514,7 @@ fn fingerprint(
 
 /// The prices written with a minus sign in a file that does not read, on the lines no other
 /// error is on: the reference reports them with the parser's errors, in file order (the postings
-/// of a file that reads are looked at after, `book::negative_prices`).
+/// of a file that reads are looked at after, `book::said_on_reading`).
 fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
     super::text::negative_price_lines(text)
         .into_iter()
@@ -515,7 +522,7 @@ fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue
         .map(|line| ParseIssue {
             line,
             reason: "a price written with a minus sign".into(),
-            kind: IssueKind::NegativePrice,
+            kind: IssueKind::Booking(BookingReason::NegativePrice),
         })
         .collect()
 }
@@ -731,16 +738,18 @@ pub(super) fn read(
             match directive.variant() {
                 parser::DirectiveVariant::Transaction(t) => {
                     left_out.extend(t.postings().map(|p| line_of(&starts, p.span().start)));
-                    // The negative prices above the failing line are reported, those below are not
-                    // (spec/beancount/number-expressions.md).
+                    // What is said of the postings above the failing line is reported, not of
+                    // those below (spec/beancount/number-expressions.md).
                     errors.extend(
                         t.postings()
                             .filter_map(|p| posting(p, &starts, &found).ok())
-                            .filter(|p| p.line < failing && super::book::has_negative_price(p))
-                            .map(|p| ParseIssue {
-                                line: p.line,
-                                reason: "a price written with a minus sign".into(),
-                                kind: IssueKind::NegativePrice,
+                            .filter(|p| p.line < failing)
+                            .flat_map(|p| {
+                                super::book::said_on_reading(&p).map(move |reason| ParseIssue {
+                                    line: p.line,
+                                    reason: String::new(),
+                                    kind: IssueKind::Booking(reason),
+                                })
                             }),
                     );
                 }
@@ -889,14 +898,25 @@ pub(super) fn read(
 
 // ───────────── booking ─────────────
 
-/// One posting handed to the booking algorithm. The numbers are already per unit.
+/// One posting handed to the booking algorithm, what it leaves out still open. The numbers are
+/// per unit.
 #[derive(Debug, Clone)]
 pub(super) struct Feed {
     pub account: String,
     pub units: Option<Number>,
     pub currency: Option<String>,
     pub cost: Option<FeedCost>,
-    pub price: Option<(Number, String)>,
+    pub price: Option<FeedPrice>,
+    /// Why the posting is refused, if booking finds no error of the journal's own.
+    pub refused: Option<Unsupported>,
+    /// Added for one currency of an elided posting.
+    pub stands_in: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct FeedPrice {
+    pub per_unit: Option<Number>,
+    pub currency: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -914,34 +934,23 @@ impl booking::BookingTypes for Types {
     type Account = Arc<str>;
     type Date = Day;
     type Currency = Arc<str>;
-    type Number = rust_decimal::Decimal;
+    type Number = Figure;
     type Label = Arc<str>;
-}
-
-/// For the crate, which only matches lots and tests balance with it: more than 28 places are
-/// rounded away (`rust_decimal` holds no more).
-fn to_decimal(n: &Number) -> Option<rust_decimal::Decimal> {
-    let n = if n.places() > 28 {
-        n.quantized(28)
-    } else {
-        n.clone()
-    };
-    let (mantissa, places) = n.scaled_i128()?;
-    rust_decimal::Decimal::try_from_i128_with_scale(mantissa, places).ok()
 }
 
 #[derive(Debug, Clone)]
 struct PostingIn {
     account: Arc<str>,
-    units: Option<rust_decimal::Decimal>,
+    units: Option<Figure>,
     currency: Option<Arc<str>>,
     cost: Option<CostIn>,
     price: Option<PriceIn>,
+    stands_in: bool,
 }
 
 #[derive(Debug, Clone)]
 struct CostIn {
-    per_unit: Option<rust_decimal::Decimal>,
+    per_unit: Option<Figure>,
     currency: Option<Arc<str>>,
     date: Option<Day>,
     label: Option<Arc<str>>,
@@ -949,8 +958,8 @@ struct CostIn {
 
 #[derive(Debug, Clone)]
 struct PriceIn {
-    per_unit: rust_decimal::Decimal,
-    currency: Arc<str>,
+    per_unit: Option<Figure>,
+    currency: Option<Arc<str>>,
 }
 
 impl booking::PostingSpec for PostingIn {
@@ -962,7 +971,7 @@ impl booking::PostingSpec for PostingIn {
         self.account.clone()
     }
 
-    fn units(&self) -> Option<rust_decimal::Decimal> {
+    fn units(&self) -> Option<Figure> {
         self.units
     }
 
@@ -977,6 +986,10 @@ impl booking::PostingSpec for PostingIn {
     fn price(&self) -> Option<&PriceIn> {
         self.price.as_ref()
     }
+
+    fn stands_in_for_auto(&self) -> bool {
+        self.stands_in
+    }
 }
 
 impl booking::CostSpec for CostIn {
@@ -986,11 +999,11 @@ impl booking::CostSpec for CostIn {
         self.date
     }
 
-    fn per_unit(&self) -> Option<rust_decimal::Decimal> {
+    fn per_unit(&self) -> Option<Figure> {
         self.per_unit
     }
 
-    fn total(&self) -> Option<rust_decimal::Decimal> {
+    fn total(&self) -> Option<Figure> {
         None
     }
 
@@ -1010,37 +1023,55 @@ impl booking::CostSpec for CostIn {
 impl booking::PriceSpec for PriceIn {
     type Types = Types;
 
-    fn per_unit(&self) -> Option<rust_decimal::Decimal> {
-        Some(self.per_unit)
+    fn per_unit(&self) -> Option<Figure> {
+        self.per_unit
     }
 
-    fn total(&self) -> Option<rust_decimal::Decimal> {
+    fn total(&self) -> Option<Figure> {
         None
     }
 
     fn currency(&self) -> Option<Arc<str>> {
-        Some(self.currency.clone())
+        self.currency.clone()
     }
 }
 
-/// The reference tool's default tolerance rule, as the booking crate reads it. `book.rs` makes
-/// its own balance check, so the multiplier only matters for lot matching.
+/// What the booking crate asks of the reference tool's arithmetic, beyond that of [`Figure`]. Its
+/// default tolerance is half of the last place written, and none where no place is written; the
+/// crate uses it for the figures it works out, and `book.rs` judges the balance itself.
 #[derive(Debug, Clone)]
-struct Tolerance {
-    multiplier: rust_decimal::Decimal,
-    /// What a currency with no decimal place written may be off by; `None` means exact.
-    default: Option<rust_decimal::Decimal>,
+struct Reference<'a> {
+    /// The places units left out of each commodity are rounded to.
+    places: HashMap<&'a str, u32>,
 }
 
-impl booking::Tolerance for Tolerance {
+impl booking::Tolerance for Reference<'_> {
     type Types = Types;
 
-    fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<rust_decimal::Decimal> {
-        self.default
+    /// The product as it is: the crate would round it to the places of the units.
+    fn weight(&self, units: Figure, per_unit: Figure) -> Option<Figure> {
+        units.checked_mul(per_unit)
     }
 
-    fn inferred_tolerance_multiplier(&self) -> Option<rust_decimal::Decimal> {
-        Some(self.multiplier)
+    fn units_left_out(
+        &self,
+        weight: Figure,
+        per_unit: Figure,
+        currency: Option<&Arc<str>>,
+    ) -> Option<Figure> {
+        let units = weight.checked_div(per_unit)?;
+        match currency.and_then(|c| self.places.get(&**c)) {
+            Some(&places) => units.rounded_to(places),
+            None => Some(units),
+        }
+    }
+
+    fn inferred_tolerance_default(&self, _currency: &Arc<str>) -> Option<Figure> {
+        None
+    }
+
+    fn inferred_tolerance_multiplier(&self) -> Option<Figure> {
+        Some(Figure::new(5, 1))
     }
 }
 
@@ -1049,9 +1080,6 @@ fn failure(error: &booking::BookingError) -> BookFailure {
     match error {
         E::Transaction(T::UnsupportedBookingMethod(..)) => {
             BookFailure::Booking(BookingReason::UnsupportedBookingMethod)
-        }
-        E::Transaction(T::TooManyMissingNumbers) => {
-            BookFailure::Booking(BookingReason::TooManyMissingNumbers)
         }
         E::Transaction(T::Unbalanced(_)) => BookFailure::Booking(BookingReason::Unbalanced),
         E::Transaction(T::CannotDetermineCurrencyForBalancing) => {
@@ -1092,8 +1120,12 @@ fn failure(error: &booking::BookingError) -> BookFailure {
         // No probe journal produces these (ordinary shapes are caught earlier, the others make the
         // reference crash), so they keep the transaction's line rather than a guess.
         E::Posting(_, P::CannotInferUnits) => BookFailure::Booking(BookingReason::CannotInferUnits),
-        E::Posting(_, P::CannotInferAnything) => {
-            BookFailure::Booking(BookingReason::CannotInferAnything)
+        // Nothing says which currency group it is in: the reference fails to categorize it.
+        E::Posting(at, P::CannotInferAnything) => {
+            BookFailure::OnPosting(BookingReason::CannotInferCurrency, *at)
+        }
+        E::Posting(at, P::TooManyMissingNumbers) => {
+            BookFailure::OnPosting(BookingReason::TooManyMissingNumbers, *at)
         }
         E::Posting(_, P::CannotInferPricePerUnit | P::CannotInferPrice) => {
             BookFailure::Booking(BookingReason::CannotInferPrice)
@@ -1104,30 +1136,18 @@ fn failure(error: &booking::BookingError) -> BookFailure {
     }
 }
 
+/// The rows of a booked transaction, and the currencies of its groups in the order they were
+/// booked: the order the reference lists the postings in. A group may have no row.
+pub(super) struct Rows {
+    pub rows: Vec<Row>,
+    pub currencies: Vec<String>,
+}
+
 /// What each account holds, from the transactions booked so far.
 pub(super) struct Books {
     inventory: HashMap<Arc<str>, booking::Positions<Types>>,
-    /// The cost of each lot as first written (the crate keeps it as `rust_decimal`, which loses
-    /// the exponent the output shows). Keyed by account, cost currency, date, label and value.
-    costs: HashMap<(String, String, Day, Option<String>, String), Number>,
     methods: HashMap<String, Method>,
     default: Method,
-}
-
-fn cost_key(
-    account: &str,
-    currency: &str,
-    date: Day,
-    label: Option<&str>,
-    per_unit: &rust_decimal::Decimal,
-) -> (String, String, Day, Option<String>, String) {
-    (
-        account.to_string(),
-        currency.to_string(),
-        date,
-        label.map(str::to_string),
-        per_unit.normalize().to_string(),
-    )
 }
 
 fn booking_method(m: Method) -> Option<booking::Booking> {
@@ -1147,7 +1167,6 @@ impl Books {
     pub(super) fn new(methods: HashMap<String, Method>, default: Method) -> Books {
         Books {
             inventory: HashMap::default(),
-            costs: HashMap::default(),
             methods,
             default,
         }
@@ -1162,19 +1181,6 @@ impl Books {
         self.method_of(account) == Method::Average
     }
 
-    /// Whether a posting of these units adds a lot: the account holds none of the commodity with
-    /// the opposite sign (which the posting would reduce).
-    pub(super) fn adds_lot(&self, account: &str, currency: &str, units: &Number) -> bool {
-        let negative = units.is_negative();
-        self.inventory.get(account).is_none_or(|positions| {
-            !positions.iter().any(|p| {
-                &*p.currency == currency
-                    && !p.units.is_zero()
-                    && p.units.is_sign_negative() != negative
-            })
-        })
-    }
-
     /// Book the postings of a transaction that has no cost and no price, without the booking
     /// crate: every posting has its units and currency, except for at most one that has nothing
     /// and then every other posting is in one currency. The crate would give each posting as
@@ -1182,13 +1188,13 @@ impl Books {
     /// nothing when that is within half the finest place written), and add the units to what each
     /// account holds; this does the same. `None` when the transaction is not of that shape or
     /// the crate would refuse a number, and the crate then takes it.
-    pub(super) fn book_plain(&mut self, postings: &[RawPosting]) -> Option<Vec<Row>> {
+    pub(super) fn book_plain(&mut self, postings: &[RawPosting]) -> Option<Rows> {
         let mut elided = None;
         let mut first: Option<&str> = None;
         let mut several = false;
         // Every number as the crate would be given it: nothing is changed before all are known.
         let mut units = Vec::with_capacity(postings.len());
-        let mut sum = rust_decimal::Decimal::ZERO;
+        let mut sum = Figure::zero();
         // The finest place written, which sets what is too small to leave over.
         let mut places: Option<u32> = None;
         for (i, p) in postings.iter().enumerate() {
@@ -1197,7 +1203,7 @@ impl Books {
             }
             match (&p.units, &p.currency) {
                 (Some(written), Some(own)) => {
-                    let d = to_decimal(written)?;
+                    let d = Figure::of(written)?;
                     sum = sum.checked_add(d)?;
                     if d.scale() > 0 {
                         places = Some(places.map_or(d.scale(), |finest| finest.min(d.scale())));
@@ -1210,7 +1216,7 @@ impl Books {
                 }
                 (None, None) if elided.is_none() => {
                     elided = Some(i);
-                    units.push(rust_decimal::Decimal::ZERO);
+                    units.push(Figure::zero());
                 }
                 _ => return None,
             }
@@ -1221,17 +1227,10 @@ impl Books {
                 return None;
             }
             let beyond = match places {
-                Some(places) => {
-                    let half = rust_decimal::Decimal::new(5, 1);
-                    sum.abs() >= rust_decimal::Decimal::new(1, places).checked_mul(half)?
-                }
-                None => !sum.is_zero(),
+                Some(places) => sum.abs() >= Figure::new(5, places.checked_add(1)?),
+                None => sum != Figure::zero(),
             };
-            let left = if beyond {
-                -sum
-            } else {
-                rust_decimal::Decimal::ZERO
-            };
+            let left = if beyond { -sum } else { Figure::zero() };
             *units.get_mut(at)? = left;
         }
         let mut rows = Vec::with_capacity(postings.len());
@@ -1261,190 +1260,135 @@ impl Books {
                     method,
                 )
                 .ok()?;
-            // As written, not through `rust_decimal`: the result of an expression can have
-            // more places than it holds.
             rows.push(Row {
                 origin,
-                units: p.units.clone().unwrap_or_else(|| number(units)),
+                units: p.units.clone().unwrap_or_else(|| units.num()),
                 currency: own.to_string(),
                 lot: None,
+                price: None,
             });
         }
         for (account, positions) in staged {
             self.inventory.insert(Arc::from(account), positions);
         }
-        Some(rows)
+        // Without a cost or a price the groups are the currencies, in the order written; an
+        // elided posting takes the only one there is.
+        let mut currencies: Vec<String> = Vec::new();
+        for currency in postings.iter().filter_map(|p| p.currency.as_ref()) {
+            if !currencies.contains(currency) {
+                currencies.push(currency.clone());
+            }
+        }
+        Some(Rows { rows, currencies })
     }
 
     /// Book one transaction's postings; on success the inventory moves on.
-    pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Vec<Row>, BookFailure> {
+    pub(super) fn book(&mut self, date: Day, feed: &[Feed]) -> Result<Rows, BookFailure> {
         // Refuse AVERAGE here, before any call that could reach the crate's `todo!`.
         if let Some(f) = feed.iter().find(|f| self.averages(&f.account)) {
             return Err(BookFailure::Average(f.account.clone()));
         }
-        // A lot added here shows the cost as written, even when an equal lot is held with other
-        // digits; a reduction shows the digits of the lot held.
-        let adds: Vec<bool> = feed
-            .iter()
-            .map(|f| match (&f.cost, &f.units, &f.currency) {
-                (Some(_), Some(units), Some(currency)) => {
-                    self.adds_lot(&f.account, currency, units)
-                }
-                _ => false,
-            })
-            .collect();
         let postings: Vec<PostingIn> = feed
             .iter()
             .map(to_posting)
             .collect::<Option<_>>()
             .ok_or(BookFailure::TooPrecise)?;
-        // A negative posting with a cost, in an account that holds none of its commodity, adds a
-        // negative lot; the crate would call it a reduction of a missing lot. A zero position of
-        // that commodity makes it an addition (spec/beancount/lots-and-booking.md).
-        for (f, p) in feed.iter().zip(&postings) {
-            let (Some(currency), Some(_), Some(units)) = (&p.currency, &f.cost, &p.units) else {
-                continue;
-            };
-            if units.is_sign_negative() {
-                let positions = self.inventory.entry(p.account.clone()).or_default();
-                if !positions.iter().any(|pos| &pos.currency == currency) {
-                    positions
-                        .accumulate(
-                            rust_decimal::Decimal::ZERO,
-                            currency.clone(),
-                            None,
-                            booking::Booking::Strict,
-                        )
-                        .map_err(|_| BookFailure::TooPrecise)?;
-                }
-            }
-        }
         let refs: Vec<&PostingIn> = postings.iter().collect();
         let inventory = &self.inventory;
         let lookup = |account: Arc<str>| inventory.get(&account);
         let method = |account: Arc<str>| {
             booking_method(self.method_of(&account)).unwrap_or(booking::Booking::Strict)
         };
-        let half = rust_decimal::Decimal::new(5, 1);
-        let strict = Tolerance {
-            multiplier: half,
-            default: None,
+        // Not `booking::book`, which refuses an unbalanced transaction: `book.rs` decides what is
+        // unbalanced, and such a transaction is still listed and reported (balancing.md).
+        let reference = Reference {
+            places: fewest_places(
+                feed.iter()
+                    .map(|f| (f.units.as_ref(), f.currency.as_deref())),
+            ),
         };
-        let mut result = booking::book(date, &refs, &strict, lookup, method);
-        if let Err(booking::BookingError::Transaction(
-            booking::TransactionBookingError::Unbalanced(_),
-        )) = &result
-        {
-            // The crate's balance check differs from ours at its edges; ours decides, so book
-            // again with the check out of the way. An unbalanced transaction is still listed and
-            // reported (balancing.md), whatever the size of its residual, so the tolerance is the
-            // largest `Decimal`. The crate scales the multiplier by `10^-places`, which is why a
-            // smaller constant gave up on residuals far below the `Decimal` limit. The scaling
-            // only shrinks it, so the largest value cannot overflow. A residual of about `1e28`
-            // made of whole-number weights, next to an amount with decimals, is still refused.
-            let loose = Tolerance {
-                multiplier: rust_decimal::Decimal::MAX,
-                default: Some(rust_decimal::Decimal::MAX),
-            };
-            result = booking::book(date, &refs, &loose, lookup, method);
-        }
-        let booked = result.map_err(|e| failure(&e))?;
-        // Remember the written cost of every new lot before looking any up.
-        for f in feed {
-            let Some(cost) = &f.cost else { continue };
-            let (Some(per_unit), Some(currency)) = (&cost.per_unit, &cost.currency) else {
-                continue;
-            };
-            if let Some(value) = to_decimal(per_unit) {
-                let key = cost_key(
-                    &f.account,
-                    currency,
-                    cost.date.unwrap_or(date),
-                    cost.label.as_deref(),
-                    &value,
-                );
-                self.costs.entry(key).or_insert_with(|| per_unit.clone());
+        let booking::BookingsAndResiduals {
+            bookings: booked,
+            reducing,
+            currencies,
+            ..
+        } = booking::book_with_residuals(date, &refs, &reference, lookup, method).map_err(|e| {
+            use booking::{BookingError as E, PostingBookingError as P};
+            // No price can be worked out for no units: the failure is the refusal's own.
+            match e {
+                E::Posting(at, P::CannotInferPricePerUnit) => feed
+                    .get(at)
+                    .and_then(|f| f.refused)
+                    .map_or_else(|| failure(&e), BookFailure::Unsupported),
+                e => failure(&e),
             }
+        })?;
+        if let Some(refused) = feed.iter().find_map(|f| f.refused) {
+            return Err(BookFailure::Unsupported(refused));
         }
         let mut rows = Vec::new();
         for (origin, p) in booked.interpolated_postings.iter().enumerate() {
             let units_currency = p.currency.to_string();
+            let fed = feed.get(origin);
+            // Units left out with nothing left for them: at a price no row, as at a cost, where
+            // booking gives no lot for them.
+            if p.price.is_none()
+                && p.units.sign().is_none()
+                && fed.is_some_and(|f| f.units.is_none() && f.price.is_some())
+            {
+                continue;
+            }
+            // A price as written, its missing parts as booking worked them out.
+            let price = fed.and_then(|f| f.price.as_ref()).and_then(|written| {
+                let worked_out = p.price.as_ref();
+                let per_unit = match &written.per_unit {
+                    Some(number) => number.clone(),
+                    None => worked_out?.per_unit.num().abs(),
+                };
+                let currency = match &written.currency {
+                    Some(currency) => currency.clone(),
+                    None => worked_out?.currency.to_string(),
+                };
+                Some((per_unit, currency))
+            });
             match &p.cost {
                 Some(costs) => {
-                    let account = feed.get(origin).map_or("", |f| f.account.as_str());
-                    let mut lots: Vec<_> = costs.iter().collect();
-                    // The crate lists the lots in its own order (oldest first) when a sale takes
-                    // everything held; the reference lists them in the order they were consumed,
-                    // and the sort is stable, so equal lots keep the order given.
-                    if adds.get(origin) != Some(&true) {
-                        match self.method_of(account) {
-                            Method::Fifo => lots.sort_by_key(|(_, c)| c.date),
-                            Method::Lifo => lots.sort_by_key(|(_, c)| std::cmp::Reverse(c.date)),
-                            Method::Hifo => {
-                                lots.sort_by_key(|(_, c)| std::cmp::Reverse(c.per_unit))
-                            }
-                            _ => {}
-                        }
-                    }
-                    for (cost_currency, c) in lots {
-                        let label = c.label.as_ref().map(|l| l.to_string());
-                        let key = cost_key(
-                            account,
-                            cost_currency.as_ref(),
-                            c.date,
-                            label.as_deref(),
-                            &c.per_unit,
-                        );
-                        // Every new lot was written or filled in by `book.rs` and remembered above.
-                        let written = feed
-                            .get(origin)
-                            .and_then(|f| f.cost.as_ref())
-                            .and_then(|c| c.per_unit.clone())
-                            .filter(|_| adds.get(origin) == Some(&true));
-                        let per_unit = match written {
-                            Some(written) => written,
-                            None => self
-                                .costs
-                                .get(&key)
-                                .cloned()
-                                .ok_or(BookFailure::Unsupported(Unsupported::InferredCost))?,
-                        };
-                        // A lot added by a posting is that posting's units as written.
-                        let units = match (adds.get(origin), feed.get(origin)) {
-                            (Some(true), Some(f)) => f.units.clone(),
-                            _ => None,
-                        };
+                    // A lot added here has the posting's own cost and units; a reduction has
+                    // those of the lot held. Under NONE booking no lot is matched.
+                    let opened = reducing.get(origin) == Some(&false);
+                    for (cost_currency, c) in costs.iter() {
+                        let units = fed.filter(|_| opened).and_then(|f| f.units.clone());
                         rows.push(Row {
                             origin,
-                            units: units.unwrap_or_else(|| number(c.units)),
+                            units: units.unwrap_or_else(|| c.units.num()),
                             currency: units_currency.clone(),
                             lot: Some(Lot {
-                                per_unit,
+                                per_unit: c.per_unit.num(),
                                 currency: cost_currency.to_string(),
                                 date: c.date,
                                 label: c.label.as_ref().map(|l| l.to_string()),
-                                // Under NONE booking a posting never reduces a lot (no lot is matched), so each cost adds one.
-                                opened: adds.get(origin) == Some(&true)
-                                    || self.method_of(account) == Method::None,
+                                opened,
                             }),
+                            price: price.clone(),
                         });
                     }
                 }
                 None => rows.push(Row {
                     origin,
-                    units: feed
-                        .get(origin)
+                    units: fed
                         .and_then(|f| f.units.clone())
-                        .unwrap_or_else(|| number(p.units)),
+                        .unwrap_or_else(|| p.units.num()),
                     currency: units_currency,
                     lot: None,
+                    price,
                 }),
             }
         }
         for (account, positions) in booked.updated_inventory {
             self.inventory.insert(account, positions);
         }
-        Ok(rows)
+        let currencies = currencies.iter().map(|c| c.to_string()).collect();
+        Ok(Rows { rows, currencies })
     }
 }
 
@@ -1452,7 +1396,7 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
     let cost = match &f.cost {
         Some(c) => Some(CostIn {
             per_unit: match &c.per_unit {
-                Some(n) => Some(to_decimal(n)?),
+                Some(n) => Some(Figure::of(n)?),
                 None => None,
             },
             currency: c.currency.as_deref().map(Arc::from),
@@ -1462,20 +1406,24 @@ fn to_posting(f: &Feed) -> Option<PostingIn> {
         None => None,
     };
     let price = match &f.price {
-        Some((n, currency)) => Some(PriceIn {
-            per_unit: to_decimal(n)?,
-            currency: Arc::from(currency.as_str()),
+        Some(p) => Some(PriceIn {
+            per_unit: match &p.per_unit {
+                Some(n) => Some(Figure::of(n)?),
+                None => None,
+            },
+            currency: p.currency.as_deref().map(Arc::from),
         }),
         None => None,
     };
     Some(PostingIn {
         account: Arc::from(f.account.as_str()),
         units: match &f.units {
-            Some(n) => Some(to_decimal(n)?),
+            Some(n) => Some(Figure::of(n)?),
             None => None,
         },
         currency: f.currency.as_deref().map(Arc::from),
         cost,
         price,
+        stands_in: f.stands_in,
     })
 }

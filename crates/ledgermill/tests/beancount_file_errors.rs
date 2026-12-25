@@ -199,7 +199,7 @@ fn a_booking_error_is_on_the_posting_the_reference_blames_or_on_the_header_for_l
         (
             "booking-line-missing-number-first",
             6,
-            "cannot-infer-currency",
+            "too-many-missing-numbers",
         ),
         ("booking-line-three-elided", 9, "ambiguous-auto-posting"),
         (

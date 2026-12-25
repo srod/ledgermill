@@ -1,0 +1,16 @@
+2026-01-01 open Assets:Stock "FIFO"
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "a long and a short lot at once"
+  Assets:Stock   10 AAA {1 EUR}
+  Assets:Stock   -3 AAA {2 EUR}
+  Assets:Bank    -4 EUR
+2026-01-04 * "buy back: only the short lot is reduced"
+  Assets:Stock    1 AAA {}
+  Assets:Bank    -2 EUR
+2026-01-05 * "sell: only the long lot is reduced"
+  Assets:Stock   -7 AAA {}
+  Assets:Bank     7 EUR
+2026-01-06 * "sell more than the long lot"
+  Assets:Stock   -4 AAA {}
+  Assets:Bank     4 EUR

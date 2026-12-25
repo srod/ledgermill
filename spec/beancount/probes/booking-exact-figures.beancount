@@ -1,0 +1,65 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:X
+2026-01-01 open Assets:C
+
+2026-01-02 * "a price far below one, and the sum it weighs"
+  Assets:C  -3000 JPY @@ 20 EUR
+  Assets:C  -5.00 EUR
+  Assets:X  10 BBB {EUR}
+
+2026-01-03 * "the lot is found at its cost"
+  Assets:X  -10 BBB {2.5 EUR}
+  Assets:C  25 EUR
+
+2026-01-04 * "a total cost which does not divide"
+  Assets:S  -3000 AAA {{20 EUR}}
+  Assets:X  10 CCC {EUR}
+
+2026-01-05 * "a cost worked out keeps every digit"
+  Assets:S  3000 DDD {EUR}
+  Assets:C  -20 EUR
+
+2026-01-06 * "and is sold whole"
+  Assets:S  -3000 DDD {}
+  Assets:X  10 EEE {EUR}
+
+2026-01-07 * "two equal figures with other digits"
+  Assets:S  2 FFF {EUR}
+  Assets:S  3 GGG {2 EUR}
+  Assets:C  -4.00 EUR
+  Assets:C  -6 EUR
+
+2026-01-08 * "each lot shows its own"
+  Assets:S  -2 FFF {}
+  Assets:S  -3 GGG {}
+  Assets:C  10 EUR
+
+2026-01-09 * "a cost from a sum which passed zero"
+  Assets:C  -2.00 EUR
+  Assets:C  2.00 EUR
+  Assets:C  -6 EUR
+  Assets:X  3 HHH {EUR}
+
+2026-01-10 * "a price from the same sum keeps its places"
+  Assets:C  -2.00 EUR
+  Assets:C  2.00 EUR
+  Assets:C  -6 EUR
+  Assets:X  3 III @ EUR
+
+2026-01-11 * "a sum is kept to 28 digits, not to 28 places"
+  Assets:C  -1234567890123456.55 EUR
+  Assets:C  -0.12345678901234567 EUR
+  Assets:C  -1 EUR
+  Assets:X  1 JJJ {EUR}
+
+2026-01-12 open Assets:F "FIFO"
+
+2026-01-12 * "two lots, one rounded to 28 digits"
+  Assets:F  1.25 QQQ {33.33 EUR}
+  Assets:F  3000 QQQ {{7 EUR}}
+  Assets:C
+
+2026-01-13 * "the sum takes the weight of one lot at a time"
+  Assets:C  45.10 EUR
+  Assets:F  -7 QQQ {}
+  Assets:X  RRR {0.00000123 EUR, 2026-01-13}

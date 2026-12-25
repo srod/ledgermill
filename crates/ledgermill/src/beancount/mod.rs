@@ -15,6 +15,7 @@ mod book;
 mod check;
 mod check_commodity;
 mod expr;
+mod figure;
 mod implicit_prices;
 mod lima;
 mod noduplicates;
@@ -86,7 +87,7 @@ fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding
             fault: PushFault::PushNotPopped,
         },
         IssueKind::DivisionByZero => Diagnostic::DivisionByZero,
-        IssueKind::NegativePrice => Diagnostic::BookingError(BookingReason::NegativePrice),
+        IssueKind::Booking(reason) => Diagnostic::BookingError(reason),
         IssueKind::DuplicateMetadata { key, scope } => Diagnostic::DuplicateMetadata { key, scope },
     };
     diagnostic.at(file, issue.line, None)
@@ -301,9 +302,9 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
 
-    // Entries left out for a division by zero, and the prices written with a minus sign, are
-    // reported first, as the reference reports what it cannot read, and the negative prices it
-    // meets as it reads, before it checks anything: in file order within a file.
+    // Entries left out for a division by zero, the prices written with a minus sign and the total
+    // prices on units left out are reported first, as the reference reports what it cannot read
+    // and what it meets as it reads, before it checks anything: in file order within a file.
     let mut negative: HashSet<(usize, u32)> = HashSet::default();
     for (index, ((file, read), (roots, _))) in files.iter().zip(&reads).zip(&file_roots).enumerate()
     {
@@ -315,10 +316,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
         for item in &read.items {
             if let Item::Transaction(tx) = item {
-                for line in book::negative_prices(tx) {
-                    negative.insert((index, tx.line));
-                    let error = Diagnostic::BookingError(BookingReason::NegativePrice);
-                    early.push((line, error.at(&file.name, line, None)));
+                for posting in &tx.postings {
+                    for reason in book::said_on_reading(posting) {
+                        if reason == BookingReason::NegativePrice {
+                            negative.insert((index, tx.line));
+                        }
+                        let error = Diagnostic::BookingError(reason);
+                        early.push((posting.line, error.at(&file.name, posting.line, None)));
+                    }
                 }
             }
         }
@@ -438,7 +443,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                         findings.push(error.at(&file.name, line, None));
                     }
                     Ok(booked) => {
-                        for line in book::zero_units_at_cost(tx) {
+                        for line in book::zero_units_at_cost(tx, &booked) {
                             // The transaction stays: bean-query lists it, unlike other booking errors.
                             findings.push(Diagnostic::ZeroUnitsAtCost.at(&file.name, line, None));
                         }

@@ -138,8 +138,8 @@ are on the *posting* the reference blames, never the header:
 
 - `You may not have more than one auto-posting per currency`: the **last** posting without an amount (the
   second of two, the third of three; with an amount-bearing posting first, still the last elided one).
-- `Could not resolve units currency` (a posting with neither units nor currency, next to a cost `{10 EUR}`
-  or a price `@ 12.5 EUR`): that posting.
+- `Could not resolve units currency` (a posting with a cost or a price whose units name no commodity, `7 {}`,
+  or are left out, `{10 EUR}`, `@ 12.5 EUR`, in an account which holds no commodity or several): that posting.
 - `Too many missing numbers for currency group` and `Failed to categorize posting N`: the first posting of
   the group that lacks a number (a cost to work out `4 BTC {}`, or `BTC {}` with no units, or an incomplete
   `EUR` amount), whichever of them is written first; `N` is not a line.
@@ -162,7 +162,7 @@ It comes before the balance errors in the order of check-order.md (booking step)
 with a total cost) makes bean-query crash with a Python error, so it is not probed and must not be run.
 ledgermill reports `booking-error` with `details.reason: zero-amount-at-cost` on the posting and keeps the transaction.
 
-ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-units`, `cannot-infer-anything`,
+ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-units`,
 `cannot-infer-price` and `cannot-infer-price-currency` come from a case the probes above do not produce
 (ordinary shapes end in one of the errors above, the rest make the reference crash), so their line is
 **unprobed**: they stay on the header.

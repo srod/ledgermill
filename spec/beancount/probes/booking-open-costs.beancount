@@ -1,0 +1,82 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:N "NONE"
+2026-01-01 open Assets:F "FIFO"
+2026-01-01 open Assets:X
+2026-01-01 open Assets:Cash
+
+2026-01-02 * "buy"
+  Assets:S     30 AAA {1 EUR}
+  Assets:N     10 AAA {1 EUR}
+  Assets:Cash  -40 EUR
+
+2026-01-04 * "a cost open beside an open sale, paid at a price"
+  Assets:S     -10 AAA {}
+  Assets:Cash  -100 USD @ 0.9 EUR
+  Assets:Cash  50 EUR
+  Assets:X     5 BBB {EUR}
+
+2026-01-04 * "one open cost in each currency"
+  Assets:X     5 BBB {EUR}
+  Assets:X     5 CCC {USD}
+  Assets:Cash  -10 EUR
+  Assets:Cash  -10 USD
+
+2026-01-04 * "an open sale under NONE, and a number without a currency"
+  Assets:N     -5 AAA {}
+  Assets:N     1 AAA {3}
+  Assets:Cash  2 EUR
+
+2026-01-04 * "no units at an open cost have no row"
+  Assets:S     -5 AAA {}
+  Assets:X     0 BBB {EUR}
+  Assets:Cash  5 EUR
+
+2026-01-04 * "units left out beside another currency"
+  Assets:S     AAA {5, 2026-01-04}
+  Assets:Cash  -10 EUR
+  Assets:Cash  -3 USD
+  Assets:Cash  3 USD
+
+2026-01-05 * "lots and plain units of one commodity"
+  Assets:F     10 AAA {1 EUR}
+  Assets:F     10 AAA {2 EUR}
+  Assets:F     5 BBB
+  Assets:Cash  -30 EUR
+  Assets:Cash  -5 BBB
+
+2026-01-05 * "the plain units go"
+  Assets:F     -5 BBB
+  Assets:Cash  5 BBB
+
+2026-01-06 * "sold short after a zero of them was held"
+  Assets:F     -15 AAA {EUR}
+  Assets:F     -4 BBB {3 EUR}
+  Assets:Cash  32 EUR
+
+2026-01-07 * "and bought back"
+  Assets:F     1 BBB {}
+  Assets:Cash  -3 EUR
+
+2026-01-08 * "a currency the account supplies does not order its group"
+  Assets:N     1 AAA {}
+  Assets:Cash  -4 USD
+  Assets:Cash  4 USD
+  Assets:Cash  -2 EUR
+
+2026-01-09 * "a currency without an amount writes its currency"
+  Assets:Cash  USD
+  Assets:S     2 BBB @ 7 EUR
+  Assets:Cash  EUR
+  Assets:S     2 BBB @ 7 USD
+
+2026-01-09 * "beside a sale whose currency the lot supplies"
+  Assets:S     -7 AAA {2026-01-02}
+  Assets:S     13 CCC {USD}
+  Assets:Cash  EUR
+
+2026-01-09 * "and when its amount is zero and it has no row"
+  Assets:Cash  USD
+  Assets:Cash  2 EUR
+  Assets:Cash  -2 EUR
+  Assets:Cash  3 USD
+  Assets:Cash  -3 USD

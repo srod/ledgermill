@@ -14,3 +14,8 @@ if git grep -inE "$pattern"; then
   echo "tracked files name a private tracker id: say what changed, or link a GitHub issue (#12)" >&2
   exit 1
 fi
+# A quoted reference message can carry a path of the machine it ran on.
+if git grep -nE '/(Users|home)/[A-Za-z]'; then
+  echo "tracked files hold a path from someone's machine: cut it to the file name" >&2
+  exit 1
+fi

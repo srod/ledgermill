@@ -1,0 +1,21 @@
+2026-01-01 open Assets:Fifo AAA "FIFO"
+2026-01-01 open Assets:Strict AAA
+2026-01-01 open Assets:Cash EUR
+
+2026-01-02 * "buy"
+  Assets:Fifo    1.01 AAA {1 EUR}
+  Assets:Strict  1.01 AAA {1 EUR}
+  Assets:Cash
+
+2026-01-03 * "buy"
+  Assets:Fifo    1.02 AAA {2 EUR}
+  Assets:Strict  1.02 AAA {2 EUR}
+  Assets:Cash
+
+2026-01-04 * "all but 0.03, written with one place"
+  Assets:Fifo    -2.0 AAA {}
+  Assets:Cash
+
+2026-01-04 * "exactly everything"
+  Assets:Strict  -2.03 AAA {}
+  Assets:Cash

@@ -1,0 +1,89 @@
+2026-01-01 open Assets:Fifo AAA,BBB "FIFO"
+2026-01-01 open Assets:Kept AAA "FIFO"
+2026-01-01 open Assets:Again AAA "FIFO"
+2026-01-01 open Assets:Booked AAA "FIFO"
+2026-01-01 open Assets:Lifo AAA "LIFO"
+2026-01-01 open Assets:Hifo AAA "HIFO"
+2026-01-01 open Assets:Sized AAA "STRICT_WITH_SIZE"
+2026-01-01 open Assets:All AAA
+2026-01-01 open Assets:Short AAA "FIFO"
+2026-01-01 open Assets:Bank EUR
+
+2026-01-02 * "buy"
+  Assets:Fifo    1 AAA {EUR}
+  Assets:Fifo    1 BBB {9 EUR}
+  Assets:Fifo    1 AAA {2 EUR}
+  Assets:Kept    2 AAA {3 EUR}
+  Assets:Kept    1 AAA {2 EUR}
+  Assets:Again   1 AAA {3 EUR}
+  Assets:Again   1 AAA {2 EUR}
+  Assets:Lifo    1 AAA {2 EUR}
+  Assets:Lifo    1 AAA {3 EUR}
+  Assets:Lifo    1 AAA {1 EUR}
+  Assets:Hifo    1 AAA {3 EUR, "z"}
+  Assets:Hifo    1 AAA {3 EUR, 2026-01-01, "a"}
+  Assets:Hifo    1 AAA {1 EUR}
+  Assets:Sized   2 AAA {3 EUR}
+  Assets:Sized   2 AAA {2 EUR}
+  Assets:Sized   1 AAA {1 EUR}
+  Assets:All     1 AAA {3 EUR}
+  Assets:All     1 AAA {2 EUR, 2026-01-01}
+  Assets:All     1 AAA {4 EUR}
+  Assets:Short  -1 AAA {3 EUR}
+  Assets:Short  -1 AAA {2 EUR}
+  Assets:Bank  -55 EUR
+
+2026-01-02 * "sell one lot out, add to another"
+  Assets:Kept   -1 AAA {3 EUR}
+  Assets:Again  -1 AAA {3 EUR}
+  Assets:Bank
+
+2026-01-02 * "buy both again"
+  Assets:Kept    1 AAA {3 EUR}
+  Assets:Again   1 AAA {3 EUR}
+  Assets:Bank
+
+2026-01-04 * "written first, booked second"
+  Assets:Booked  1 AAA {1 EUR}
+  Assets:Bank
+
+2026-01-03 * "written second, booked first"
+  Assets:Booked  1 AAA {3 EUR, 2026-01-04}
+  Assets:Bank
+
+2026-01-05 * "fifo, across another commodity"
+  Assets:Fifo   -1 AAA {}
+  Assets:Fifo   -1 BBB {}
+  Assets:Bank
+
+2026-01-05 * "a lot still held keeps its place"
+  Assets:Kept   -2 AAA {}
+  Assets:Bank
+
+2026-01-05 * "a lot sold out goes last"
+  Assets:Again  -1 AAA {}
+  Assets:Bank
+
+2026-01-05 * "the order booked, not the order in the file"
+  Assets:Booked  -1 AAA {}
+  Assets:Bank
+
+2026-01-05 * "lifo does not reverse one date"
+  Assets:Lifo   -2 AAA {}
+  Assets:Bank
+
+2026-01-05 * "hifo, equal costs"
+  Assets:Hifo   -2 AAA {}
+  Assets:Bank
+
+2026-01-05 * "lots of the size"
+  Assets:Sized  -2 AAA {}
+  Assets:Bank
+
+2026-01-05 * "everything"
+  Assets:All    -3 AAA {}
+  Assets:Bank
+
+2026-01-05 * "buy back"
+  Assets:Short   1 AAA {}
+  Assets:Bank

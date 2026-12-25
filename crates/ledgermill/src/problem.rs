@@ -42,8 +42,6 @@ pub(crate) enum Unsupported {
     NumberExpression,
     /// A price to work out next to a cost, or with zero units.
     InferredPrice,
-    /// A lot cost to work out in a shape that is not built.
-    InferredCost,
     /// A cost with one part of `#` left out.
     CostPartial,
     /// A cost that merges lots (`{*}`).
@@ -84,7 +82,6 @@ impl Unsupported {
             Unsupported::PriceBothWays => "price-both-ways",
             Unsupported::NumberExpression => "number-expression",
             Unsupported::InferredPrice => "inferred-price",
-            Unsupported::InferredCost => "inferred-cost",
             Unsupported::CostPartial => "cost-partial",
             Unsupported::CostMerge => "cost-merge",
             Unsupported::NumberTooPrecise => "number-too-precise",
@@ -137,7 +134,6 @@ impl Unsupported {
                 "This arithmetic is not supported yet: put a sign in front of a sign, or a sum after `~`, in parentheses."
             }
             Unsupported::InferredPrice => "A price to work out next to a cost is not supported.",
-            Unsupported::InferredCost => "A lot cost to work out is not supported in this form.",
             Unsupported::CostPartial => {
                 "A cost with one part of `#` left out is not supported yet."
             }

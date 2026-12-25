@@ -1,0 +1,40 @@
+2026-01-01 open Assets:S "NONE"
+2026-01-01 open Assets:T "NONE"
+2026-01-01 open Assets:U "NONE"
+2026-01-01 open Assets:C
+2026-01-01 open Assets:X
+
+2026-01-02 * "buy"
+  Assets:S  5 AAA {3 GBP}
+  Assets:T  5 AAA {3 GBP}
+  Assets:C
+
+2026-01-03 * "sell that lot, named in full: nothing is held"
+  Assets:S  -5 AAA {3 GBP, 2026-01-02}
+  Assets:C
+
+2026-01-03 * "sell more than it: one short unit is held"
+  Assets:T  -6 AAA {3 GBP, 2026-01-02}
+  Assets:C
+
+2026-01-04 * "bought and sold in one transaction"
+  Assets:U  5 AAA {3 GBP}
+  Assets:U  -5 AAA {3 GBP}
+
+2026-01-05 * "no commodity is held, so none to take for a price alone"
+  Assets:S  1 BBB @ 20
+  Assets:C  -20 GBP
+  Assets:C  -7 EUR
+  Assets:X  7 EUR
+
+2026-01-06 * "nor after buying and selling in one"
+  Assets:U  1 BBB @ 20
+  Assets:C  -20 GBP
+  Assets:C  -7 EUR
+  Assets:X  7 EUR
+
+2026-01-07 * "the short unit still says the currency"
+  Assets:T  1 BBB @ 20
+  Assets:C  -20 GBP
+  Assets:C  -7 EUR
+  Assets:X  7 EUR

@@ -9,8 +9,8 @@
 //! - Printing is plain unless the exponent is positive or the number is smaller than `0.000001`;
 //!   then it is `d.dddE+n`.
 //!
-//! `rust_decimal`, which the booking crate uses, rounds divisions to 28 decimal places instead,
-//! so every figure that reaches the output is derived here.
+//! `rust_decimal` rounds divisions to 28 decimal places instead, so every figure that reaches the
+//! output is derived here, and booking computes with the same arithmetic (`figure.rs`).
 
 use num_bigint::BigInt;
 use num_integer::Integer;
@@ -299,27 +299,23 @@ impl Num {
         (digits, self.exponent.saturating_add(stripped))
     }
 
-    /// The value as an integer mantissa and a count of places, for `rust_decimal`; `None` when
-    /// it does not fit.
-    pub(super) fn scaled_i128(&self) -> Option<(i128, u32)> {
-        if let Some(places) = self
-            .exponent
-            .checked_neg()
-            .and_then(|p| u32::try_from(p).ok())
-        {
-            let mantissa = match &self.coefficient {
-                Coef::Small(small) => i128::from(*small),
-                Coef::Big(big) => big.to_i128()?,
-            };
-            Some((mantissa, places))
-        } else {
-            let shift = u32::try_from(self.exponent).ok()?;
-            if shift > 60 {
-                return None;
-            }
-            let mantissa = self.coefficient.to_big() * pow10(shift);
-            Some((mantissa.to_i128()?, 0))
-        }
+    /// The coefficient, the exponent and whether it is a zero with a minus sign; `None` when the
+    /// coefficient does not fit.
+    pub(super) fn parts(&self) -> Option<(i128, i64, bool)> {
+        let coefficient = match &self.coefficient {
+            Coef::Small(small) => i128::from(*small),
+            Coef::Big(big) => big.to_i128()?,
+        };
+        Some((coefficient, self.exponent, self.negative_zero))
+    }
+
+    /// The number of which these are the [`Num::parts`].
+    pub(super) fn from_parts(coefficient: i128, exponent: i64, negative_zero: bool) -> Num {
+        let coefficient = match i64::try_from(coefficient) {
+            Ok(small) => Coef::Small(small),
+            Err(_) => Coef::Big(BigInt::from(coefficient)),
+        };
+        Num::of(coefficient, exponent).signed_zero(negative_zero)
     }
 
     /// Position of the most significant digit: `exponent + digit_count - 1`.
@@ -528,13 +524,14 @@ impl Num {
 /// Add a zero at `zero_exp` to a non-zero `nz`, preserving exact places up to `PRECISION` digits
 /// without allocating `pow10` across huge exponent gaps.
 fn add_zero(nz: &Num, zero_exp: i64) -> Num {
-    if zero_exp >= nz.exponent {
-        return nz.clone().rounded();
-    }
     let min_exp = nz
         .adjusted_exponent()
         .saturating_sub(i64::from(PRECISION) - 1);
     let target = zero_exp.max(min_exp);
+    // A coarser place than it has: it is longer than `PRECISION`, which rounding shortens.
+    if target >= nz.exponent {
+        return nz.clone().rounded();
+    }
     Num::of(nz.aligned(target), target).rounded()
 }
 

@@ -1,0 +1,15 @@
+2026-01-01 open Assets:Stock "HIFO"
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "sell short"
+  Assets:Stock  -10 AAA {1 EUR}
+  Assets:Bank    10 EUR
+2026-01-03 * "sell short again, dearest"
+  Assets:Stock  -10 AAA {3 EUR}
+  Assets:Bank    30 EUR
+2026-01-04 * "sell short a third time"
+  Assets:Stock  -10 AAA {2 EUR}
+  Assets:Bank    20 EUR
+2026-01-10 * "buy back over two lots"
+  Assets:Stock   14 AAA {}
+  Assets:Bank   -38 EUR

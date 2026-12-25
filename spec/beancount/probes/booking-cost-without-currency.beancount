@@ -1,0 +1,59 @@
+2026-01-01 open Assets:Empty AAA
+2026-01-01 open Assets:Dated AAA
+2026-01-01 open Assets:Labelled AAA
+2026-01-01 open Assets:Price AAA
+2026-01-01 open Assets:Lifo AAA "LIFO"
+2026-01-01 open Assets:Short AAA "FIFO"
+2026-01-01 open Assets:Beside AAA
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "one commodity bought in two currencies"
+  Assets:Empty      10 AAA {1 EUR}
+  Assets:Empty      10 AAA {2 USD}
+  Assets:Dated      10 AAA {1 EUR}
+  Assets:Dated      10 AAA {2 USD}
+  Assets:Labelled    5 AAA {1 EUR, "x"}
+  Assets:Labelled    5 AAA {2 USD, "x"}
+  Assets:Price      10 AAA {1 EUR}
+  Assets:Price      10 AAA {2 USD}
+  Assets:Lifo       10 AAA {1 EUR}
+  Assets:Lifo       10 AAA {2 USD}
+  Assets:Short     -10 AAA {1 EUR}
+  Assets:Short     -10 AAA {2 USD}
+  Assets:Beside      8 AAA {1 EUR}
+  Assets:Beside      5 AAA {2 EUR}
+  Assets:Bank      -53 EUR
+  Assets:Bank      -70 USD
+
+2026-01-04 * "the cash names the currency"
+  Assets:Empty      -4 AAA {}
+  Assets:Bank        4 EUR
+
+2026-01-04 * "by date"
+  Assets:Dated     -10 AAA {2026-01-02}
+  Assets:Bank       10 EUR
+
+2026-01-04 * "by label"
+  Assets:Labelled   -4 AAA {"x"}
+  Assets:Bank        8 USD
+
+2026-01-04 * "the price names it"
+  Assets:Price      -4 AAA {} @ 3 EUR
+  Assets:Bank       12 EUR
+  Income:Gain
+
+2026-01-04 * "lifo, the newest of one currency"
+  Assets:Lifo       -4 AAA {}
+  Assets:Bank        8 USD
+
+2026-01-04 * "buying back"
+  Assets:Short       4 AAA {}
+  Assets:Bank       -4 EUR
+
+2026-01-04 * "a purchase in dollars beside a sale by date of euro lots"
+  Assets:Beside      3 AAA {1.25 USD, 2026-01-02}
+  Assets:Beside    -13 AAA {2026-01-02} @ 9 EUR
+  Assets:Bank       18 EUR
+  Assets:Bank    -3.75 USD
+  Income:Gain

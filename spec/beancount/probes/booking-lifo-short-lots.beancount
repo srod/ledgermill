@@ -1,0 +1,17 @@
+2026-01-01 open Assets:Stock "LIFO"
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Gain
+
+2026-01-02 * "sell short"
+  Assets:Stock  -10 AAA {1 EUR}
+  Assets:Bank    10 EUR
+2026-01-03 * "sell short again"
+  Assets:Stock  -10 AAA {2 EUR}
+  Assets:Bank    20 EUR
+2026-01-10 * "buy back over both lots, the gain left out"
+  Assets:Stock   14 AAA {} @ 1 EUR
+  Assets:Bank   -14 EUR
+  Income:Gain
+2026-01-11 * "buy back the rest"
+  Assets:Stock    6 AAA {}
+  Assets:Bank    -6 EUR

@@ -242,7 +242,6 @@ pub(crate) enum BookingReason {
     AmbiguousLotMatch,
     AutoPostingWithSeveralCurrencies,
     CannotDetermineCurrency,
-    CannotInferAnything,
     CannotInferCurrency,
     CannotInferPrice,
     CannotInferPriceCurrency,
@@ -266,7 +265,6 @@ impl BookingReason {
                 "auto-posting-with-several-currencies"
             }
             BookingReason::CannotDetermineCurrency => "cannot-determine-currency",
-            BookingReason::CannotInferAnything => "cannot-infer-anything",
             BookingReason::CannotInferCurrency => "cannot-infer-currency",
             BookingReason::CannotInferPrice => "cannot-infer-price",
             BookingReason::CannotInferPriceCurrency => "cannot-infer-price-currency",

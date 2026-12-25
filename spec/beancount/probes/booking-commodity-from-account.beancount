@@ -1,0 +1,36 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:T
+2026-01-01 open Assets:C
+2026-01-01 open Income:G
+
+2026-01-02 * "one commodity is held in each"
+  Assets:S  5 AAA {4 EUR}
+  Assets:T  5 BBB {4 EUR}
+  Assets:C
+
+2026-01-03 * "units and a cost, and a total to work out, in one account"
+  Assets:S   7 {2 EUR}
+  Assets:S     {10 EUR, 2026-01-03}
+  Assets:S  -1 {4 EUR}
+  Assets:C  -20 EUR
+
+2026-01-04 * "in two accounts, each takes its own"
+  Assets:S  7 {2 EUR}
+  Assets:T    {10 EUR, 2026-01-04}
+  Assets:C  -24 EUR
+
+2026-01-05 * "a price alone says no commodity either"
+  Assets:S     @ 5 EUR
+  Assets:T  3  @ 1 EUR
+  Assets:C  -10 EUR
+  Assets:C   -3 EUR
+
+2026-01-06 * "a sale at what was paid, the gain left out"
+  Assets:T  -2 {4 EUR} @ 6 EUR
+  Assets:C  12 EUR
+  Income:G
+
+2026-01-07 * "what the account held before counts, not what this one buys"
+  Assets:S  5 CCC {1 EUR}
+  Assets:S  7     {2 EUR}
+  Assets:C

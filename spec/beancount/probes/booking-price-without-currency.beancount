@@ -1,0 +1,48 @@
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Lot
+2026-01-01 open Assets:Both
+2026-01-01 open Assets:Two
+2026-01-01 open Assets:C
+
+2026-01-02 * "what each account holds"
+  Assets:Cash  1000 USD
+  Assets:Lot   10 AAA {1 USD}
+  Assets:Both  1000 EUR
+  Assets:Both  10 AAA {1 USD}
+  Assets:Two   10 AAA {1 USD}
+  Assets:Two   10 AAA {1 EUR}
+  Assets:C     -1000 USD
+  Assets:C     -1000 EUR
+  Assets:C     -30 USD
+  Assets:C     -10 EUR
+
+2026-01-04 * "the currency the lots held cost"
+  Assets:Lot   5 BBB @ 20
+  Assets:C     -100 USD
+  Assets:C     -2 EUR
+  Assets:C     2 EUR
+
+2026-01-05 * "also beside cash in another"
+  Assets:Both  5 BBB @ 20
+  Assets:C     -100 USD
+  Assets:C     -2 EUR
+  Assets:C     2 EUR
+
+2026-01-06 * "a price left out whole, and one for units of what is held"
+  Assets:Lot   5 BBB @
+  Assets:Lot   -5 AAA @ 2
+  Assets:C     -90 USD
+  Assets:C     -2 EUR
+  Assets:C     2 EUR
+
+2026-01-07 * "cash held says nothing"
+  Assets:Cash  5 BBB @ 20
+  Assets:C     -100 USD
+  Assets:C     -2 EUR
+  Assets:C     2 EUR
+
+2026-01-08 * "nor do lots at two currencies"
+  Assets:Two   5 BBB @ 20
+  Assets:C     -100 USD
+  Assets:C     -2 EUR
+  Assets:C     2 EUR

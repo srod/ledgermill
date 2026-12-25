@@ -1,0 +1,22 @@
+2026-01-01 open Assets:S AAA
+2026-01-01 open Assets:F AAA "FIFO"
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "buy"
+  Assets:S      10 AAA {1 EUR}
+  Assets:S      10 AAA {2 USD}
+  Assets:F      10 AAA {2 USD}
+  Assets:Bank  -10 EUR
+  Assets:Bank  -40 USD
+
+2026-01-04 * "more than the euro lots hold"
+  Assets:S     -14 AAA {}
+  Assets:Bank   14 EUR
+
+2026-01-04 * "a price in a currency no lot is in"
+  Assets:S      -4 AAA {} @ 3 GBP
+  Assets:Bank   12 GBP
+
+2026-01-04 * "only dollar lots, euro cash"
+  Assets:F      -4 AAA {}
+  Assets:Bank    4 EUR

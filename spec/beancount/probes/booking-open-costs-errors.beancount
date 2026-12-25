@@ -1,0 +1,36 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:X
+2026-01-01 open Assets:Cash
+
+2026-01-02 * "buy"
+  Assets:S     10 AAA {1 USD}
+  Assets:Cash  -10 USD
+
+2026-01-04 * "too many numbers left out in the first group, too few lots in the second"
+  Assets:X     5 BBB {EUR}
+  Assets:X     1 CCC {EUR}
+  Assets:Cash  -5 EUR
+  Assets:S     -50 AAA {1 USD}
+  Assets:Cash  50 USD
+
+2026-01-04 * "a negative cost in the first group, too few lots in the second"
+  Assets:X     5 BBB {EUR}
+  Assets:Cash  5 EUR
+  Assets:S     -50 AAA {1 USD}
+  Assets:Cash  50 USD
+
+2026-01-04 * "neither units nor a cost"
+  Assets:X     BBB {EUR}
+  Assets:X     5 CCC {USD}
+  Assets:Cash  -10 EUR
+  Assets:Cash  -10 USD
+
+2026-01-05 * "a second cost currency"
+  Assets:S     1 AAA {2 EUR}
+  Assets:Cash  -2 EUR
+
+2026-01-06 * "a posting no currency can be told for, before the lots"
+  Assets:S     5 AAA {}
+  Assets:S     -50 AAA {1 USD}
+  Assets:Cash  50 USD
+  Assets:Cash  -1 EUR

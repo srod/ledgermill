@@ -313,20 +313,12 @@ fn beancount_refused_constructs() {
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"inferred-price"},"message":"A price to work out next to a cost is not supported."}"#,
             ),
             (
-                &transaction("  Assets:S  X {10}\n  Assets:B  -1 EUR\n"),
-                r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"inferred-cost"},"message":"A lot cost to work out is not supported in this form."}"#,
-            ),
-            (
                 &transaction("  Assets:S  1 X {# 5 EUR}\n  Assets:B\n"),
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":5,"details":{"construct":"cost-partial"},"message":"A cost with one part of `#` left out is not supported yet."}"#,
             ),
             (
                 &transaction("  Assets:S  1 X {*}\n  Assets:B\n"),
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"cost-merge"},"message":"Merging lots with {*} is not supported."}"#,
-            ),
-            (
-                &transaction("  Assets:A  0 X @@ 5 EUR\n  Assets:B\n"),
-                r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":4,"details":{"construct":"number-too-precise"},"message":"This number needs more digits than are handled."}"#,
             ),
             (
                 "2026-01-01 open Assets:S X \"AVERAGE\"\n2026-01-01 open Assets:B\n2026-01-02 *\n  Assets:S  1 X {1 EUR}\n  Assets:B\n2026-01-03 *\n  Assets:S  1 X {1 EUR}\n  Assets:B\n",
@@ -389,7 +381,7 @@ fn every_booking_reason_that_a_journal_reaches() {
             "ambiguous-lot-match",
         ),
         (
-            after_lots(two_costs, "  Assets:S  -2 X {}\n  Assets:B\n"),
+            after_lots(two_costs, "  Assets:S  -2 X {}\n  Assets:B  2 X\n"),
             9,
             "several-cost-currencies-match",
         ),
@@ -410,13 +402,13 @@ fn every_booking_reason_that_a_journal_reaches() {
         ),
         (
             transaction("  Assets:A  EUR\n  Assets:B  EUR\n"),
-            4,
+            5,
             "too-many-missing-numbers",
         ),
         (
             transaction("  Assets:A  1\n  Assets:B  -1\n"),
-            4,
-            "cannot-infer-anything",
+            5,
+            "cannot-infer-currency",
         ),
         (
             transaction("  Assets:S  1 X {}\n  Assets:B\n"),
@@ -435,15 +427,6 @@ fn every_booking_reason_that_a_journal_reaches() {
             transaction("  Assets:A  1 X @ -2 EUR\n  Assets:B  2 EUR\n"),
             5,
             "negative-price",
-        ),
-        // Weights of about 1e28 next to four places leave a residual after booking.
-        (
-            include_str!(
-                "../../../spec/beancount/probes/refused/balance-fails-residual-1e28.beancount"
-            )
-            .to_string(),
-            4,
-            "unbalanced",
         ),
     ];
     for (journal, line, reason) in cases {

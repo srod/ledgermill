@@ -1,7 +1,7 @@
 # Balancing
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-10-21; the
-`balance-fails-large-residual` and `refused/balance-fails-residual-1e28` probes 2026-11-22.
+`balance-fails-large-residual` and `balance-fails-residual-1e28` probes 2026-11-22.
 
 ## Rule
 
@@ -9,9 +9,15 @@ Each group (the weight currency, as in numbers-and-interpolation.md) must sum to
 tolerance. The weight of a posting is its units, units times price, or units times cost (the
 cost wins when there are both).
 
-Tolerance: half of the last place of the coarsest amount written in that currency, that is
-`5 * 10^-(p+1)` where `p` is the fewest decimal places among the written amounts (integers do not
-count). A residual equal to the tolerance passes (`10.00 EUR` against `-10.005 EUR`), a larger one
+Tolerance: half of the last place of the coarsest amount in that currency, that is
+`5 * 10^-(p+1)` where `p` is the fewest decimal places among the units of the postings as booked
+(integers do not count). A posting counts in the currency it is booked in, whether or not it wrote
+it (the commodity of its account, `-10.00` beside `3 AAA {3.3333 USD}`), and a sale counts by the
+lots it took: `-5` over a lot of `2.00` and another is `-2.00` and `-3.00`. An elided posting does
+not count, and what it takes is rounded by the amounts which name their currency, as they are written, only.
+Nor does a posting which writes its units but has its cost or price worked out: `2.5 CCC @ USD` beside
+`2 CCC` and `-2.02 CCC` is unbalanced, and so is `2.5 CCC {USD}`
+(`probes/booking-tolerance-without-currency.beancount`, in lots-and-booking.md). A residual equal to the tolerance passes (`10.00 EUR` against `-10.005 EUR`), a larger one
 does not. When no amount of the currency has a decimal place the tolerance is zero: the sum must
 be exact.
 
@@ -20,18 +26,17 @@ residual; bean-query still lists the transaction and its postings. ledgermill re
 `unbalanced-transaction` at the header line (`details.residual`: one `{commodity, quantity}` per
 group, the sum of the weights, same sign as the reference's) and still returns the transaction.
 
-The size of the residual, up to about 1e24, does not change this (the one known limit follows). bean-check reports a residual of 9999 with four places
-on each side (`10000.0000 AAPL {1.0000 EUR}` against `-1.0000 EUR`) and one of about 1e24
+The size of the residual does not change this. bean-check reports a residual of 9999 with four places
+on each side (`10000.0000 AAPL {1.0000 EUR}` against `-1.0000 EUR`), one of about 1e24
 (`(1000000000000 * 1000000000000) AAPL {1.0000 EUR}`), positive or negative, with four, ten or no
-places, and bean-query lists each transaction. ledgermill does the same, with the residual bean-check
-prints.
+places, and one of about 1e28 (`(100000000000000 * 100000000000000) AAPL {1 EUR}` against
+`-1.0000 EUR`), and bean-query lists each transaction. ledgermill does the same, with the residual
+bean-check prints.
 
-ledgermill has one known limit. A residual of about 1e28 made of whole-number weights, next to an
-amount with decimals, is refused: `(100000000000000 * 100000000000000) AAPL {1 EUR}` against
-`-1.0000 EUR` gives `booking-error` (`details.reason: unbalanced`) at the header line, and the
-transaction is not returned. bean-check reports it as not balancing
-(`9999999999999999999999999999 EUR`), and bean-query lists it. The probe is under `probes/refused/`,
-so the harness does not run it.
+The tolerance never changes what booking takes or works out: a transaction that does not balance
+sells the units it asks for, not every matching lot, and the figures worked out in a currency that
+does balance are the ones they would be in a balanced transaction
+(lots-and-booking.md, `probes/booking-sells-everything-errors.beancount`).
 
 Two postings without an amount: bean-check reports "more than one auto-posting per currency" on
 the second one, and bean-query leaves the transaction out. ledgermill reports `booking-error`
@@ -41,7 +46,7 @@ The total-price case (`3 DOT @@ 10 EUR`, 1e-27 over) is in prices.md.
 
 ## Probe
 
-`probes/balance-tolerance.beancount`, `probes/balance-fails-integers.beancount`, `probes/balance-fails-price.beancount`, `probes/balance-fails-tolerance.beancount`, `probes/balance-fails-two-elided.beancount`, `probes/balance-fails-large-residual.beancount`, `probes/refused/balance-fails-residual-1e28.beancount`
+`probes/balance-tolerance.beancount`, `probes/balance-fails-integers.beancount`, `probes/balance-fails-price.beancount`, `probes/balance-fails-tolerance.beancount`, `probes/balance-fails-two-elided.beancount`, `probes/balance-fails-large-residual.beancount`, `probes/balance-fails-residual-1e28.beancount`
 
 Command:
 
@@ -130,7 +135,7 @@ a28032,Assets:Cash,,1.0000,EUR,,,,,,,18
 0be834,Assets:Cash,,-1,EUR,,,,,,,26
 ```
 
-refused/balance-fails-residual-1e28:
+balance-fails-residual-1e28:
 
 ```text
 bean-check: balance-fails-residual-1e28.beancount:4: Transaction does not balance: (9999999999999999999999999999 EUR)

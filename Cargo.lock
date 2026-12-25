@@ -258,8 +258,8 @@ dependencies = [
 
 [[package]]
 name = "ledgermill-beancount-booking"
-version = "0.10.6"
-source = "git+https://github.com/srod/limabean-booking?rev=4caad73ea27cc04b164c955edadcb6973fe7c377#4caad73ea27cc04b164c955edadcb6973fe7c377"
+version = "0.10.7"
+source = "git+https://github.com/srod/limabean-booking?rev=2270749d6755bd62a583eddc0b7bcb46a204d357#2270749d6755bd62a583eddc0b7bcb46a204d357"
 dependencies = [
  "hashbrown 0.15.5",
  "rust_decimal",

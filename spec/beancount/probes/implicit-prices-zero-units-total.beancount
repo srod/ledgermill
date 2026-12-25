@@ -1,4 +1,4 @@
-; Zero units with a total price: the rate would be a division by zero; the reference lists a price of 0.
+; Zero units with a total price: a price of nothing, listed as a price of 0.
 2026-01-01 open Assets:Btc
 2026-01-01 open Assets:Bank
 

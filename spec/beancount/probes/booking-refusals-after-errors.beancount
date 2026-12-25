@@ -1,0 +1,23 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+2026-01-02 *
+  Assets:S  10 AAA {1 EUR}
+  Assets:C  -10 EUR
+2026-01-03 * "no units at a price to work out, beside an elided posting"
+  Assets:C  0 DDD @ EUR
+  Assets:C
+2026-01-04 * "a total price on units left out"
+  Assets:S  -50 AAA {}
+  Assets:C  AAA @@ 10 EUR
+  Assets:C  -100.00 EUR
+2026-01-05 * "no units at a total, beside too few lots"
+  Assets:S  0 BBB {{10 EUR}}
+  Assets:S  -50 AAA {}
+  Assets:C  5 EUR
+2026-01-06 * "a price to work out next to a cost, beside too few lots"
+  Assets:S  5 BBB {1 EUR} @ EUR
+  Assets:S  -50 AAA {}
+  Assets:C  5 EUR
+2026-01-07 * "too few lots"
+  Assets:S  -50 AAA {}
+  Assets:C  5 EUR

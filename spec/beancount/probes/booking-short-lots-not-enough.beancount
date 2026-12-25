@@ -1,0 +1,12 @@
+2026-01-01 open Assets:Stock "FIFO"
+2026-01-01 open Assets:Bank
+
+2026-01-02 * "sell short"
+  Assets:Stock  -10 AAA {1 EUR}
+  Assets:Bank    10 EUR
+2026-01-03 * "sell short again"
+  Assets:Stock  -10 AAA {2 EUR}
+  Assets:Bank    20 EUR
+2026-01-10 * "buy back one too many"
+  Assets:Stock   21 AAA {}
+  Assets:Bank   -31 EUR
