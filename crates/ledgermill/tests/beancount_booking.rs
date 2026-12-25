@@ -1536,3 +1536,34 @@ fn a_commodity_nothing_says_is_asked_for_in_the_order_of_the_reference() {
         ])
     );
 }
+
+// A posting which leaves its commodity to the account is refused as `cannot-infer-currency`, but
+// only where nothing else is wrong: the errors of the journal's own come first.
+#[test]
+fn a_commodity_left_to_the_account_is_refused_after_the_journals_own_errors() {
+    let journal = probe("booking-commodity-from-account");
+    let booking = |line: u32, reason: &str| json!([line, "booking-error", reason]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            booking(18, "negative-cost"),
+            booking(21, "not-enough-lots"),
+            booking(25, "no-matching-lot"),
+            booking(30, "too-many-missing-numbers"),
+            [34, "unbalanced-transaction", null],
+        ])
+    );
+    let rows = beancount_rows("b.beancount", &journal);
+    assert_eq!(rows[1][5][0][2], json!("AAA"));
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+
+    // with nothing else wrong it is refused, and holds nothing
+    let alone = "2026-01-01 open Assets:S\n2026-01-01 open Assets:C\n2026-01-02 *\n  Assets:S  2 AAA {4 EUR}\n  Assets:C\n2026-01-03 *\n  Assets:S  7 {2 EUR}\n  Assets:C  -14 EUR\n2026-01-04 *\n  Assets:S  -3 AAA {}\n  Assets:C  12 EUR\n";
+    assert_eq!(
+        short_findings("b.beancount", alone),
+        json!([
+            booking(7, "cannot-infer-currency"),
+            booking(9, "not-enough-lots"),
+        ])
+    );
+}

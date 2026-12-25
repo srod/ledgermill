@@ -1141,6 +1141,15 @@ fn failure(error: &booking::BookingError) -> BookFailure {
 pub(super) struct Rows {
     pub rows: Vec<Row>,
     pub currencies: Vec<String>,
+    /// Set where a posting left its commodity to the account, which is ours to refuse.
+    pub withheld: Option<Withheld>,
+}
+
+/// The lots of a transaction which may yet be refused: kept by [`Books::keep`] or not at all.
+pub(super) struct Withheld {
+    /// The posting, of those fed, which left its commodity out.
+    pub at: usize,
+    inventory: booking::Inventory<Types>,
 }
 
 /// What each account holds, from the transactions booked so far.
@@ -1188,6 +1197,17 @@ impl Books {
     /// nothing when that is within half the finest place written), and add the units to what each
     /// account holds; this does the same. `None` when the transaction is not of that shape or
     /// the crate would refuse a number, and the crate then takes it.
+    /// Keep the lots of a transaction which was withheld and is not refused after all.
+    pub(super) fn keep(&mut self, withheld: Withheld) {
+        self.hold(withheld.inventory);
+    }
+
+    fn hold(&mut self, updated: booking::Inventory<Types>) {
+        for (account, positions) in updated {
+            self.inventory.insert(account, positions);
+        }
+    }
+
     pub(super) fn book_plain(&mut self, postings: &[RawPosting]) -> Option<Rows> {
         let mut elided = None;
         let mut first: Option<&str> = None;
@@ -1279,7 +1299,11 @@ impl Books {
                 currencies.push(currency.clone());
             }
         }
-        Some(Rows { rows, currencies })
+        Some(Rows {
+            rows,
+            currencies,
+            withheld: None,
+        })
     }
 
     /// Book one transaction's postings; on success the inventory moves on.
@@ -1311,6 +1335,7 @@ impl Books {
             bookings: booked,
             reducing,
             currencies,
+            from_account,
             ..
         } = booking::book_with_residuals(date, &refs, &reference, lookup, method).map_err(|e| {
             use booking::{BookingError as E, PostingBookingError as P};
@@ -1384,11 +1409,20 @@ impl Books {
                 }),
             }
         }
-        for (account, positions) in booked.updated_inventory {
-            self.inventory.insert(account, positions);
-        }
+        let inventory = booked.updated_inventory;
+        let withheld = match from_account {
+            Some(at) => Some(Withheld { at, inventory }),
+            None => {
+                self.hold(inventory);
+                None
+            }
+        };
         let currencies = currencies.iter().map(|c| c.to_string()).collect();
-        Ok(Rows { rows, currencies })
+        Ok(Rows {
+            rows,
+            currencies,
+            withheld,
+        })
     }
 }
 

@@ -1,0 +1,36 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:T
+2026-01-01 open Assets:U
+2026-01-01 open Assets:V
+2026-01-01 open Assets:W
+2026-01-01 open Assets:C
+2026-01-01 open Assets:X
+
+2026-01-02 * "one commodity is held in each"
+  Assets:S  2 AAA {4 EUR}
+  Assets:T  2 AAA {4 EUR}
+  Assets:U  2 AAA {4 EUR}
+  Assets:V  2 AAA {4 EUR}
+  Assets:W  2 AAA {4 EUR}
+  Assets:C
+
+2026-01-03 * "the number to work out is negative"
+  Assets:S  7 {}
+  Assets:C  10 EUR
+
+2026-01-04 * "more is sold than is held"
+  Assets:T  -5 {}
+  Assets:C  10 EUR
+
+2026-01-05 * "no lot has that cost"
+  Assets:U  -1 {9 EUR}
+  Assets:C  9 EUR
+
+2026-01-06 * "too many numbers are missing"
+  Assets:V  7 {}
+  Assets:C  -10 EUR
+  Assets:X  1 BBB {EUR}
+
+2026-01-07 * "it does not balance, and is listed in that commodity"
+  Assets:W  7 {2 EUR}
+  Assets:C  -10 EUR

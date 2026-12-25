@@ -302,7 +302,14 @@ pub(super) fn book(
         };
     }
     // A transaction of plain postings is booked without the crate.
-    let (Rows { rows, currencies }, origins) = match books.book_plain(&tx.postings) {
+    let (
+        Rows {
+            rows,
+            currencies,
+            withheld,
+        },
+        origins,
+    ) = match books.book_plain(&tx.postings) {
         // Each row is the posting as written.
         Some(rows) => (rows, Vec::new()),
         None => through_the_crate(books, date, tx)?,
@@ -438,8 +445,21 @@ pub(super) fn book(
             }
         })
         .collect();
-    Ok(Booked {
+    let booked = Booked {
         postings,
         residuals,
-    })
+    };
+    // A commodity left to the account is ours to refuse, and so only where the journal has no
+    // error of its own here: no residual, and no lot of no units.
+    if let Some(withheld) = withheld {
+        if booked.residuals.is_empty() && zero_units_at_cost(tx, &booked).next().is_none() {
+            let at = origins.get(withheld.at).copied().unwrap_or(withheld.at);
+            return Err(BookFailure::OnPosting(
+                BookingReason::CannotInferCurrency,
+                at,
+            ));
+        }
+        books.keep(withheld);
+    }
+    Ok(booked)
 }

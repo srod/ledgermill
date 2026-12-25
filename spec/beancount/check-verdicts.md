@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-531 journals: 229 accepted, 301 rejected, 1 crashed.
+532 journals: 229 accepted, 302 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -95,6 +95,7 @@ How to read it:
 | `spec/beancount/probes/balance-tolerance.beancount` | accepts | |
 | `spec/beancount/probes/balance-total-price-rounding.beancount` | rejects | `balance-total-price-rounding.beancount:4: Transaction does not balance: (-0.000000000000000000000000001 EUR)` |
 | `spec/beancount/probes/booking-bought-back-other-currency.beancount` | rejects | `booking-bought-back-other-currency.beancount:7: No position matches "Posting(account='Assets:Stock', units=5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='USD', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': 'booking-bought-back-other-currency.beancount', 'lineno': 9})" against balance (-10 AAA {1 EUR, 2026-01-02})` |
+| `spec/beancount/probes/booking-commodity-from-account.beancount` | rejects | `booking-commodity-from-account.beancount:18: Cost is negative: "Cost(number=Decimal('-1.428571428571428571428571429'), currency='EUR', date=datetime.date(2026, 1, 3), label=None)"` |
 | `spec/beancount/probes/booking-commodity-nothing-says.beancount` | rejects | `booking-commodity-nothing-says.beancount:13: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/booking-cost-without-currency-errors.beancount` | rejects | `booking-cost-without-currency-errors.beancount:12: Not enough lots to reduce "-14 AAA {}": 10 AAA {1 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-cost-without-currency.beancount` | accepts | |
