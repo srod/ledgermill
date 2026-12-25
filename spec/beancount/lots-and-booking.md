@@ -15,7 +15,7 @@ units times the cost per unit.
 The digits of a row which reduces a lot (`probes/booking-whole-lot-digits.beancount`). Each lot is
 written with the digits of the smaller of what it holds and what is left to sell, and with the
 **lot's** where the two are equal: `-2.0` of a lot of `2.00` is `-2.00`, and `-2.00` of a lot of `2`
-is `-2`. The sign is the posting's, also where it is matched with a lot of its own sign. What is left to sell, and what a lot holds after a sale, keep the finer digits of what they
+is `-2`. The sign is the posting's, also where it is matched with a lot of its own sign, and the lot then takes the digits of the row. What is left to sell, and what a lot holds after a sale, keep the finer digits of what they
 come from: after `-2.0` of `5.00`, a sale of `-3` takes `-3.00`. So under every method which matches
 lots; NONE matches none and writes the posting. What is worked out from the rows follows them, and so
 does the tolerance of the balance (balancing.md). The amounts left out are still rounded by the places
@@ -1572,8 +1572,10 @@ f4a7e7,Assets:C,,-2,USD,,,,,,,26
 9946e5,Assets:C,,-5.00,USD,,,,,,,35
 9946e5,Assets:M,,-9,AAA,,,,,,,34
 9946e5,Assets:C,,9.00,AAA,,,,,,,35
-53d66e,Assets:M,,5.00,AAA,1,USD,2026-01-07,,,,38
-53d66e,Assets:C,,-5.00,USD,,,,,,,39
+8317b1,Assets:M,,5.00,AAA,1,USD,2026-01-07,,,,38
+8317b1,Assets:C,,-5.00,USD,,,,,,,39
+e87c2c,Assets:M,,-10.00,AAA,1,USD,2026-01-07,,,,42
+e87c2c,Assets:C,,10.00,USD,,,,,,,43
 ```
 
 booking-tolerance-without-currency:

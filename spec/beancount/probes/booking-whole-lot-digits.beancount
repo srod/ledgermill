@@ -35,5 +35,9 @@
   Assets:C
 
 2026-01-08 * "a posting matched with a lot of its own sign keeps its sign"
-  Assets:M  5 AAA {1 USD}
+  Assets:M  5.000 AAA {1 USD}
+  Assets:C
+
+2026-01-09 * "and the lot takes the digits of that row: 10.00, not 10.000"
+  Assets:M  -10 AAA {}
   Assets:C
