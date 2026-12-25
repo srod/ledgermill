@@ -14,7 +14,9 @@ Tolerance: half of the last place of the coarsest amount in that currency, that 
 (integers do not count). A posting counts in the currency it is booked in, whether or not it wrote
 it (the commodity of its account, `-10.00` beside `3 AAA {3.3333 USD}`), and a sale counts by the
 lots it took: `-5` over a lot of `2.00` and another is `-2.00` and `-3.00`. An elided posting does
-not count, and what it takes is rounded by the amounts which name their currency, as they are written, only
+not count, and what it takes is rounded by the amounts which name their currency, as they are written, only.
+Nor does a posting which writes its units but has its cost or price worked out: `2.5 CCC @ USD` beside
+`2 CCC` and `-2.02 CCC` is unbalanced, and so is `2.5 CCC {USD}`
 (`probes/booking-tolerance-without-currency.beancount`, in lots-and-booking.md). A residual equal to the tolerance passes (`10.00 EUR` against `-10.005 EUR`), a larger one
 does not. When no amount of the currency has a decimal place the tolerance is zero: the sum must
 be exact.

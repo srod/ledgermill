@@ -1621,7 +1621,8 @@ fn a_lot_taken_whole_is_written_as_it_was_held() {
 }
 
 // The tolerance of a currency comes from the postings as booked, whether or not they wrote it: the
-// commodity of the account, a plain amount without one, the lots a sale took.
+// commodity of the account, a plain amount without one, the lots a sale took. A posting with its
+// cost or price worked out does not count.
 #[test]
 fn an_amount_without_its_currency_counts_for_the_tolerance() {
     let journal = probe("booking-tolerance-without-currency");
@@ -1629,7 +1630,8 @@ fn an_amount_without_its_currency_counts_for_the_tolerance() {
         short_findings("b.beancount", &journal),
         json!([
             [33, "unbalanced-transaction", null],
-            [43, "unbalanced-transaction", null]
+            [43, "unbalanced-transaction", null],
+            [49, "unbalanced-transaction", null]
         ])
     );
 }

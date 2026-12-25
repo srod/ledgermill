@@ -16,12 +16,15 @@ All notable changes to ledgermill are written here. The format follows
 
   See `spec/beancount/lots-and-booking.md`.
 - Beancount booking of short positions, and of selling out, is closer to `bean-check`:
-  - buying back a short position held in several lots under FIFO, LIFO or HIFO is no longer refused;
-  - selling more of a commodity after selling all of it in the same transaction adds a short lot (and buying after
-    buying everything back adds a lot), also with `{}`, and keeps the cost as written;
-  - the postings of one currency are booked in the order written, also one whose currency is inferred;
-  - FIFO, LIFO and HIFO reduce only lots of the sign opposite to the posting's, and one currency of a transaction no
-    longer reduces what another has just added.
+  - buying back a short position held in several lots under FIFO, LIFO or HIFO works. It was refused;
+  - selling more after selling everything in the same transaction adds a short lot, also with `{}`. Buying after
+    buying everything back adds a lot. Both were refused;
+  - the postings of one currency are booked in the order written. A sale at `{}` before a sale naming a lot could
+    take another lot than its method does. The transaction was called unbalanced, not short of a matching lot;
+  - one currency of a transaction does not reduce what another has just added. It could, and refused a valid sale;
+  - an account with long and short lots books each posting against the opposite sign. A valid transaction could be
+    called unbalanced, and `0 AAA {}` beside a short lot was refused;
+  - a lot bought and sold out in one transaction is gone. A later sale could be called ambiguous because of it.
 
   See `spec/beancount/lots-and-booking.md`.
 - Beancount booking takes the same lots as `bean-check` when several could be taken:
@@ -36,55 +39,37 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount booking no longer sells more than a sale asks for. Every matching lot was taken when the units
   held were only close to the units sold (`-2.0` of 2.03, without a finding under FIFO, and under STRICT where
   `bean-check` says the sale is ambiguous), and whatever was asked in a transaction that didn't balance.
-- A Beancount transaction that doesn't balance keeps the figures worked out in its currencies that do, and
-  one with a residual of about 1e28 is reported as `unbalanced-transaction` instead of `booking-error`.
+- A Beancount transaction that doesn't balance keeps the figures worked out in its currencies that do. It could
+  be left out with an error about something else. So could one with a residual of about 1e28, which is now
+  `unbalanced-transaction`.
 - Beancount costs and prices left out are worked out while booking, one currency group at a time:
-  - valid transactions are no longer reported as errors, nor journals left with no transaction, when a
-    cost or price to work out sits beside a sale at `{}`, another open cost or a price;
+  - a cost or price to work out beside a sale at `{}`, another open cost or a price is booked. Valid journals got
+    errors, some with no transaction at all;
+  - a worked-out figure which needs many digits is booked. It was refused as `inferred-cost`, which is gone.
+    Figures past 96 bits and `0 BBB @@ 10 EUR` were refused as `number-too-precise`, which could hide the
+    journal's own booking errors;
   - the first error of a transaction is the one `bean-check` reports first, on the same line;
-  - `{}` of a commodity held in two cost currencies, with nothing to say which, is
-    `cannot-infer-currency`; the reason `cannot-infer-anything` is gone;
-  - postings are listed with their currency groups in `bean-query`'s order, also when a currency only comes from
-    what the account holds.
-- Beancount booking computes with `bean-check`'s 28 digits instead of 28 decimal places:
-  - small prices and costs (`-3000 JPY @@ 20 EUR`) no longer leave a transaction unbalanced or a later sale
-    with no matching lot;
-  - figures past 96 bits are booked instead of refused as `number-too-precise`, and the refusal `inferred-cost`
-    is gone;
-  - equal lots written with different digits (`2.00`, `2`) each show their own.
+  - selling a commodity held in two cost currencies at `{}`, with nothing to say which, is
+    `cannot-infer-currency`. It was `ambiguous-lot-match`. The reason `cannot-infer-anything` is gone;
+  - `BBB @@ 10 EUR` with units left out is `cannot-infer-units`;
+  - postings are listed with their currency groups in `bean-query`'s order.
+- Beancount rows have `bean-query`'s digits. A lot taken whole shows those it was held in (`-2.00`, not the `-2`
+  of the sale). Equal lots written differently (`2.00`, `2`) each keep their own.
 - Beancount units left out are rounded to the fewest places written for their commodity, as `bean-check`
-  rounds them; there is no posting when nothing is left for them.
-- A Beancount price which names no currency takes the one the account's lots cost, not that of cash or units
-  held, as `bean-check` does.
-- A Beancount posting ledgermill doesn't support no longer hides the journal's own booking errors, nor empties
-  the journal when booking leaves its transaction out.
-- Beancount adds up what is left over in the order of the postings, the elided one at its own place: an
+  rounds them. When nothing is left there is no posting; there was one of zero.
+- A Beancount price which names no currency takes the one the account's lots cost. It was
+  `cannot-infer-currency` where the account also held cash.
+- Beancount adds up what is left over in the order of the postings, the elided one at its own place. An
   invalid transaction whose difference shows at the 28th digit was accepted.
-- A Beancount posting with a cost or price and no commodity (`7 {}`, `{10 EUR}`, `@ 5 EUR`) is booked
-  in the one its account holds, as `bean-check` does: it was `cannot-infer-currency`.
-- Beancount keeps a lot in its place when one transaction buys into it and then sells from it: it
-  moved after the others, and a later sale listed its rows in another order.
-- Beancount writes a lot taken whole with the digits it was held in (`-2.00`, not the `-2` of the sale),
-  as `bean-query` does.
+- Beancount books a posting with a cost or price and no commodity (`7 {}`, `{10 EUR}`, `@ 5 EUR`) in the one its
+  account holds. It was `cannot-infer-currency`.
+- Where nothing gives that commodity, Beancount reports the error `bean-check` does, on its posting. A second
+  elided posting is reported before it, and it is reported before any booking error. `{}` alone is
+  `cannot-infer-currency`, not `too-many-missing-numbers`.
+- Beancount NONE booking adds units to an equal lot and drops one that comes to zero. A lot sold in full counted
+  as held, and a valid transaction after it was refused.
 - Beancount takes the tolerance of a currency from the postings as booked, those which don't write it
-  included: a valid transaction could be called `unbalanced-transaction`.
-- Beancount reports a commodity nothing gives (`7 {GBP}`, `{}`) after a second elided posting and before
-  any booking error. Of several such postings the one blamed is found currency group by currency group,
-  a posting whose group is inferred coming after those which name theirs.
-- Beancount NONE booking adds units to an equal lot and drops one that comes to zero, so a lot sold in
-  full no longer counts as held: an invalid posting after it was accepted.
-- Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`
-  where its account holds no commodity or several. `0 BBB @@ 10 EUR` is no longer
-  refused as `number-too-precise`, and `BBB @@ 10 EUR` with units left out is
-  `cannot-infer-units`, reported before the booking errors (after `negative-price` for a total below zero), and the posting is
-  booked without the price. A
-  posting with no row (`0 BBB {EUR}`) still orders its currency group.
-- Beancount booking asks what matches which lots instead of adding up the units held:
-  - an account with lots of both signs is no longer refused, nor a posting of no units beside a short lot;
-  - selling more than is held with the gain left out is a `booking-error` on that transaction, not an
-    unsupported journal that lists nothing;
-  - an elided posting written first no longer changes the order its currencies are booked in;
-  - a lot bought and sold out in one transaction is gone: later sales no longer list it or find it ambiguous.
+  included. A valid transaction could be called `unbalanced-transaction`, and an invalid one accepted.
 - Beancount `check()` agrees with `bean-check` in more files that already fail:
   - a lone `!`, `&`, `?`, `%` or `:` at the margin is a `parse-error` on its line, counted like a stray indented
     line; a margin character followed by `\r` is a comment;

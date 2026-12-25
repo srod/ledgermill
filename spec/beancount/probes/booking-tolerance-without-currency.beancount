@@ -45,3 +45,9 @@
   Assets:C  -5 USD
   Assets:X  2 CCC
   Assets:X  -2.02 CCC
+
+2026-01-11 * "nor does one with its price worked out"
+  Assets:X  2.5 CCC @ USD
+  Assets:C  -5 USD
+  Assets:X  2 CCC
+  Assets:X  -2.02 CCC

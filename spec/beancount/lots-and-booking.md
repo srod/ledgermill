@@ -1583,6 +1583,7 @@ booking-tolerance-without-currency:
 ```text
 bean-check: booking-tolerance-without-currency.beancount:33: Transaction does not balance: (-0.0001 USD)
 bean-check: booking-tolerance-without-currency.beancount:43: Transaction does not balance: (-0.02 CCC)
+bean-check: booking-tolerance-without-currency.beancount:49: Transaction does not balance: (-0.02 CCC)
 effa39,Assets:S,,100.00,USD,,,,,,,7
 effa39,Assets:T,,2.00,AAA,1,USD,2026-01-02,,,,8
 effa39,Assets:T,,9,AAA,2,USD,2026-01-02,,,,9
@@ -1611,6 +1612,10 @@ f1ec40,Assets:X,,-2.002,AAA,,,,,,,31
 40dc89,Assets:C,,-5,USD,,,,,,,45
 40dc89,Assets:X,,2,CCC,,,,,,,46
 40dc89,Assets:X,,-2.02,CCC,,,,,,,47
+e7a7e7,Assets:X,,2.5,CCC,,,,,2,USD,50
+e7a7e7,Assets:C,,-5,USD,,,,,,,51
+e7a7e7,Assets:X,,2,CCC,,,,,,,52
+e7a7e7,Assets:X,,-2.02,CCC,,,,,,,53
 booking-tolerance-without-currency.beancount:33: Transaction does not balance: (-0.0001 USD)
    2026-01-08 * "integers give no places"
      Assets:X    3 BBB {3.3333 USD,2026-01-08}
@@ -1618,6 +1623,12 @@ booking-tolerance-without-currency.beancount:33: Transaction does not balance: (
 booking-tolerance-without-currency.beancount:43: Transaction does not balance: (-0.02 CCC)
    2026-01-10 * "a posting with a number worked out does not count,whatever it writes"
      Assets:X    2.5 CCC {2 USD,2026-01-10}
+     Assets:C     -5 USD
+     Assets:X      2 CCC
+     Assets:X  -2.02 CCC
+booking-tolerance-without-currency.beancount:49: Transaction does not balance: (-0.02 CCC)
+   2026-01-11 * "nor does one with its price worked out"
+     Assets:X    2.5 CCC @ 2 USD
      Assets:C     -5 USD
      Assets:X      2 CCC
      Assets:X  -2.02 CCC
