@@ -213,7 +213,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       count(own ? "method from the open directive" : fromElsewhere);
       text += `2026-01-01 open ${account}${own ? ` "${own}"` : ""}\n`;
     }
-    text += "2026-01-01 open Assets:Cash\n2026-01-01 open Assets:New\n2026-01-01 open Income:Gains\n\n";
+    text += "2026-01-01 open Assets:Cash\n2026-01-01 open Assets:New\n2026-01-01 open Assets:Mix\n2026-01-01 open Income:Gains\n\n";
     if (new Set([...methods.values()].map((m) => m === "NONE")).size > 1) count("a NONE account beside another");
     for (let k = 0, n = int(5); k < n; k++) text += `2026-01-0${1 + int(9)} price ${pick(COMMODITIES)} ${money(pick(PRICES))} ${pick(COST_CURRENCIES)}\n`;
     if (chance(0.5)) text += `2026-01-0${1 + int(9)} price USD ${pick(["0.90", "1.10"])} EUR\n`;
@@ -628,11 +628,14 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         const withCash = accounts.find((a) => holding(a).has("GBP"));
         let account = withCash !== undefined && chance(0.6) ? withCash : pick(accounts);
         if (chance(0.3)) account = "Assets:New";
+        // `Assets:Mix` holds a lot and cash from the start, and only this touches it.
+        else if (chance(0.2)) account = "Assets:Mix";
         const found = holding(account);
         if (found.size === 1) return;
         const sale = () => write({ account, commodity: "AAA", units: -100, cost: "{}", price: null, currency: "EUR" }, -100 * ONE);
         let why: string;
         if (found.size === 0) {
+          if (chance(0.5)) write({ account, commodity: "GBP", units: 500, cost: "", price: null, currency: "GBP" }, 500 * ONE);
           write({ account, commodity: "AAA", units: 500, cost: "{2.00 EUR}", price: null, currency: "EUR" }, 1000 * ONE);
           sale();
           why = "bought in the same transaction";
@@ -665,6 +668,9 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         : null;
       const wrong = fault === "lots" || fault === "two failures";
       if (t === 0) {
+        write({ account: "Assets:Mix", commodity: "AAA", units: 500, cost: "{2.00 EUR}", price: null, currency: "EUR" }, 1000 * ONE);
+        add(after, "Assets:Mix AAA", { units: 500, cost: 2 * ONE, currency: "EUR", date, label: null });
+        write({ account: "Assets:Mix", commodity: "GBP", units: 500, cost: "", price: null, currency: "GBP" }, 500 * ONE);
         for (const account of accounts)
           for (const commodity of single.has(account) ? [single.get(account) as (typeof COMMODITIES)[number]] : shuffled(COMMODITIES).slice(0, 2 + int(2))) {
             const home = HOME[commodity] as Currency | null;
@@ -971,7 +977,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       followUp ??= next;
       emptied = soldOut;
       for (const p of postings) {
-        if (p.cost !== "" || !accounts.includes(p.account)) continue;
+        if (p.cost !== "" || !(accounts.includes(p.account) || p.account === "Assets:Mix")) continue;
         const key = `${p.account} ${p.commodity}`;
         loose.set(key, (loose.get(key) ?? 0) + p.units);
       }
