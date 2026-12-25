@@ -623,6 +623,11 @@ fn booking_refuses_what_the_reference_refuses() {
         ),
         ("booking-empty-cost-written-first", 10, "no-matching-lot"),
         ("booking-lots-of-both-signs", 14, "not-enough-lots"),
+        (
+            "booking-sold-out-open-cost-and-gain",
+            10,
+            "too-many-missing-numbers",
+        ),
     ] {
         assert_eq!(
             short_findings("b.beancount", &probe(name)),
@@ -630,10 +635,6 @@ fn booking_refuses_what_the_reference_refuses() {
             "{name}"
         );
     }
-    // The reference blames the posting; any line of the transaction will do here.
-    let findings = short_findings("b.beancount", &probe("booking-sold-out-open-cost-and-gain"));
-    assert_eq!(findings[0][1], json!("booking-error"));
-    assert_eq!(findings.as_array().unwrap().len(), 1);
 }
 
 #[test]
