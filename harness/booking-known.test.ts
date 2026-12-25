@@ -29,6 +29,13 @@ const known = {
   Assets:S  4 AAA {1.25 EUR} @ 2.00 USD
   Assets:C
 `,
+  "no units at a cost, beside the error of another currency group": `2026-01-02 *
+  Assets:S  0 BBB {2 EUR}
+  Assets:C  0 EUR
+  Assets:S  1 CCC {USD}
+  Assets:S  1 DDD {USD}
+  Assets:C  -5 USD
+`,
 };
 
 async function compared(text: string, name: string, byValue = false) {
@@ -109,6 +116,18 @@ describe("known booking differences", () => {
     // The rows differ too, in the date of the second lot.
     const second = `${HEAD}${known["a price in another currency than the cost: accepted"]}\n${undated}`;
     expect((await differences(second, "second")).known).toBeNull();
+  }, 30_000);
+
+  test("units left out which round to zero are no units too", async () => {
+    const rounded = `${HEAD}2026-01-02 *
+  Assets:S  2.0 BBB {2.00 EUR}
+  Assets:S  BBB {1.00 EUR}
+  Assets:C  -4.01 EUR
+  Assets:S  1 CCC {USD}
+  Assets:S  1 DDD {USD}
+  Assets:C  -5 USD
+`;
+    expect((await differences(rounded, "rounded-zero")).known).toEqual(["no units at a cost, beside the error of another currency group"]);
   }, 30_000);
 
   test("a journal both reject the same way has nothing to count", async () => {

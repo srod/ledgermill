@@ -708,7 +708,7 @@ export const ALL_HIDDEN = "one side lists no transaction";
  * For a journal whose lists are not diffed: a refusal that hides every transaction, where the reference drops only the bad ones, would
  * pass. A parse-level error does hide them all, and a reference with a single transaction may keep the bad one we leave out.
  */
-async function hiddenDifference(path: string, errors: Finding[], mine: number): Promise<Verdict | null> {
+export async function hiddenDifference(path: string, errors: Finding[], mine: number): Promise<Verdict | null> {
   if (errors.some((f) => PARSE_LEVEL.has(f.code))) return null;
   try {
     const theirs = (await queryBeancount(path)).transactions.length;

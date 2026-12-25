@@ -9,6 +9,7 @@ import {
   CRASHED,
   firstDiff,
   type FlatPosting,
+  hiddenDifference,
   listsComparable,
   loadedBeancount,
   numbersByValue,
@@ -18,10 +19,33 @@ import {
 } from "./lib.ts";
 
 const PRICE_CURRENCY = "a price in another currency than the cost: accepted";
+/**
+ * The reference books the currency groups one after the other, and reports no units at a cost for one it booked, also beside the error
+ * of another group, which drops the transaction. ledgermill reports only that error.
+ */
+const ZERO_BESIDE_AN_ERROR = "no units at a cost, beside the error of another currency group";
+/** The errors which drop a transaction, as the reference words them and as ledgermill's `details.reason` names them. */
+const DROPPING: readonly (readonly [string, string])[] = [
+  ["Not enough lots", "not-enough-lots"],
+  ["No position matches", "no-matching-lot"],
+  ["Ambiguous matches", "ambiguous-lot-match"],
+  ["Too many missing numbers", "too-many-missing-numbers"],
+  ["Failed to categorize", "cannot-infer-currency"],
+  ["Cost is negative", "negative-cost"],
+];
+/** A posting with a cost and no units, written as zero or left out (which may round to zero). */
+const NO_UNITS_AT_A_COST = /^\s+\S+\s+(-?0(\.0+)?\s+)?([A-Z]+\s+)?\{/;
 /** A traceback: there is no answer to compare with, whatever ledgermill says. */
 const CRASH = "the reference crashed";
 
 type Line = { line: number; message: string };
+
+/** The line of the header of the transaction that `line` is in. */
+const header = (lines: string[], line: number) => {
+  let k = line;
+  while (k > 0 && !/^\d/.test(lines[k - 1] ?? "")) k--;
+  return k;
+};
 
 const withoutFile = (rows: FlatPosting[]) => rows.map((r) => ({ ...r, file: "" }));
 
@@ -56,7 +80,19 @@ export async function knownDifferences(path: string, c: Comparison): Promise<str
     }
     return [e];
   });
-  if (theirs[0]?.line !== errors[0]?.line) return null;
+  const [mine] = errors;
+  if (theirs[0] && mine && theirs[0].line !== mine.line) {
+    const zero = (e: Line) =>
+      e.message.startsWith("Amount is zero") && NO_UNITS_AT_A_COST.test(lines[e.line - 1] ?? "") && header(lines, e.line) === header(lines, mine.line);
+    const rest = theirs.filter((e) => !zero(e));
+    const reason = DROPPING.find(([message]) => rest[0]?.message.startsWith(message))?.[1];
+    if (rest.length < theirs.length && reason !== undefined && mine.details.reason === reason) {
+      if (await hiddenDifference(path, errors, ours.transactions.length)) return null;
+      used.add(ZERO_BESIDE_AN_ERROR);
+      theirs = rest;
+    }
+  }
+  if (theirs[0]?.line !== mine?.line) return null;
 
   if (listsComparable(errors)) {
     // Numbers by value throughout, as the whole mode compares them.
