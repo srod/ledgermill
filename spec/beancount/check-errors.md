@@ -228,7 +228,7 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/cost-price-currency-no-cost-currency.beancount`, `probes/cost-price-currency-units.beancount`,
 `probes/cost-price-currency-methods.beancount`, `probes/cost-price-currency-order.beancount`,
 `probes/cost-price-currency-syntax.beancount`, `probes/cost-price-currency-implicit.beancount`,
-`probes/cost-price-currency-sellgains.beancount`, `probes/cost-price-currency-total-units-left-out.beancount`, and, for forms ledgermill refuses,
+`probes/cost-price-currency-sellgains.beancount`, `probes/cost-price-currency-total-units-left-out.beancount`, `probes/cost-price-currency-syntax-forms.beancount`, and, for forms ledgermill refuses,
 `probes/refused/cost-price-currency-{price-number,total-only,price-without-currency,average}.beancount`
 
 Command:
@@ -271,6 +271,7 @@ spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax.beancoun
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-implicit.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-sellgains.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-total-units-left-out.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax-forms.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-number.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-total-only.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-without-currency.beancount
@@ -791,6 +792,24 @@ bean-check: cost-price-currency-total-units-left-out.beancount:23: Cost and pric
 22effd,transaction,14,2026-01-03,*,,"total price,units left out"
 4e3b29,transaction,18,2026-01-05,*,,"negative total price,units left out"
 7f3c09,transaction,22,2026-01-06,*,,"negative price in another currency,units written"
+```
+
+cost-price-currency-syntax-forms:
+
+```text
+bean-check: cost-price-currency-syntax-forms.beancount:13: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax-forms.beancount:14: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax-forms.beancount:15: Cost and price currencies must match: EUR != /AB
+bean-check: cost-price-currency-syntax-forms.beancount:16: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax-forms.beancount:19: Cost and price currencies must match: EUR != B2B
+bean-check: cost-price-currency-syntax-forms.beancount:20: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax-forms.beancount:21: Total price on a posting without units: 9 USD.
+bean-check: cost-price-currency-syntax-forms.beancount:22: Total price on a posting without units: 9 USD.
+bean-check: cost-price-currency-syntax-forms.beancount:23: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax-forms.beancount:27: Invalid token: '¤'
+bean-check: cost-price-currency-syntax-forms.beancount:16: Too many missing numbers for currency group 'EUR'
+a9d273,transaction,6,2026-01-02,*,,in a header: {2 EUR} @ 9 USD
+9b3a37,transaction,11,2026-01-03,*,,
 ```
 
 The prices `implicit_prices` adds in `cost-price-currency-implicit` (date, currency, number, quote currency):

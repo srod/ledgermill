@@ -165,6 +165,62 @@ fn sellgains_reports_beside_it() {
     );
 }
 
+/// `[line, code, reason]`, without the parser's own wording of a parse error.
+fn found_unreadable(name: &str) -> Value {
+    let mut rows = found(name);
+    for row in rows.as_array_mut().unwrap() {
+        if row[1] == "parse-error" {
+            row[2] = Value::Null;
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_file_that_does_not_read_reports_it_in_file_order_with_the_parse_errors() {
+    let mut expected = differ(&[11]);
+    expected.push(json!([12, "parse-error", null]));
+    expected.extend(differ(&[15]));
+    assert_eq!(
+        found_unreadable("cost-price-currency-syntax"),
+        Value::Array(expected)
+    );
+}
+
+/// Whatever the dates, and the negative price of a posting first. Booking is not reached, so the
+/// booking errors the reference prints after these are not.
+#[test]
+fn the_reading_errors_come_in_file_order_the_negative_price_of_a_posting_first() {
+    let mut expected = differ(&[15, 19]);
+    for line in [23, 27] {
+        expected.push(booking(line, "negative-price"));
+        expected.push(booking(line, CURRENCIES));
+    }
+    expected.push(booking(31, CURRENCIES));
+    expected.push(booking(32, "negative-price"));
+    expected.extend(differ(&[36, 40, 44]));
+    expected.push(json!([45, "invalid-account-name", null]));
+    expected.push(json!([47, "unbalanced-push", "pop-without-push"]));
+    expected.extend(differ(&[52]));
+    expected.push(json!([0, "unbalanced-push", "push-not-popped"]));
+    assert_eq!(
+        found_unreadable("cost-price-currency-order"),
+        Value::Array(expected)
+    );
+}
+
+/// Strings, comments, labels holding `@` or `}`, dates, expressions and odd commodity names. The
+/// total prices on units left out (lines 21 and 22) are not found in such a file.
+#[test]
+fn only_written_currencies_count_in_a_file_that_does_not_read() {
+    let mut expected = differ(&[13, 14, 15, 16, 19, 20, 23]);
+    expected.push(json!([27, "parse-error", null]));
+    assert_eq!(
+        found_unreadable("cost-price-currency-syntax-forms"),
+        Value::Array(expected)
+    );
+}
+
 /// ledgermill refuses these forms. A refused set is listed by line, its own order; a total-only
 /// cost is refused before the file is read, so nothing is said of its currencies.
 #[test]

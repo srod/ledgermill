@@ -512,17 +512,17 @@ fn fingerprint(
     })
 }
 
-/// The prices written with a minus sign in a file that does not read, on the lines no other
-/// error is on: the reference reports them with the parser's errors, in file order (the postings
-/// of a file that reads are looked at after, `book::said_on_reading`).
-fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
-    super::text::negative_price_lines(text)
+/// What is said of the postings of a file that does not read, on the lines no other error is
+/// on: the reference reports it with the parser's errors, in file order (the postings of a file
+/// that reads are looked at after, `book::said_on_reading`).
+fn said_in_the_text(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
+    super::text::said_on_reading_lines(text)
         .into_iter()
-        .filter(|line| !taken.contains(line))
-        .map(|line| ParseIssue {
+        .filter(|(line, _)| !taken.contains(line))
+        .map(|(line, reason)| ParseIssue {
             line,
-            reason: "a price written with a minus sign".into(),
-            kind: IssueKind::Booking(BookingReason::NegativePrice),
+            reason: String::new(),
+            kind: IssueKind::Booking(reason),
         })
         .collect()
 }
@@ -659,7 +659,7 @@ pub(super) fn read(
                 .map(|i| i.line)
                 .chain(stray_silent.iter().copied())
                 .collect();
-            margin.extend(negative_prices(text, &taken));
+            margin.extend(said_in_the_text(text, &taken));
             margin.sort_by_key(|i| i.line);
             return Err(margin);
         }
@@ -689,7 +689,7 @@ pub(super) fn read(
                 .map(|i| i.line)
                 .chain(stray_silent.iter().copied())
                 .collect();
-            issues.extend(negative_prices(text, &taken));
+            issues.extend(said_in_the_text(text, &taken));
             // The reference reports in file order, and the pushes left open last, after the file:
             // tags before metadata.
             issues.sort_by_key(|i| match i.kind {

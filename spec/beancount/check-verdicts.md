@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-551 journals: 234 accepted, 316 rejected, 1 crashed.
+552 journals: 234 accepted, 317 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -231,6 +231,7 @@ How to read it:
 | `spec/beancount/probes/cost-price-currency-no-cost-currency.beancount` | rejects | `cost-price-currency-no-cost-currency.beancount:10: No position matches "Posting(account='Assets:S', units=-3 AAA, cost=CostSpec(number_per=<class 'beancount.core.number.MISSING'>, number_total=None, currency='USD', date=None, label=None, merge=False), price=9 USD, flag=None, meta={'filename': 'cost-price-currency-no-cost-currency.beancount', 'lineno': 11})" against balance (50 AAA {2 EUR, 2026-01-02})` |
 | `spec/beancount/probes/cost-price-currency-order.beancount` | rejects | `cost-price-currency-order.beancount:15: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-sellgains.beancount` | rejects | `cost-price-currency-sellgains.beancount:12: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-syntax-forms.beancount` | rejects | `cost-price-currency-syntax-forms.beancount:13: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-syntax.beancount` | rejects | `cost-price-currency-syntax.beancount:11: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-total-units-left-out.beancount` | rejects | `cost-price-currency-total-units-left-out.beancount:15: Total price on a posting without units: 9 USD.` |
 | `spec/beancount/probes/cost-price-currency-units.beancount` | rejects | `cost-price-currency-units.beancount:16: Cost and price currencies must match: EUR != USD` |
