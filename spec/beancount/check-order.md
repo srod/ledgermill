@@ -34,6 +34,9 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    **`Cost and price currencies must match`** (on the posting, in the same way; after `Negative prices are not allowed`
    when one posting has both; check-errors.md, `cost-price-currency-order`, `cost-price-currency-syntax`). Then, last,
    the tag and metadata pushes still open at the end of the file (reported on line 0).
+   **One exception to file order:** a duplicate metadata key stands on its transaction's header, and comes out after
+   what is said of the postings of that transaction, though the header is the earlier line ("A duplicate key and a
+   posting's error", below). **ledgermill sorts these by line**, so it gives the duplicate key first.
 2. **Booking**, walking the transactions: every error of balancing.md,
    lots-and-booking.md and inferred-cost-and-price.md except `Transaction does not balance`, which
    comes later. A transaction that fails here is dropped for everything after (balance and pad
@@ -76,6 +79,39 @@ the first booking error, and so on down the list; the line is the one each error
 The step 1 errors are in file order only among themselves: what the parser does after a syntax error
 is not predictable (check-errors.md), so for a journal with a parse error the first error is the
 only one to rely on.
+
+## A duplicate key and a posting's error
+
+There is no probe file for this: ledgermill's first error is not the reference's, so the comparison harness would fail
+on a journal of the corpus. The journal (2026-12-25, same versions), with its first line numbered 1:
+
+```beancount
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+
+2026-01-02 * "duplicate key above a negative price"
+  aa: 1
+  aa: 2
+  Assets:A  1 AAA @ -2 EUR
+  Assets:B
+
+2026-01-03 * "duplicate key above two currencies"
+  aa: 1
+  aa: 2
+  Assets:A  1 AAA {2 EUR} @ 9 USD
+  Assets:B  -2 EUR
+```
+
+`spec/beancount/run-ref.sh bean-check` on it prints, in this order (copies of the directives left out):
+
+```text
+7: Negative prices are not allowed: -2 EUR (see ...)
+4: Duplicate metadata field on entry: KeyValue(key='aa', value=Decimal('2'))
+13: Cost and price currencies must match: EUR != USD
+10: Duplicate metadata field on entry: KeyValue(key='aa', value=Decimal('2'))
+```
+
+ledgermill gives the same findings on the same lines in the order 4, 7, 10, 13.
 
 ## Probe
 
