@@ -1519,3 +1519,20 @@ fn a_negative_total_price_on_units_left_out_has_both_errors() {
         json!([a, b, [5, "division-by-zero", null]])
     );
 }
+
+// A posting with a cost or price and no commodity needs one from its account, with units or
+// without: after a second elided posting is objected to, and before anything is booked.
+#[test]
+fn a_commodity_nothing_says_is_asked_for_in_the_order_of_the_reference() {
+    let journal = probe("booking-commodity-nothing-says");
+    let currency = |line: u32| json!([line, "booking-error", "cannot-infer-currency"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([
+            [13, "booking-error", "ambiguous-auto-posting"],
+            currency(17),
+            currency(21),
+            currency(25),
+        ])
+    );
+}

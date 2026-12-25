@@ -96,7 +96,9 @@ nor lots at two currencies (`probes/booking-price-without-currency.beancount`).
 
 A posting with a cost or a price and neither units nor currency (`{}`, `@ EUR` alone) is no elided
 posting. It takes the commodity of its account, and where the account holds none or several it is
-`cannot infer currency`; a position of no units is not held. With one commodity it lacks numbers,
+`cannot infer currency`; a position of no units is not held. So are units with a cost or price and no
+commodity (`7 {}`, `0 {EUR}`). This is said after a second elided posting and before anything is
+booked, on the first such posting written (`probes/booking-commodity-nothing-says.beancount`). With one commodity it lacks numbers,
 `Too many missing numbers` (ledgermill does not supply the commodity, so it rejects forms like
 `@ 2 EUR` alone which the reference completes). A total price on written zero units is a price of
 zero (`probes/booking-zero-units-total-price.beancount`). A sum of weights takes each lot a posting
@@ -157,7 +159,7 @@ finding per transaction, the first. The answer is the same on every load.
 
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-commodity-nothing-says.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
 
 Command:
 
@@ -201,6 +203,7 @@ spec/beancount/show.sh spec/beancount/probes/booking-roles-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-sold-out-two-open-costs.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-commodity-nothing-says.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-negative-total-units-left-out.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-none-cancelled.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-zero-units-total-price.beancount
@@ -1335,4 +1338,50 @@ booking-negative-total-units-left-out.beancount:8: Transaction does not balance:
 booking-negative-total-units-left-out.beancount:12: Transaction does not balance: (-10 EUR)
    2026-01-04 * "also with no currency after the number"
      Assets:C  -10 EUR
+```
+
+booking-commodity-nothing-says:
+
+```text
+bean-check: booking-commodity-nothing-says.beancount:13: You may not have more than one auto-posting per currency
+bean-check: booking-commodity-nothing-says.beancount:11: Could not resolve units currency
+bean-check: booking-commodity-nothing-says.beancount:17: Could not resolve units currency
+bean-check: booking-commodity-nothing-says.beancount:21: Could not resolve units currency
+bean-check: booking-commodity-nothing-says.beancount:25: Failed to categorize posting 1
+bean-check: booking-commodity-nothing-says.beancount:27: Could not resolve units currency
+cd6654,Assets:S,,2,AAA,4,EUR,2026-01-02,,,,7
+cd6654,Assets:C,,-8,EUR,,,,,,,8
+booking-commodity-nothing-says.beancount:13: You may not have more than one auto-posting per currency
+   2026-01-06 * "two elided postings are said before a commodity nothing gives"
+     Assets:X   <class 'beancount.core.number.MISSING'> {10 EUR}
+     Income:G
+     Assets:C
+booking-commodity-nothing-says.beancount:11: Could not resolve units currency
+   2026-01-06 * "two elided postings are said before a commodity nothing gives"
+     Assets:X   <class 'beancount.core.number.MISSING'> {10 EUR}
+     Income:G
+     Assets:C
+booking-commodity-nothing-says.beancount:17: Could not resolve units currency
+   2026-01-07 * "units need a commodity too,asked for before anything is booked"
+     Assets:S                              -50 AAA {}
+     Assets:X  7 <class 'beancount.core.number.MISSING'> {}
+     Assets:C                              -10 EUR
+booking-commodity-nothing-says.beancount:21: Could not resolve units currency
+   2026-01-08 * "zero units as well"
+     Assets:X  0 <class 'beancount.core.number.MISSING'> {}
+     Assets:C                              -10 EUR
+booking-commodity-nothing-says.beancount:25: Failed to categorize posting 1
+   2026-01-09 * "of two such postings the first written is blamed"
+     Assets:X                          -0.125 AAA {}
+     Assets:C                           -3000 JPY @ 33.33 EUR
+     Assets:X   <class 'beancount.core.number.MISSING'> {2 EUR}
+     Assets:C                              -2 USD
+     Assets:X                               2 USD
+booking-commodity-nothing-says.beancount:27: Could not resolve units currency
+   2026-01-09 * "of two such postings the first written is blamed"
+     Assets:X                          -0.125 AAA {}
+     Assets:C                           -3000 JPY @ 33.33 EUR
+     Assets:X   <class 'beancount.core.number.MISSING'> {2 EUR}
+     Assets:C                              -2 USD
+     Assets:X                               2 USD
 ```
