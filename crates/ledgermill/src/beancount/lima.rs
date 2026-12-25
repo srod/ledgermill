@@ -514,7 +514,7 @@ fn fingerprint(
 
 /// The prices written with a minus sign in a file that does not read, on the lines no other
 /// error is on: the reference reports them with the parser's errors, in file order (the postings
-/// of a file that reads are looked at after, `book::negative_prices`).
+/// of a file that reads are looked at after, `book::said_on_reading`).
 fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue> {
     super::text::negative_price_lines(text)
         .into_iter()
