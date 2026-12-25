@@ -4,8 +4,7 @@ Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery
 
 Status: **built**. every error below is a finding of `check()` (codes in spec/README.md), on the line given here, `document` excepted:
 ledgermill cannot look at files, so a `document` gives an `ignored-syntax` warning on its line and the missing-file
-error is not reported (the harness shows that one probe, `check-document-missing`, as a SKIP). **Not built yet**: the
-error of a cost and a price in two currencies.
+error is not reported (the harness shows that one probe, `check-document-missing`, as a SKIP).
 
 `bean-check` exits 1 when it prints any error, 0 otherwise. This note lists the errors a plausible
 journal meets, apart from the ones in balancing.md, lots-and-booking.md and
@@ -158,8 +157,13 @@ booking treats it as it would without the error, so bean-query lists its posting
 booking error drops it (`Not enough lots`, `Too many missing numbers`), and then both errors are reported.
 `implicit_prices` still adds the price (`9 USD`), and `sellgains` still reports what it finds.
 
-The finding to build is `booking-error` with `details.reason: cost-and-price-currencies-differ` on the posting,
-with the transaction kept where the reference keeps it.
+ledgermill reports `booking-error` with `details.reason: cost-and-price-currencies-differ` on the posting and keeps
+the transaction where the reference keeps it. In a file that does not read it finds the error in the text, one line at
+a time (`cost-price-currency-syntax-forms`), and misses a posting that a string spanning lines cuts in two. As for
+negative prices there, it also reports a line the reference drops after a syntax error earlier in the same entry, and
+not the `Total price on a posting without units` of such a file. A total-only cost (`{# 12 EUR}`) is refused before
+the file is read, so nothing is said of its currencies; and when a file of a set does not read, the other files
+are not looked at.
 
 **Reference crashes**, left out of the rule: a purchase whose cost writes its number and whose price has none
 (`6 BBB {2 EUR} @ USD`, and `@ EUR` too: `AttributeError: 'CostSpec' object has no attribute 'number'`), and zero

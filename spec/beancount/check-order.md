@@ -32,8 +32,7 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    in file order with the others and before every booking error: `negative-price-order`,
    `negative-price-order-readable`), and
    **`Cost and price currencies must match`** (on the posting, in the same way; after `Negative prices are not allowed`
-   when one posting has both; check-errors.md, `cost-price-currency-order`, `cost-price-currency-syntax`; ledgermill
-   does not report it yet). Then, last,
+   when one posting has both; check-errors.md, `cost-price-currency-order`, `cost-price-currency-syntax`). Then, last,
    the tag and metadata pushes still open at the end of the file (reported on line 0).
 2. **Booking**, walking the transactions: every error of balancing.md,
    lots-and-booking.md and inferred-cost-and-price.md except `Transaction does not balance`, which
