@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-536 journals: 231 accepted, 304 rejected, 1 crashed.
+537 journals: 232 accepted, 304 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -129,6 +129,7 @@ How to read it:
 | `spec/beancount/probes/booking-line-second-posting.beancount` | rejects | `booking-line-second-posting.beancount:8: Failed to categorize posting 2` |
 | `spec/beancount/probes/booking-line-three-elided.beancount` | rejects | `booking-line-three-elided.beancount:9: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/booking-line-units-missing-number.beancount` | rejects | `booking-line-units-missing-number.beancount:7: Too many missing numbers for currency group 'EUR'` |
+| `spec/beancount/probes/booking-lots-keep-their-places.beancount` | accepts | |
 | `spec/beancount/probes/booking-lots-of-both-signs.beancount` | rejects | `booking-lots-of-both-signs.beancount:14: Not enough lots to reduce "-4 AAA {}": 3 AAA {1 EUR, 2026-01-02}, -2 AAA {2 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-negative-total-units-left-out.beancount` | rejects | `booking-negative-total-units-left-out.beancount:5: Negative prices are not allowed: -10 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)` |
 | `spec/beancount/probes/booking-none-cancelled.beancount` | rejects | `booking-none-cancelled.beancount:25: Failed to categorize posting 1` |

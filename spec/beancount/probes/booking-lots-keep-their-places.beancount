@@ -1,0 +1,34 @@
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:D "FIFO"
+2026-01-01 open Assets:C
+
+2026-01-02 * "hold"
+  Assets:A   3 AAA {1 USD}
+  Assets:A   2 AAA {2 USD}
+  Assets:B   3 AAA {1 USD}
+  Assets:B   2 AAA {2 USD}
+  Assets:D  -3 AAA {1 USD}
+  Assets:D  -2 AAA {2 USD}
+  Assets:C
+
+2026-01-03 * "topped up, then sold from: it keeps its place"
+  Assets:A   7 AAA {1 USD, 2026-01-02}
+  Assets:A  -3 AAA {1 USD}
+  Assets:C
+
+2026-01-03 * "sold out, then bought again: it comes back last"
+  Assets:B  -3 AAA {1 USD}
+  Assets:B   7 AAA {1 USD, 2026-01-02}
+  Assets:C
+
+2026-01-03 * "a short position likewise"
+  Assets:D  -7 AAA {1 USD, 2026-01-02}
+  Assets:D   3 AAA {1 USD}
+  Assets:C
+
+2026-01-04 * "sell everything: the rows show the order"
+  Assets:A  -9 AAA {}
+  Assets:B  -9 AAA {}
+  Assets:D   9 AAA {}
+  Assets:C

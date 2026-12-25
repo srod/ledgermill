@@ -62,6 +62,8 @@ All notable changes to ledgermill are written here. The format follows
   invalid transaction whose difference shows at the 28th digit was accepted.
 - A Beancount posting with a cost or price and no commodity (`7 {}`, `{10 EUR}`, `@ 5 EUR`) is booked
   in the one its account holds, as `bean-check` does: it was `cannot-infer-currency`.
+- Beancount keeps a lot in its place when one transaction buys into it and then sells from it: it
+  moved after the others, and a later sale listed its rows in another order.
 - Beancount writes a lot taken whole with the digits it was held in (`-2.00`, not the `-2` of the sale),
   as `bean-query` does.
 - Beancount takes the tolerance of a currency from the postings as booked, those which don't write it

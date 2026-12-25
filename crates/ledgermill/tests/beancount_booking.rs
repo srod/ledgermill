@@ -1632,3 +1632,29 @@ fn an_amount_without_its_currency_counts_for_the_tolerance() {
         ])
     );
 }
+
+// A lot topped up and sold from in one transaction keeps its place among the others; only one which
+// reaches zero on the way, applying the postings as written, comes back last.
+#[test]
+fn a_lot_topped_up_and_sold_from_keeps_its_place() {
+    let rows = beancount_rows("b.beancount", &probe("booking-lots-keep-their-places"));
+    let last = rows.as_array().unwrap().last().unwrap();
+    let taken: Vec<(&str, &str)> = last[5]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p[0] != json!("Assets:C"))
+        .map(|p| (p[0].as_str().unwrap(), p[1].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        taken,
+        [
+            ("Assets:A", "-7"),
+            ("Assets:A", "-2"),
+            ("Assets:B", "-2"),
+            ("Assets:B", "-7"),
+            ("Assets:D", "7"),
+            ("Assets:D", "2"),
+        ]
+    );
+}
