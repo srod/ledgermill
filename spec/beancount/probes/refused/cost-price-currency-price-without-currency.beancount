@@ -1,0 +1,20 @@
+; A price without a currency beside a cost takes the cost's, so there is no currency error. ledgermill refuses it
+; (inferred-price).
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-04 *
+  Assets:S  -3 AAA {2 EUR} @ 9
+  Assets:C
+
+2026-01-05 *
+  Assets:S  -3 AAA {2 EUR} @@ 9
+  Assets:C
+
+2026-01-08 * "neither has a currency"
+  Assets:S  6 AAA {2} @ 9
+  Assets:C  -12 EUR

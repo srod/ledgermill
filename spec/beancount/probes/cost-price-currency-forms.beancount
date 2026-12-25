@@ -23,10 +23,6 @@
   Assets:S  6 BBB {2 # 1 EUR} @ 9 USD
   Assets:C  -13 EUR
 
-2026-01-07 * "total only"
-  Assets:S  6 BBB {# 12 EUR} @ 9 USD
-  Assets:C  -12 EUR
-
 2026-01-08 * "cost currency only"
   Assets:S  6 BBB {EUR} @ 9 USD
   Assets:C  -12 EUR

@@ -1,0 +1,7 @@
+; A cost written as a total only, which ledgermill refuses (cost-partial), with a price in another currency.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-07 *
+  Assets:S  6 BBB {# 12 EUR} @ 9 USD
+  Assets:C  -12 EUR

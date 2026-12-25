@@ -225,7 +225,8 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/cost-price-currency-no-cost-currency.beancount`, `probes/cost-price-currency-units.beancount`,
 `probes/cost-price-currency-methods.beancount`, `probes/cost-price-currency-order.beancount`,
 `probes/cost-price-currency-syntax.beancount`, `probes/cost-price-currency-implicit.beancount`,
-`probes/cost-price-currency-sellgains.beancount`, `probes/refused/cost-price-currency-price-number.beancount`
+`probes/cost-price-currency-sellgains.beancount`, and, for forms ledgermill refuses,
+`probes/refused/cost-price-currency-{price-number,total-only,price-without-currency,average}.beancount`
 
 Command:
 
@@ -267,6 +268,9 @@ spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax.beancoun
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-implicit.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-sellgains.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-number.beancount
+spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-total-only.beancount
+spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-without-currency.beancount
+spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-average.beancount
 spec/beancount/show-implicit.sh spec/beancount/probes/cost-price-currency-implicit.beancount   # the prices added
 ```
 
@@ -553,39 +557,37 @@ bean-check: cost-price-currency-forms.beancount:23: Cost and price currencies mu
 bean-check: cost-price-currency-forms.beancount:27: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:31: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:35: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-forms.beancount:39: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:40: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:44: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:48: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:52: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:56: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:60: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:64: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-forms.beancount:68: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-forms.beancount:72: Cost and price currencies must match: EUR != AAA
+bean-check: cost-price-currency-forms.beancount:68: Cost and price currencies must match: EUR != AAA
+bean-check: cost-price-currency-forms.beancount:77: Cost and price currencies must match: EUR != USD
 bean-check: cost-price-currency-forms.beancount:81: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-forms.beancount:85: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-forms.beancount:86: Cost and price currencies must match: GBP != CHF
-bean-check: cost-price-currency-forms.beancount:44: Too many missing numbers for currency group 'EUR'
+bean-check: cost-price-currency-forms.beancount:82: Cost and price currencies must match: GBP != CHF
+bean-check: cost-price-currency-forms.beancount:40: Too many missing numbers for currency group 'EUR'
 bb4488,transaction,6,2026-01-02,*,,
 75c101,transaction,10,2026-01-03,*,,per unit
 d18630,transaction,14,2026-01-04,*,,total price
 ac6857,transaction,18,2026-01-05,*,,total cost
 fc9ff1,transaction,22,2026-01-06,*,,per unit and total
-856879,transaction,26,2026-01-07,*,,total only
-8d087d,transaction,30,2026-01-08,*,,cost currency only
-4629e6,transaction,34,2026-01-09,*,,"cost currency only,total"
-2afc4e,transaction,38,2026-01-10,*,,"date and label beside the cost,metadata under the posting"
-464dc1,transaction,43,2026-01-11,*,,"cost currency only,nothing to work the cost out from"
-35c6cd,transaction,47,2026-01-12,*,,sale
-c12b73,transaction,51,2026-01-13,*,,"sale,total price"
-0fa0d3,transaction,55,2026-01-14,*,,"sale,total cost"
-227d91,transaction,59,2026-01-15,*,,"sale,per unit and total"
-3f8432,transaction,63,2026-01-16,*,,"sale,cost currency only"
-ff70d9,transaction,67,2026-01-17,*,,sale at a price of zero
-8859e5,transaction,71,2026-01-18,*,,a price in a commodity
-3b0b68,transaction,75,2026-01-19,*,,a second lot
-f50bf6,transaction,80,2026-01-20,*,,one posting over two lots: one error
-be0ec7,transaction,84,2026-01-21,*,,"two postings,two errors"
+81bb82,transaction,26,2026-01-08,*,,cost currency only
+b3cd01,transaction,30,2026-01-09,*,,"cost currency only,total"
+507a9a,transaction,34,2026-01-10,*,,"date and label beside the cost,metadata under the posting"
+99df8a,transaction,39,2026-01-11,*,,"cost currency only,nothing to work the cost out from"
+4c0c7c,transaction,43,2026-01-12,*,,sale
+74a3f2,transaction,47,2026-01-13,*,,"sale,total price"
+b08aad,transaction,51,2026-01-14,*,,"sale,total cost"
+18644b,transaction,55,2026-01-15,*,,"sale,per unit and total"
+f1b611,transaction,59,2026-01-16,*,,"sale,cost currency only"
+ea7f4f,transaction,63,2026-01-17,*,,sale at a price of zero
+4441cd,transaction,67,2026-01-18,*,,a price in a commodity
+768206,transaction,71,2026-01-19,*,,a second lot
+e6fc12,transaction,76,2026-01-20,*,,one posting over two lots: one error
+76228b,transaction,80,2026-01-21,*,,"two postings,two errors"
 ```
 
 cost-price-currency-accepted:
@@ -593,11 +595,8 @@ cost-price-currency-accepted:
 ```text
 f1b007,transaction,5,2026-01-02,*,,
 d8f2b3,transaction,9,2026-01-03,*,,same currency
-342034,transaction,13,2026-01-04,*,,price without a currency
-80f982,transaction,17,2026-01-05,*,,total price without a currency
-b18e1f,transaction,21,2026-01-06,*,,cost without a currency: it is the price's
-adadcc,transaction,25,2026-01-07,*,,"cost left out,paid in the price's currency"
-85aec4,transaction,29,2026-01-08,*,,neither has a currency
+fa8ce5,transaction,13,2026-01-06,*,,cost without a currency: it is the price's
+a16741,transaction,17,2026-01-07,*,,"cost left out,paid in the price's currency"
 ```
 
 cost-price-currency-no-cost-currency:
@@ -646,28 +645,49 @@ f2f708,transaction,27,2026-01-06,*,,zero units
 cost-price-currency-methods:
 
 ```text
-bean-check: cost-price-currency-methods.beancount:17: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:25: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:33: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:41: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:49: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:57: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:65: Cost and price currencies must match: EUR != USD
-bean-check: cost-price-currency-methods.beancount:64: AVERAGE method is not supported
-3915ca,transaction,12,2026-01-02,*,,
-91ca53,transaction,20,2026-01-02,*,,
-f316f0,transaction,28,2026-01-02,*,,
-9915aa,transaction,36,2026-01-02,*,,
-7752a9,transaction,44,2026-01-02,*,,
-64907f,transaction,52,2026-01-02,*,,
-76451e,transaction,60,2026-01-02,*,,
-615243,transaction,16,2026-01-03,*,,Strict sale
-8ad5c2,transaction,24,2026-01-03,*,,Size sale
-5c8732,transaction,32,2026-01-03,*,,None sale
-b5e994,transaction,40,2026-01-03,*,,Fifo sale
-2fbfc7,transaction,48,2026-01-03,*,,Lifo sale
-fa004c,transaction,56,2026-01-03,*,,Hifo sale
-2f32a5,transaction,64,2026-01-03,*,,Average sale
+bean-check: cost-price-currency-methods.beancount:16: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:24: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:32: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:40: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:48: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:56: Cost and price currencies must match: EUR != USD
+13a14c,transaction,11,2026-01-02,*,,
+be0ee6,transaction,19,2026-01-02,*,,
+02f9bb,transaction,27,2026-01-02,*,,
+094eea,transaction,35,2026-01-02,*,,
+7e5e4f,transaction,43,2026-01-02,*,,
+f1d187,transaction,51,2026-01-02,*,,
+666c04,transaction,15,2026-01-03,*,,Strict sale
+48d06b,transaction,23,2026-01-03,*,,Size sale
+6e21a9,transaction,31,2026-01-03,*,,None sale
+85d3fe,transaction,39,2026-01-03,*,,Fifo sale
+bd5851,transaction,47,2026-01-03,*,,Lifo sale
+9416f8,transaction,55,2026-01-03,*,,Hifo sale
+```
+
+cost-price-currency-total-only (in `probes/refused/`):
+
+```text
+bean-check: cost-price-currency-total-only.beancount:6: Cost and price currencies must match: EUR != USD
+063a4d,transaction,5,2026-01-07,*,,
+```
+
+cost-price-currency-price-without-currency (in `probes/refused/`):
+
+```text
+01271a,transaction,6,2026-01-02,*,,
+9df045,transaction,10,2026-01-04,*,,
+b2cb43,transaction,14,2026-01-05,*,,
+526a50,transaction,18,2026-01-08,*,,neither has a currency
+```
+
+cost-price-currency-average (in `probes/refused/`):
+
+```text
+bean-check: cost-price-currency-average.beancount:10: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-average.beancount:9: AVERAGE method is not supported
+80308a,transaction,5,2026-01-02,*,,
+7a2192,transaction,9,2026-01-03,*,,
 ```
 
 cost-price-currency-order:
