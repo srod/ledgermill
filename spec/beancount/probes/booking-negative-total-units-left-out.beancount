@@ -1,0 +1,18 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 * "a negative total price on units left out has two things wrong with it"
+  Assets:S  BBB @@ -10 EUR
+  Assets:C  -10 EUR
+
+2026-01-03 * "minus nothing is not negative"
+  Assets:S  BBB @@ -0 EUR
+  Assets:C  -10 EUR
+
+2026-01-04 * "also with no currency after the number"
+  Assets:S  BBB @@ -10
+  Assets:C  -10 EUR
+
+2026-01-05 * "and with neither units nor commodity, which leaves an elided posting"
+  Assets:S  @@ -10 EUR
+  Assets:C  -10 EUR

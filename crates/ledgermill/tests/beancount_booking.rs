@@ -1479,3 +1479,43 @@ fn under_none_a_lot_sold_in_full_is_not_held() {
         json!([currency(25), currency(31)])
     );
 }
+
+// The reference says both of a negative total price on units left out, in this order, as it reads
+// the file, also of an entry which a division by zero below then drops.
+#[test]
+fn a_negative_total_price_on_units_left_out_has_both_errors() {
+    let both = |line: u32| {
+        [
+            json!([line, "booking-error", "negative-price"]),
+            json!([line, "booking-error", "cannot-infer-units"]),
+        ]
+    };
+    let unbalanced = |line: u32| json!([line, "unbalanced-transaction", null]);
+    let [a, b] = both(5);
+    let [c, d] = both(13);
+    let [e, f] = both(17);
+    assert_eq!(
+        short_findings(
+            "b.beancount",
+            &probe("booking-negative-total-units-left-out")
+        ),
+        json!([
+            a,
+            b,
+            [9, "booking-error", "cannot-infer-units"],
+            c,
+            d,
+            e,
+            f,
+            unbalanced(4),
+            unbalanced(8),
+            unbalanced(12),
+        ])
+    );
+    let dropped = "2026-01-01 open Assets:S\n2026-01-01 open Assets:C\n2026-01-02 *\n  Assets:S  BBB @@ -10 EUR\n  Assets:C  (1/0) + 1 EUR\n";
+    let [a, b] = both(4);
+    assert_eq!(
+        short_findings("b.beancount", dropped),
+        json!([a, b, [5, "division-by-zero", null]])
+    );
+}

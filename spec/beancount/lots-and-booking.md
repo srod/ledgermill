@@ -104,7 +104,8 @@ reduces on its own, which shows at the 28th digit (`probes/booking-exact-figures
 
 A total price on units left out is
 rejected at its posting, `cannot-infer-units`, as the file is read: before every booking error. The
-posting is then booked without the price. The postings are listed by currency group,
+posting is then booked without the price. A total written below zero is also `negative-price`,
+reported first (`probes/booking-negative-total-units-left-out.beancount`). The postings are listed by currency group,
 in the order booking took the groups, also when the first posting of a group has no row
 (`probes/booking-group-order.beancount`).
 
@@ -156,7 +157,7 @@ finding per transaction, the first. The answer is the same on every load.
 
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
 
 Command:
 
@@ -200,6 +201,7 @@ spec/beancount/show.sh spec/beancount/probes/booking-roles-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-sold-out-two-open-costs.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-negative-total-units-left-out.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-none-cancelled.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-zero-units-total-price.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-group-order.beancount
@@ -1297,4 +1299,40 @@ booking-none-cancelled.beancount:31: Failed to categorize posting 1
      Assets:C  -20 GBP
      Assets:C   -7 EUR
      Assets:X    7 EUR
+```
+
+booking-negative-total-units-left-out:
+
+```text
+bean-check: bug-negative-prices for workaround)
+bean-check: booking-negative-total-units-left-out.beancount:5: Total price on a posting without units: 10 EUR.
+bean-check: booking-negative-total-units-left-out.beancount:9: Total price on a posting without units: 0 EUR.
+bean-check: bug-negative-prices for workaround)
+bean-check: booking-negative-total-units-left-out.beancount:13: Total price on a posting without units: 10 <class 'beancount.core.number.MISSING'>.
+bean-check: bug-negative-prices for workaround)
+bean-check: booking-negative-total-units-left-out.beancount:17: Total price on a posting without units: 10 EUR.
+bean-check: booking-negative-total-units-left-out.beancount:4: Transaction does not balance: (-10 EUR)
+bean-check: booking-negative-total-units-left-out.beancount:8: Transaction does not balance: (-10 EUR)
+bean-check: booking-negative-total-units-left-out.beancount:12: Transaction does not balance: (-10 EUR)
+02f540,Assets:C,,-10,EUR,,,,,,,6
+dcf36c,Assets:C,,-10,EUR,,,,,,,10
+b8c59a,Assets:C,,-10,EUR,,,,,,,14
+55f1a7,Assets:S,,10,EUR,,,,,,,17
+55f1a7,Assets:C,,-10,EUR,,,,,,,18
+booking-negative-total-units-left-out.beancount:5: Negative prices are not allowed: -10 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)
+booking-negative-total-units-left-out.beancount:5: Total price on a posting without units: 10 EUR.
+booking-negative-total-units-left-out.beancount:9: Total price on a posting without units: 0 EUR.
+booking-negative-total-units-left-out.beancount:13: Negative prices are not allowed: -10 <class 'beancount.core.number.MISSING'> (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)
+booking-negative-total-units-left-out.beancount:13: Total price on a posting without units: 10 <class 'beancount.core.number.MISSING'>.
+booking-negative-total-units-left-out.beancount:17: Negative prices are not allowed: -10 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)
+booking-negative-total-units-left-out.beancount:17: Total price on a posting without units: 10 EUR.
+booking-negative-total-units-left-out.beancount:4: Transaction does not balance: (-10 EUR)
+   2026-01-02 * "a negative total price on units left out has two things wrong with it"
+     Assets:C  -10 EUR
+booking-negative-total-units-left-out.beancount:8: Transaction does not balance: (-10 EUR)
+   2026-01-03 * "minus nothing is not negative"
+     Assets:C  -10 EUR
+booking-negative-total-units-left-out.beancount:12: Transaction does not balance: (-10 EUR)
+   2026-01-04 * "also with no currency after the number"
+     Assets:C  -10 EUR
 ```

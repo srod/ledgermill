@@ -61,9 +61,16 @@ pub(super) struct RawPosting {
     pub currency: Option<String>,
     pub cost: Option<RawCost>,
     pub price: Option<RawPrice>,
-    /// A total price was written on units left out, and is not in `price`: the reference rejects
-    /// it as it reads, and books the posting without it.
-    pub total_without_units: bool,
+    /// A total price written on units left out, which is not in `price`: the reference rejects
+    /// it as it reads, and books the posting without it. Holds the sign it was written with.
+    pub total_without_units: Option<Written>,
+}
+
+/// Whether a number was written below zero; `-0` is not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Written {
+    Negative,
+    NotNegative,
 }
 
 #[derive(Debug, Clone)]
@@ -204,9 +211,9 @@ pub(super) enum IssueKind {
     DuplicateMetadata { key: String, scope: MetadataScope },
     /// A number divided by zero in an expression; the entry is left out and the file is read on.
     DivisionByZero,
-    /// A price written with a minus sign: found in the text of a file that does not read, where
-    /// the parser gives no posting to look at.
-    NegativePrice,
+    /// A booking error the reference reports as it reads: a price written with a minus sign, or a
+    /// total price on units left out, also where the entry is left out.
+    Booking(BookingReason),
 }
 
 /// A line the parser rejects.

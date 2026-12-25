@@ -5,7 +5,7 @@
 //! The lot matching itself is the booking crate's (through `lima.rs`); the figures are ours.
 
 use super::lima::{Books, Feed, FeedCost, FeedPrice, Rows};
-use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction};
+use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction, Written};
 use super::pydec::Num as Decimal;
 use crate::diagnostic::BookingReason;
 use crate::problem::Unsupported;
@@ -194,24 +194,30 @@ pub(super) fn zero_units_at_cost<'a>(
         .map(|p| p.line)
 }
 
-/// The lines of the postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`).
-/// The reference reports each as it reads the file, with the parse errors in file order and before
-/// every booking error (spec/beancount/check-order.md, `negative-price-order.beancount`). Next to a
-/// cost it keeps the transaction, with the price as it is (spec/beancount/sellgains.md,
-/// `sellgains-negative-price.beancount`); without one booking rejects it.
-pub(super) fn negative_prices(tx: &RawTransaction) -> impl Iterator<Item = u32> + '_ {
-    tx.postings
-        .iter()
-        .filter(|p| has_negative_price(p))
-        .map(|p| p.line)
+/// What the reference says of a posting as it reads the file, before it books anything, in its
+/// order.
+///
+/// A price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`) is reported with the parse errors,
+/// in file order and before every booking error (spec/beancount/check-order.md,
+/// `negative-price-order.beancount`). Next to a cost the transaction is kept, with the price as it
+/// is (spec/beancount/sellgains.md, `sellgains-negative-price.beancount`); without one booking
+/// rejects it. So is a total price on units left out
+/// (spec/beancount/lots-and-booking.md, `booking-negative-total-units-left-out.beancount`).
+pub(super) fn said_on_reading(p: &RawPosting) -> impl Iterator<Item = BookingReason> + use<> {
+    let negative = has_negative_price(p).then_some(BookingReason::NegativePrice);
+    let total = p
+        .total_without_units
+        .map(|_| BookingReason::CannotInferUnits);
+    negative.into_iter().chain(total)
 }
 
-/// Whether the posting has a price with a number below zero.
+/// Whether the posting has a price written with a number below zero.
 pub(super) fn has_negative_price(p: &RawPosting) -> bool {
-    p.price
-        .as_ref()
-        .and_then(|price| price.number.as_ref())
-        .is_some_and(Decimal::is_negative)
+    p.total_without_units == Some(Written::Negative)
+        || p.price
+            .as_ref()
+            .and_then(|price| price.number.as_ref())
+            .is_some_and(Decimal::is_negative)
 }
 
 /// The fed postings with the elided one repeated for each currency, and which posting each comes

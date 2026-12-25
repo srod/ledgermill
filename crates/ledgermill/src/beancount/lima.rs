@@ -15,7 +15,7 @@ use super::expr::Expressions;
 use super::figure::Figure;
 use super::plain::{
     BookFailure, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting,
-    RawPrice, RawTransaction, Read, Row,
+    RawPrice, RawTransaction, Read, Row, Written,
 };
 use super::pydec::Num as Number;
 use super::tag_lines::{self, is_posting_line};
@@ -172,7 +172,16 @@ fn posting(
             },
         }),
     };
-    let total_without_units = units.is_none() && price.as_ref().is_some_and(|x| x.total);
+    let total_without_units = price
+        .as_ref()
+        .filter(|x| units.is_none() && x.total)
+        .map(|x| {
+            if x.number.as_ref().is_some_and(Number::is_negative) {
+                Written::Negative
+            } else {
+                Written::NotNegative
+            }
+        });
     Ok(RawPosting {
         account: owned(p.account().item()),
         flag: p.flag().map(|f| flag_char(*f.item())),
@@ -180,7 +189,7 @@ fn posting(
         units,
         currency: p.currency().map(|c| owned(c.item())),
         cost,
-        price: price.filter(|_| !total_without_units),
+        price: price.filter(|_| total_without_units.is_none()),
         total_without_units,
     })
 }
@@ -513,7 +522,7 @@ fn negative_prices(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssue
         .map(|line| ParseIssue {
             line,
             reason: "a price written with a minus sign".into(),
-            kind: IssueKind::NegativePrice,
+            kind: IssueKind::Booking(BookingReason::NegativePrice),
         })
         .collect()
 }
@@ -729,16 +738,18 @@ pub(super) fn read(
             match directive.variant() {
                 parser::DirectiveVariant::Transaction(t) => {
                     left_out.extend(t.postings().map(|p| line_of(&starts, p.span().start)));
-                    // The negative prices above the failing line are reported, those below are not
-                    // (spec/beancount/number-expressions.md).
+                    // What is said of the postings above the failing line is reported, not of
+                    // those below (spec/beancount/number-expressions.md).
                     errors.extend(
                         t.postings()
                             .filter_map(|p| posting(p, &starts, &found).ok())
-                            .filter(|p| p.line < failing && super::book::has_negative_price(p))
-                            .map(|p| ParseIssue {
-                                line: p.line,
-                                reason: "a price written with a minus sign".into(),
-                                kind: IssueKind::NegativePrice,
+                            .filter(|p| p.line < failing)
+                            .flat_map(|p| {
+                                super::book::said_on_reading(&p).map(move |reason| ParseIssue {
+                                    line: p.line,
+                                    reason: String::new(),
+                                    kind: IssueKind::Booking(reason),
+                                })
                             }),
                     );
                 }

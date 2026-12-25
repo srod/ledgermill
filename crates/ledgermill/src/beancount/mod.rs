@@ -87,7 +87,7 @@ fn parse_finding(file: &str, issue: ParseIssue, roots: &roots::Roots) -> Finding
             fault: PushFault::PushNotPopped,
         },
         IssueKind::DivisionByZero => Diagnostic::DivisionByZero,
-        IssueKind::NegativePrice => Diagnostic::BookingError(BookingReason::NegativePrice),
+        IssueKind::Booking(reason) => Diagnostic::BookingError(reason),
         IssueKind::DuplicateMetadata { key, scope } => Diagnostic::DuplicateMetadata { key, scope },
     };
     diagnostic.at(file, issue.line, None)
@@ -316,14 +316,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
         for item in &read.items {
             if let Item::Transaction(tx) = item {
-                for line in book::negative_prices(tx) {
-                    negative.insert((index, tx.line));
-                    let error = Diagnostic::BookingError(BookingReason::NegativePrice);
-                    early.push((line, error.at(&file.name, line, None)));
-                }
-                for posting in tx.postings.iter().filter(|p| p.total_without_units) {
-                    let error = Diagnostic::BookingError(BookingReason::CannotInferUnits);
-                    early.push((posting.line, error.at(&file.name, posting.line, None)));
+                for posting in &tx.postings {
+                    for reason in book::said_on_reading(posting) {
+                        if reason == BookingReason::NegativePrice {
+                            negative.insert((index, tx.line));
+                        }
+                        let error = Diagnostic::BookingError(reason);
+                        early.push((posting.line, error.at(&file.name, posting.line, None)));
+                    }
                 }
             }
         }
