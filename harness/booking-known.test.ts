@@ -52,11 +52,10 @@ const otherDigits = `2026-01-02 *
   Assets:C
 `;
 
-/** Units left out which the reference rounds to the decimals written beside them: a difference no count allows for. */
-const roundedUnits = `2026-01-07 *
-  Assets:S  2.0 ZZZ {2.00 USD}
-  Assets:S  ZZZ {1.00 USD, 2026-01-03}
-  Assets:C  -5.01 USD
+/** A lot with its units left out and no date: the reference gives it none, ledgermill the transaction's. No count allows for it. */
+const undated = `2026-01-07 *
+  Assets:S  ZZZ {1.00 USD}
+  Assets:C  -5 USD
 `;
 
 /** The reference cannot order a lot with no date and ends in a traceback. */
@@ -87,7 +86,7 @@ describe("known booking differences", () => {
     const byValue = (await compared(`${HEAD}${otherDigits}`, "digits", true)).comparison;
     expect([byValue.raw.status, byValue.digitsOnly]).toEqual(["PASS", true]);
     expect((await compared(`${HEAD}${otherDigits}`, "digits-exact")).comparison.raw.status).toBe("FAIL");
-    const second = (await compared(`${HEAD}${otherDigits}\n${roundedUnits}`, "digits-second", true)).comparison;
+    const second = (await compared(`${HEAD}${otherDigits}\n${undated}`, "digits-second", true)).comparison;
     expect(second.raw.status).toBe("FAIL");
   }, 60_000);
 
@@ -107,8 +106,8 @@ describe("known booking differences", () => {
   }, 30_000);
 
   test("a journal with a second difference is not counted", async () => {
-    // The rows differ too, in the units the reference rounds, which no count allows for.
-    const second = `${HEAD}${known["a price in another currency than the cost: accepted"]}\n${roundedUnits}`;
+    // The rows differ too, in the date of the second lot.
+    const second = `${HEAD}${known["a price in another currency than the cost: accepted"]}\n${undated}`;
     expect((await differences(second, "second")).known).toBeNull();
   }, 30_000);
 

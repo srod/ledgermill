@@ -357,7 +357,9 @@ sell part of a lot, several lots, everything or close to everything, sell more a
 sell out one lot at once, and, with lots of both signs, add to one side while reducing the other; several commodities and currency
 groups at once (the third, `GBP`, is plain cash), with units of none to two decimals and costs written as `{COST CUR}`, `{COST}`,
 `{}`, `{CUR}`, `{DATE}` or `{"label"}`, with and without a price, the cash written, left out, or the gain left out, the posting with
-no amount first, between or last. Now and then numbers are left out, one in each currency group at most: the units of a new lot
+no amount first, between or last. Some costs and prices are far below 0.1, some are totals (`{{}}`, `@@`) that don't divide,
+some prices leave out their currency, and there is foreign cash at a small rate. Now and then numbers are left out, one in each
+currency group at most, which may or may not divide: the units of a new lot
 (long or short), its cost, a price without a cost, or the cash (`Cash  USD`). A model of what is held picks postings that book.
 About one journal in five has one or two invalid transactions on purpose (too many, no such lot, ambiguous, a price in another
 currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
