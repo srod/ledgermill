@@ -246,6 +246,7 @@ pub(crate) enum BookingReason {
     CannotInferPrice,
     CannotInferPriceCurrency,
     CannotInferUnits,
+    CostAndPriceCurrenciesDiffer,
     NegativeCost,
     NegativePrice,
     NoMatchingLot,
@@ -269,6 +270,7 @@ impl BookingReason {
             BookingReason::CannotInferPrice => "cannot-infer-price",
             BookingReason::CannotInferPriceCurrency => "cannot-infer-price-currency",
             BookingReason::CannotInferUnits => "cannot-infer-units",
+            BookingReason::CostAndPriceCurrenciesDiffer => "cost-and-price-currencies-differ",
             BookingReason::NegativeCost => "negative-cost",
             BookingReason::NegativePrice => "negative-price",
             BookingReason::NoMatchingLot => "no-matching-lot",
@@ -689,6 +691,10 @@ impl Diagnostic {
                 "A number is divided by zero. The entry is left out.".into()
             }
             Diagnostic::DuplicateMetadata { .. } => "The same metadata key is given twice.".into(),
+            // The transaction may well be booked, so the general message would be wrong.
+            Diagnostic::BookingError(BookingReason::CostAndPriceCurrenciesDiffer) => {
+                "The cost and the price of this posting are in different currencies.".into()
+            }
             Diagnostic::BookingError(_) => "This transaction cannot be booked.".into(),
             Diagnostic::ZeroUnitsAtCost => "A posting of zero units cannot have a cost.".into(),
             Diagnostic::AccountNotOpen { .. } => "This account is not open on this date.".into(),
