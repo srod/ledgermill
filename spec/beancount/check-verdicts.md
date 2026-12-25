@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-537 journals: 232 accepted, 304 rejected, 1 crashed.
+547 journals: 233 accepted, 313 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -224,6 +224,15 @@ How to read it:
 | `spec/beancount/probes/convert-rate-inverse.beancount` | accepts | |
 | `spec/beancount/probes/convert-rate-zero-same-day.beancount` | accepts | |
 | `spec/beancount/probes/cost-of-position.beancount` | accepts | |
+| `spec/beancount/probes/cost-price-currency-accepted.beancount` | accepts | |
+| `spec/beancount/probes/cost-price-currency-forms.beancount` | rejects | `cost-price-currency-forms.beancount:11: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-implicit.beancount` | rejects | `cost-price-currency-implicit.beancount:11: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-methods.beancount` | rejects | `cost-price-currency-methods.beancount:17: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-no-cost-currency.beancount` | rejects | `cost-price-currency-no-cost-currency.beancount:10: No position matches "Posting(account='Assets:S', units=-3 AAA, cost=CostSpec(number_per=<class 'beancount.core.number.MISSING'>, number_total=None, currency='USD', date=None, label=None, merge=False), price=9 USD, flag=None, meta={'filename': 'cost-price-currency-no-cost-currency.beancount', 'lineno': 11})" against balance (50 AAA {2 EUR, 2026-01-02})` |
+| `spec/beancount/probes/cost-price-currency-order.beancount` | rejects | `cost-price-currency-order.beancount:15: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-sellgains.beancount` | rejects | `cost-price-currency-sellgains.beancount:12: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-syntax.beancount` | rejects | `cost-price-currency-syntax.beancount:11: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-units.beancount` | rejects | `cost-price-currency-units.beancount:16: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/date-slashes.beancount` | accepts | |
 | `spec/beancount/probes/directives-ignored.beancount` | accepts | |
 | `spec/beancount/probes/format-account-characters-indent.beancount` | accepts | |
@@ -416,6 +425,7 @@ How to read it:
 | `spec/beancount/probes/refused/cost-merge.beancount` | rejects | `cost-merge.beancount:5: Cost merging is not supported yet` |
 | `spec/beancount/probes/refused/cost-partial-per-unit.beancount` | accepts | |
 | `spec/beancount/probes/refused/cost-partial-total.beancount` | accepts | |
+| `spec/beancount/probes/refused/cost-price-currency-price-number.beancount` | rejects | `cost-price-currency-price-number.beancount:11: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/refused/format-account-characters-unread.beancount` | accepts | |
 | `spec/beancount/probes/refused/format-bom.beancount` | rejects | `format-bom.beancount:1: Invalid token: '﻿2026-01-01'` |
 | `spec/beancount/probes/refused/format-nbsp-separator.beancount` | rejects | `format-nbsp-separator.beancount:5: Invalid token: '.50'` |

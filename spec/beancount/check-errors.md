@@ -4,7 +4,8 @@ Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery
 
 Status: **built**. every error below is a finding of `check()` (codes in spec/README.md), on the line given here, `document` excepted:
 ledgermill cannot look at files, so a `document` gives an `ignored-syntax` warning on its line and the missing-file
-error is not reported (the harness shows that one probe, `check-document-missing`, as a SKIP).
+error is not reported (the harness shows that one probe, `check-document-missing`, as a SKIP). **Not built yet**: the
+error of a cost and a price in two currencies.
 
 `bean-check` exits 1 when it prints any error, 0 otherwise. This note lists the errors a plausible
 journal meets, apart from the ones in balancing.md, lots-and-booking.md and
@@ -132,6 +133,36 @@ refuses a `/` in a posting as a number expression (`unsupported-syntax`) for a r
 **Open with a bad booking method.** `Invalid booking method: M` on the `open` line (ledgermill:
 `unsupported-booking-method`, lots-and-booking.md).
 
+**Cost and price in two currencies** (`cost-price-currency-*`, 2026-12-25). `Cost and price currencies must match: EUR
+!= USD`, the cost's currency first, on the *posting*. It is for a posting whose cost **writes a currency** and whose
+price (`@` or `@@`) **writes a currency**, the two being different.
+
+- **What counts as written.** Any cost that names a currency: `{2 EUR}`, `{{12 EUR}}`, `{2 # 1 EUR}`, `{# 12 EUR}`,
+  `{EUR}`, `{{EUR}}`, with or without a date and a label. The price's currency may be a commodity (`@ 9 AAA`).
+- **Nothing else matters**: a purchase or a sale, the price's number (zero; negative; left out, `@ USD`, see the crash
+  below), the units (zero, or their number, commodity or both left out), the booking method (all seven, `AVERAGE`
+  too), whether the account is open, whether booking then succeeds. One error per posting as written: a sale that
+  takes two lots has one, two such postings in a transaction have two.
+- **No error when one side writes none.** A price without a currency takes the cost's (`{2 EUR} @ 9`, `@@ 9`; a bare
+  `@` too writes none). A cost without one (`{}`, `{2}`, `{2026-01-02}`, `{"lot"}`) takes the price's, not the
+  held lot's: a sale of a EUR lot with a price in USD is then `No position matches` on the header, and a purchase paid
+  in EUR does not balance.
+
+It is found while the file is read, like a price written with a minus sign (check-order.md, step 1): it comes before
+every booking error, and is reported even for a transaction that an unreadable line spoils. A negative price in
+another currency than the cost gives both, `Negative prices are not allowed` first. The transaction is **kept**:
+booking treats it as it would without the error, so bean-query lists its postings with cost and price, unless a
+booking error drops it (`Not enough lots`, `Too many missing numbers`), and then both errors are reported.
+`implicit_prices` still adds the price (`9 USD`), and `sellgains` still reports what it finds.
+
+The finding to build is `booking-error` with `details.reason: cost-and-price-currencies-differ` on the posting,
+with the transaction kept where the reference keeps it.
+
+**Reference crashes**, left out of the rule: a purchase whose cost writes its number and whose price has none
+(`6 BBB {2 EUR} @ USD`, and `@ EUR` too: `AttributeError: 'CostSpec' object has no attribute 'number'`), and zero
+units at a cost with a total part (`0 BBB {2 # 0 EUR} @ 9 USD`: `decimal.InvalidOperation`, as `0 BTC {{10 EUR}}`
+below). Do not put either in a probe.
+
 **Which line a booking error is on.** Matching a reduction against the lots is reported on the
 transaction's *header* (`Not enough lots to reduce`, `No position matches`, `Ambiguous matches`). The others
 are on the *posting* the reference blames, never the header:
@@ -189,7 +220,12 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/booking-line-no-matching-lot.beancount`, `probes/booking-zero-amount-at-cost.beancount`,
 `probes/booking-zero-amount-at-cost-places.beancount`, `probes/booking-zero-amount-at-cost-negative.beancount`,
 `probes/booking-zero-amount-at-cost-second.beancount`, `probes/booking-zero-amount-plain.beancount`,
-`probes/booking-zero-amount-with-price.beancount` (and the existing `lots-inferred-cost-negative-result`)
+`probes/booking-zero-amount-with-price.beancount` (and the existing `lots-inferred-cost-negative-result`), and
+`probes/cost-price-currency-forms.beancount`, `probes/cost-price-currency-accepted.beancount`,
+`probes/cost-price-currency-no-cost-currency.beancount`, `probes/cost-price-currency-units.beancount`,
+`probes/cost-price-currency-methods.beancount`, `probes/cost-price-currency-order.beancount`,
+`probes/cost-price-currency-syntax.beancount`, `probes/cost-price-currency-implicit.beancount`,
+`probes/cost-price-currency-sellgains.beancount`, `probes/refused/cost-price-currency-price-number.beancount`
 
 Command:
 
@@ -221,6 +257,17 @@ spec/beancount/show.sh spec/beancount/probes/check-one-letter-currency-accepted.
 spec/beancount/show.sh spec/beancount/probes/check-accepted.beancount
 spec/beancount/verdicts.sh spec/beancount/probes/booking-line-*.beancount   # the first error of each
 spec/beancount/run-ref.sh bean-check spec/beancount/probes/syntax-eol-note.beancount   # and the other syntax-* probes
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-forms.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-accepted.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-no-cost-currency.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-units.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-methods.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-order.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-implicit.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-sellgains.beancount
+spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-number.beancount
+spec/beancount/show-implicit.sh spec/beancount/probes/cost-price-currency-implicit.beancount   # the prices added
 ```
 
 `show.sh` prints one row per posting and one per transaction; here only the `bean-check:` lines and the transaction rows `id,type,line,date,flag,payee,narration` are kept. `bean-check:` lines are the errors it printed (the copy of the directive after each is left out), in its order; `(no output, exit 0)` means it accepts.
@@ -492,3 +539,226 @@ bean-check: booking-zero-amount-at-cost.beancount:5: Amount is zero: "0 BTC"
 
 The `-0`, `0.00` and second-position variants give the same error on the zero posting's line
 (`0.00 BTC` in the message for the second).
+
+`cost-price-currency-*`. A transaction row is a header in bean-query's `entries`: one which booking dropped is still
+there, with no postings.
+
+cost-price-currency-forms:
+
+```text
+bean-check: cost-price-currency-forms.beancount:11: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:15: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:19: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:23: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:27: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:31: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:35: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:39: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:44: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:48: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:52: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:56: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:60: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:64: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:68: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:72: Cost and price currencies must match: EUR != AAA
+bean-check: cost-price-currency-forms.beancount:81: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:85: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-forms.beancount:86: Cost and price currencies must match: GBP != CHF
+bean-check: cost-price-currency-forms.beancount:44: Too many missing numbers for currency group 'EUR'
+bb4488,transaction,6,2026-01-02,*,,
+75c101,transaction,10,2026-01-03,*,,per unit
+d18630,transaction,14,2026-01-04,*,,total price
+ac6857,transaction,18,2026-01-05,*,,total cost
+fc9ff1,transaction,22,2026-01-06,*,,per unit and total
+856879,transaction,26,2026-01-07,*,,total only
+8d087d,transaction,30,2026-01-08,*,,cost currency only
+4629e6,transaction,34,2026-01-09,*,,"cost currency only,total"
+2afc4e,transaction,38,2026-01-10,*,,"date and label beside the cost,metadata under the posting"
+464dc1,transaction,43,2026-01-11,*,,"cost currency only,nothing to work the cost out from"
+35c6cd,transaction,47,2026-01-12,*,,sale
+c12b73,transaction,51,2026-01-13,*,,"sale,total price"
+0fa0d3,transaction,55,2026-01-14,*,,"sale,total cost"
+227d91,transaction,59,2026-01-15,*,,"sale,per unit and total"
+3f8432,transaction,63,2026-01-16,*,,"sale,cost currency only"
+ff70d9,transaction,67,2026-01-17,*,,sale at a price of zero
+8859e5,transaction,71,2026-01-18,*,,a price in a commodity
+3b0b68,transaction,75,2026-01-19,*,,a second lot
+f50bf6,transaction,80,2026-01-20,*,,one posting over two lots: one error
+be0ec7,transaction,84,2026-01-21,*,,"two postings,two errors"
+```
+
+cost-price-currency-accepted:
+
+```text
+f1b007,transaction,5,2026-01-02,*,,
+d8f2b3,transaction,9,2026-01-03,*,,same currency
+342034,transaction,13,2026-01-04,*,,price without a currency
+80f982,transaction,17,2026-01-05,*,,total price without a currency
+b18e1f,transaction,21,2026-01-06,*,,cost without a currency: it is the price's
+adadcc,transaction,25,2026-01-07,*,,"cost left out,paid in the price's currency"
+85aec4,transaction,29,2026-01-08,*,,neither has a currency
+```
+
+cost-price-currency-no-cost-currency:
+
+```text
+bean-check: cost-price-currency-no-cost-currency.beancount:10: No position matches ...
+bean-check: cost-price-currency-no-cost-currency.beancount:14: No position matches ...
+bean-check: cost-price-currency-no-cost-currency.beancount:18: No position matches ...
+bean-check: cost-price-currency-no-cost-currency.beancount:22: No position matches ...
+bean-check: cost-price-currency-no-cost-currency.beancount:26: Transaction does not balance: (-12 EUR)
+bean-check: cost-price-currency-no-cost-currency.beancount:30: Transaction does not balance: (12 USD, -12 EUR)
+bean-check: cost-price-currency-no-cost-currency.beancount:34: Transaction does not balance: (-12 EUR)
+bean-check: cost-price-currency-no-cost-currency.beancount:38: Transaction does not balance: (-12 EUR)
+c2f9a2,transaction,6,2026-01-02,*,,
+d8a313,transaction,10,2026-01-03,*,,"sale,empty cost"
+abb018,transaction,14,2026-01-04,*,,"sale,a number"
+81d7c9,transaction,18,2026-01-05,*,,"sale,a date"
+973dc5,transaction,22,2026-01-06,*,,"sale,a label"
+a8d397,transaction,26,2026-01-07,*,,"purchase,empty cost"
+eea3bd,transaction,30,2026-01-08,*,,"purchase,a number"
+24fc09,transaction,34,2026-01-09,*,,"purchase,a date"
+2183b9,transaction,38,2026-01-10,*,,"purchase,a label"
+```
+
+cost-price-currency-units:
+
+```text
+bean-check: cost-price-currency-units.beancount:16: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:20: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:24: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:28: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:32: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:36: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-units.beancount:28: Amount is zero: "0 AAA"
+bean-check: cost-price-currency-units.beancount:32: Amount is zero: "0 BBB"
+bean-check: cost-price-currency-units.beancount:36: Too many missing numbers for currency group 'EUR'
+4008f7,transaction,8,2026-01-02,*,,
+a21ac2,transaction,15,2026-01-03,*,,no number
+8ea808,transaction,19,2026-01-04,*,,no commodity
+a03ab5,transaction,23,2026-01-05,*,,no units at all
+f2f708,transaction,27,2026-01-06,*,,zero units
+8b4fb0,transaction,31,2026-01-07,*,,"zero units,total price"
+997daf,transaction,35,2026-01-08,*,,"zero units,cost currency only"
+```
+
+cost-price-currency-methods:
+
+```text
+bean-check: cost-price-currency-methods.beancount:17: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:25: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:33: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:41: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:49: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:57: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:65: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-methods.beancount:64: AVERAGE method is not supported
+3915ca,transaction,12,2026-01-02,*,,
+91ca53,transaction,20,2026-01-02,*,,
+f316f0,transaction,28,2026-01-02,*,,
+9915aa,transaction,36,2026-01-02,*,,
+7752a9,transaction,44,2026-01-02,*,,
+64907f,transaction,52,2026-01-02,*,,
+76451e,transaction,60,2026-01-02,*,,
+615243,transaction,16,2026-01-03,*,,Strict sale
+8ad5c2,transaction,24,2026-01-03,*,,Size sale
+5c8732,transaction,32,2026-01-03,*,,None sale
+b5e994,transaction,40,2026-01-03,*,,Fifo sale
+2fbfc7,transaction,48,2026-01-03,*,,Lifo sale
+fa004c,transaction,56,2026-01-03,*,,Hifo sale
+2f32a5,transaction,64,2026-01-03,*,,Average sale
+```
+
+cost-price-currency-order:
+
+```text
+bean-check: cost-price-currency-order.beancount:15: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:19: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:23: Negative prices are not allowed: -9 USD (see ...)
+bean-check: cost-price-currency-order.beancount:23: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:27: Negative prices are not allowed: -9 USD (see ...)
+bean-check: cost-price-currency-order.beancount:27: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:31: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:32: Negative prices are not allowed: -9 EUR (see ...)
+bean-check: cost-price-currency-order.beancount:36: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:40: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:44: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:45: Invalid account name: Asset:Bad
+bean-check: cost-price-currency-order.beancount:47: Attempting to pop absent tag: 'never-pushed'
+bean-check: cost-price-currency-order.beancount:52: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-order.beancount:0: Unbalanced pushed tag: 'left-open'
+bean-check: cost-price-currency-order.beancount:36: Cost is negative: ...
+bean-check: cost-price-currency-order.beancount:14: Not enough lots to reduce "-99 AAA {2 EUR}": 2 AAA {2 EUR, 2026-01-02}
+bean-check: cost-price-currency-order.beancount:10: Not enough lots to reduce "-99 AAA {2 EUR}": 2 AAA {2 EUR, 2026-01-02}
+bean-check: cost-price-currency-order.beancount:43: Invalid reference to unknown account 'Asset:Bad'
+bean-check: cost-price-currency-order.beancount:39: Invalid reference to unknown account 'Assets:Nope'
+bean-check: cost-price-currency-order.beancount:18: Transaction does not balance: (5 EUR)
+c06222,transaction,6,2026-01-02,*,,
+32349d,transaction,51,2026-01-11,*,,after a tag push which stays open
+d4186a,transaction,43,2026-01-12,*,,a bad account name on the next line
+e465cf,transaction,39,2026-01-13,*,,an account never opened
+1fbe08,transaction,35,2026-01-14,*,,negative cost
+c3dd28,transaction,30,2026-01-15,*,,negative price on a later posting than the currency error
+64abc9,transaction,26,2026-01-16,*,,the same with a total price
+280c7c,transaction,22,2026-01-17,*,,negative price and another currency on one posting
+f4a6d3,transaction,18,2026-01-18,*,,does not balance
+0dc42a,transaction,14,2026-01-19,*,,one posting with both errors: sells too many
+8d81b7,transaction,10,2026-01-20,*,,"sells too many,dated later,written first"
+```
+
+cost-price-currency-syntax:
+
+```text
+bean-check: cost-price-currency-syntax.beancount:11: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-syntax.beancount:12: Invalid token: '¤'
+bean-check: cost-price-currency-syntax.beancount:15: Cost and price currencies must match: EUR != USD
+9ef785,transaction,6,2026-01-02,*,,
+1be496,transaction,14,2026-01-04,*,,
+```
+
+cost-price-currency-implicit:
+
+```text
+bean-check: cost-price-currency-implicit.beancount:11: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-implicit.beancount:15: Cost and price currencies must match: EUR != USD
+d4f581,transaction,6,2026-01-02,*,,
+848e1e,transaction,10,2026-01-03,*,,
+6b43f1,transaction,14,2026-01-04,*,,
+```
+
+cost-price-currency-sellgains:
+
+```text
+bean-check: cost-price-currency-sellgains.beancount:12: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-sellgains.beancount:17: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-sellgains.beancount:11: Invalid price vs. proceeds/gains: (27 USD) vs. (6 EUR); difference: (27 USD, -6 EUR)
+8379da,transaction,7,2026-01-02,*,,
+5eb633,transaction,11,2026-01-03,*,,cash in the cost's currency
+ff1905,transaction,16,2026-01-04,*,,cash in the price's currency
+```
+
+cost-price-currency-price-number:
+
+```text
+bean-check: cost-price-currency-price-number.beancount:11: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-price-number.beancount:15: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-price-number.beancount:19: Cost and price currencies must match: EUR != USD
+bean-check: cost-price-currency-price-number.beancount:11: Too many missing numbers for currency group 'EUR'
+bean-check: cost-price-currency-price-number.beancount:15: Too many missing numbers for currency group 'EUR'
+bean-check: cost-price-currency-price-number.beancount:19: Too many missing numbers for currency group 'EUR'
+bean-check: cost-price-currency-price-number.beancount:23: Too many missing numbers for currency group 'EUR'
+216fde,transaction,6,2026-01-02,*,,
+763841,transaction,10,2026-01-03,*,,
+ff4c96,transaction,14,2026-01-04,*,,
+23779e,transaction,18,2026-01-05,*,,
+44df09,transaction,22,2026-01-06,*,,"no price at all: no currency,no currency error"
+```
+
+The prices `implicit_prices` adds in `cost-price-currency-implicit` (date, currency, number, quote currency):
+
+```text
+2026-01-02,AAA,2,EUR
+2026-01-03,AAA,9,USD
+2026-01-04,BBB,1.5,USD
+```

@@ -1,0 +1,88 @@
+; A cost in one currency and a price in another, in every written form that names both: the same error on each
+; posting's line, the transaction kept. Purchases, then sales from the lot of 50.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "per unit"
+  Assets:S  6 BBB {2 EUR} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-04 * "total price"
+  Assets:S  6 BBB {2 EUR} @@ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-05 * "total cost"
+  Assets:S  6 BBB {{12 EUR}} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-06 * "per unit and total"
+  Assets:S  6 BBB {2 # 1 EUR} @ 9 USD
+  Assets:C  -13 EUR
+
+2026-01-07 * "total only"
+  Assets:S  6 BBB {# 12 EUR} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-08 * "cost currency only"
+  Assets:S  6 BBB {EUR} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-09 * "cost currency only, total"
+  Assets:S  6 BBB {{EUR}} @@ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-10 * "date and label beside the cost, metadata under the posting"
+  Assets:S  6 BBB {2026-01-02, "lot", 2 EUR} @ 9 USD
+    note: "the error stays on the posting's line"
+  Assets:C  -12 EUR
+
+2026-01-11 * "cost currency only, nothing to work the cost out from"
+  Assets:S  6 BBB {EUR} @ 9 USD
+  Assets:C
+
+2026-01-12 * "sale"
+  Assets:S  -3 AAA {2 EUR} @ 9 USD
+  Assets:C
+
+2026-01-13 * "sale, total price"
+  Assets:S  -3 AAA {2 EUR} @@ 9 USD
+  Assets:C
+
+2026-01-14 * "sale, total cost"
+  Assets:S  -3 AAA {{6 EUR}} @ 9 USD
+  Assets:C
+
+2026-01-15 * "sale, per unit and total"
+  Assets:S  -3 AAA {2 # 0 EUR} @ 9 USD
+  Assets:C
+
+2026-01-16 * "sale, cost currency only"
+  Assets:S  -3 AAA {EUR} @ 9 USD
+  Assets:C
+
+2026-01-17 * "sale at a price of zero"
+  Assets:S  -3 AAA {2 EUR} @ 0 USD
+  Assets:C
+
+2026-01-18 * "a price in a commodity"
+  Assets:S  -3 AAA {2 EUR} @ 9 AAA
+  Assets:C
+
+2026-01-19 * "a second lot"
+  Assets:S  5 DDD {2 EUR}
+  Assets:S  5 DDD {3 EUR}
+  Assets:C
+
+2026-01-20 * "one posting over two lots: one error"
+  Assets:S  -10 DDD {EUR} @ 9 USD
+  Assets:C
+
+2026-01-21 * "two postings, two errors"
+  Assets:S  -1 AAA {2 EUR} @ 9 USD
+  Assets:S  2 BBB {2 GBP} @ 9 CHF
+  Assets:C  -4 GBP
+  Assets:C

@@ -1,0 +1,66 @@
+; Every booking method, chosen on the open directive: the currency error comes first whatever the method makes of the
+; posting.
+2026-01-01 open Assets:C
+2026-01-01 open Assets:Strict "STRICT"
+2026-01-01 open Assets:Size "STRICT_WITH_SIZE"
+2026-01-01 open Assets:None "NONE"
+2026-01-01 open Assets:Fifo "FIFO"
+2026-01-01 open Assets:Lifo "LIFO"
+2026-01-01 open Assets:Hifo "HIFO"
+2026-01-01 open Assets:Average "AVERAGE"
+
+2026-01-02 *
+  Assets:Strict  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Strict sale"
+  Assets:Strict  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:Size  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Size sale"
+  Assets:Size  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:None  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "None sale"
+  Assets:None  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:Fifo  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Fifo sale"
+  Assets:Fifo  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:Lifo  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Lifo sale"
+  Assets:Lifo  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:Hifo  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Hifo sale"
+  Assets:Hifo  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-02 *
+  Assets:Average  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "Average sale"
+  Assets:Average  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
