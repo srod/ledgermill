@@ -243,6 +243,8 @@ fn only_written_currencies_count_in_a_file_that_does_not_read() {
 }
 
 /// `/6J` and `/7J` are two commodities, `6/2 EUR` is a number in EUR and `6/2EUR` is 6 of `/2EUR`.
+/// A flag before the account is not the units: a total price is an error with them (line 13) and
+/// not without (line 14).
 #[test]
 fn a_slashed_commodity_is_read_whole_in_a_file_that_does_not_read() {
     let mut expected = differ(&[7, 10, 11, 12, 13]);
@@ -256,7 +258,7 @@ fn a_slashed_commodity_is_read_whole_in_a_file_that_does_not_read() {
 /// ledgermill refuses these forms. A refused set is listed by line, its own order; a total-only
 /// cost is refused before the file is read, so nothing is said of its currencies.
 #[test]
-fn the_forms_ledgermill_refuses_still_report_the_currencies() {
+fn the_forms_ledgermill_refuses_report_the_currencies_when_the_file_is_read() {
     let refused = |line: u32, construct: &str| json!([line, "unsupported-syntax", construct]);
     assert_eq!(
         found("refused/cost-price-currency-average"),
