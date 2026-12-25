@@ -1591,3 +1591,30 @@ fn what_is_left_over_is_added_up_in_the_order_of_the_postings() {
         ])
     );
 }
+
+// The row of a lot taken whole has the digits it was held in, not those of the sale, and what is
+// worked out from it follows.
+#[test]
+fn a_lot_taken_whole_is_written_as_it_was_held() {
+    let rows = beancount_rows("b.beancount", &probe("booking-whole-lot-digits"));
+    let units: Vec<Vec<String>> = rows.as_array().unwrap()[1..]
+        .iter()
+        .map(|t| {
+            let postings = t[5].as_array().unwrap().iter();
+            postings
+                .map(|p| p[1].as_str().unwrap().to_string())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        units,
+        [
+            vec!["-2.00", "-3.0", "8.00"],
+            vec!["-2.0", "-3.00", "5.00"],
+            vec!["2", "-2"],
+            vec!["-1.000", "3.000"],
+            vec!["5.00", "-5.00", "-9", "9.00"],
+            vec!["5.00", "-5.00"],
+        ]
+    );
+}

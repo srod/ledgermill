@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-534 journals: 230 accepted, 303 rejected, 1 crashed.
+535 journals: 231 accepted, 303 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -159,6 +159,7 @@ How to read it:
 | `spec/beancount/probes/booking-units-left-out-undated.beancount` | accepts | |
 | `spec/beancount/probes/booking-units-left-out.beancount` | accepts | |
 | `spec/beancount/probes/booking-units-rounded.beancount` | rejects | `booking-units-rounded.beancount:42: Amount is zero: "0.0 AAA"` |
+| `spec/beancount/probes/booking-whole-lot-digits.beancount` | accepts | |
 | `spec/beancount/probes/booking-zero-amount-at-cost-negative.beancount` | rejects | `booking-zero-amount-at-cost-negative.beancount:5: Amount is zero: "0 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-places.beancount` | rejects | `booking-zero-amount-at-cost-places.beancount:5: Amount is zero: "0.00 BTC"` |
 | `spec/beancount/probes/booking-zero-amount-at-cost-second.beancount` | rejects | `booking-zero-amount-at-cost-second.beancount:6: Amount is zero: "0 BTC"` |
