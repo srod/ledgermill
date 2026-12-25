@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-553 journals: 234 accepted, 318 rejected, 1 crashed.
+554 journals: 234 accepted, 319 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -232,6 +232,7 @@ How to read it:
 | `spec/beancount/probes/cost-price-currency-order.beancount` | rejects | `cost-price-currency-order.beancount:15: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-sellgains.beancount` | rejects | `cost-price-currency-sellgains.beancount:12: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-syntax-forms.beancount` | rejects | `cost-price-currency-syntax-forms.beancount:13: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-syntax-slashed.beancount` | rejects | `cost-price-currency-syntax-slashed.beancount:7: Cost and price currencies must match: /6J != /7J` |
 | `spec/beancount/probes/cost-price-currency-syntax.beancount` | rejects | `cost-price-currency-syntax.beancount:11: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-total-units-left-out-bare.beancount` | rejects | `cost-price-currency-total-units-left-out-bare.beancount:16: Total price on a posting without units:  USD.` |
 | `spec/beancount/probes/cost-price-currency-total-units-left-out.beancount` | rejects | `cost-price-currency-total-units-left-out.beancount:15: Total price on a posting without units: 9 USD.` |

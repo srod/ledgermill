@@ -242,6 +242,17 @@ fn only_written_currencies_count_in_a_file_that_does_not_read() {
     );
 }
 
+/// `/6J` and `/7J` are two commodities, `6/2 EUR` is a number in EUR and `6/2EUR` is 6 of `/2EUR`.
+#[test]
+fn a_slashed_commodity_is_read_whole_in_a_file_that_does_not_read() {
+    let mut expected = differ(&[7, 10, 11, 12, 13]);
+    expected.push(json!([18, "parse-error", null]));
+    assert_eq!(
+        found_unreadable("cost-price-currency-syntax-slashed"),
+        Value::Array(expected)
+    );
+}
+
 /// ledgermill refuses these forms. A refused set is listed by line, its own order; a total-only
 /// cost is refused before the file is read, so nothing is said of its currencies.
 #[test]

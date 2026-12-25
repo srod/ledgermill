@@ -1,0 +1,18 @@
+; In a file the reference cannot read: a commodity may start with `/` and a digit, a `/` between numbers is a division,
+; and a flag before the account changes nothing to the units. The last posting holds the unreadable token.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  3 AAA {2 /6J} @ 9 /7J
+  Assets:S  3 AAA {2 /6J} @ 9 /6J
+  Assets:S  3 AAA {6/2 EUR} @ 9 EUR
+  Assets:S  3 AAA {(6/2) EUR} @ 9 USD
+  Assets:S  3 AAA {6 / 2 EUR} @ 9/3 /7J
+  Assets:S  3 AAA {6/2EUR} @ 9 EUR
+  ! Assets:S  3 AAA {2 EUR} @@ 9 USD
+  ! Assets:S  AAA {2 EUR} @@ 9 USD
+  Assets:C
+
+2026-01-03 *
+  Assets:C  ¤

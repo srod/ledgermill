@@ -288,21 +288,22 @@ fn is_blank(b: u8) -> bool {
     b == b' ' || b == b'\t'
 }
 
+/// Whether `b` may follow the first character of a commodity name.
+pub(super) fn is_currency_byte(b: u8) -> bool {
+    b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'\'' | b'.' | b'_' | b'-')
+}
+
 /// Whether `/` at `at` starts a slashed currency (`/USD`, `/1.A`, `/2EUR`) rather than division:
 /// followed immediately by currency characters containing at least one uppercase letter.
 pub(super) fn starts_slashed_currency(text: &[u8], at: usize) -> bool {
     if text.get(at) != Some(&b'/') {
         return false;
     }
-    let mut has_upper = false;
-    for &b in text.get(at + 1..).unwrap_or_default() {
-        if b.is_ascii_uppercase() {
-            has_upper = true;
-        } else if !(b.is_ascii_digit() || matches!(b, b'\'' | b'.' | b'_' | b'-')) {
-            break;
-        }
-    }
-    has_upper
+    text.get(at + 1..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&b| is_currency_byte(b))
+        .any(u8::is_ascii_uppercase)
 }
 
 /// Whether a run may go on at `at`: a comma only between two digits, and not a `/` that starts a

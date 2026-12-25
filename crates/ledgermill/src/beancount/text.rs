@@ -812,7 +812,7 @@ fn is_glued_currency(word: &[u8], next: Option<u8>, eof: bool) -> bool {
         // Otherwise only a longer currency saves it: one that ends in a letter or a digit.
         Some(_) => !tail
             .iter()
-            .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || b"'._-".contains(*c))
+            .take_while(|&&c| expr::is_currency_byte(c))
             .any(|c| c.is_ascii_uppercase() || c.is_ascii_digit()),
     };
     // Accounts and metadata keys have capitals in them that are not currencies; looked at last,
@@ -960,20 +960,17 @@ fn has_units_number(head: &str) -> bool {
         .is_some_and(|units| units.starts_with(|c: char| c.is_ascii_digit() || "+-(.".contains(c)))
 }
 
-/// The first commodity named in `text`: a capital letter, or `/` and a capital, and what may
-/// follow in a name. Numbers and dates have neither.
+/// The first commodity named in `text`: it starts with a capital letter, or with the `/` of a
+/// slashed one. Numbers, divisions and dates have neither.
 fn currency_in(text: &str) -> Option<&str> {
-    let capital = |s: &str| s.starts_with(|c: char| c.is_ascii_uppercase());
-    let (start, _) = text.char_indices().find(|&(at, c)| {
-        c.is_ascii_uppercase() || (c == '/' && text.get(at + 1..).is_some_and(capital))
+    let bytes = text.as_bytes();
+    let start = (0..bytes.len()).find(|&at| {
+        bytes.get(at).is_some_and(u8::is_ascii_uppercase)
+            || expr::starts_slashed_currency(bytes, at)
     })?;
     let name = text.get(start..)?;
-    let end = name
-        .char_indices()
-        .skip(1)
-        .find(|&(_, c)| !(c.is_ascii_uppercase() || c.is_ascii_digit() || "'._-".contains(c)))
-        .map_or(name.len(), |(at, _)| at);
-    name.get(..end)
+    let rest = name.bytes().skip(1);
+    name.get(..1 + rest.take_while(|&b| expr::is_currency_byte(b)).count())
 }
 
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and
