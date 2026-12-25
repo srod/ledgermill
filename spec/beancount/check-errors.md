@@ -135,18 +135,21 @@ refuses a `/` in a posting as a number expression (`unsupported-syntax`) for a r
 
 **Cost and price in two currencies** (`cost-price-currency-*`, 2026-12-25). `Cost and price currencies must match: EUR
 != USD`, the cost's currency first, on the *posting*. It is for a posting whose cost **writes a currency** and whose
-price (`@` or `@@`) **writes a currency**, the two being different.
+price (`@` or `@@`) **writes a currency**, the two being different. A total price on units left out is not one (below).
 
 - **What counts as written.** Any cost that names a currency: `{2 EUR}`, `{{12 EUR}}`, `{2 # 1 EUR}`, `{# 12 EUR}`,
   `{EUR}`, `{{EUR}}`, with or without a date and a label. The price's currency may be a commodity (`@ 9 AAA`).
 - **Nothing else matters**: a purchase or a sale, the price's number (zero; negative; left out, `@ USD`, see the crash
-  below), the units (zero, or their number, commodity or both left out), the booking method (all seven, `AVERAGE`
+  below), the units (zero, or their number, commodity or both left out; see the total price below), the booking method (all seven, `AVERAGE`
   too), whether the account is open, whether booking then succeeds. One error per posting as written: a sale that
   takes two lots has one, two such postings in a transaction have two.
 - **No error when one side writes none.** A price without a currency takes the cost's (`{2 EUR} @ 9`, `@@ 9`; a bare
   `@` too writes none). A cost without one (`{}`, `{2}`, `{2026-01-02}`, `{"lot"}`) takes the price's, not the
   held lot's: a sale of a EUR lot with a price in USD is then `No position matches` on the header, and a purchase paid
   in EUR does not balance.
+- **No error for a total price on units left out** (`AAA {2 EUR} @@ 9 USD`): the reference rejects that price first
+  (`Total price on a posting without units`) and reads the posting without it
+  (`cost-price-currency-total-units-left-out`).
 
 It is found while the file is read, like a price written with a minus sign (check-order.md, step 1): it comes before
 every booking error, and is reported even for a transaction that an unreadable line spoils. A negative price in
@@ -225,7 +228,7 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/cost-price-currency-no-cost-currency.beancount`, `probes/cost-price-currency-units.beancount`,
 `probes/cost-price-currency-methods.beancount`, `probes/cost-price-currency-order.beancount`,
 `probes/cost-price-currency-syntax.beancount`, `probes/cost-price-currency-implicit.beancount`,
-`probes/cost-price-currency-sellgains.beancount`, and, for forms ledgermill refuses,
+`probes/cost-price-currency-sellgains.beancount`, `probes/cost-price-currency-total-units-left-out.beancount`, and, for forms ledgermill refuses,
 `probes/refused/cost-price-currency-{price-number,total-only,price-without-currency,average}.beancount`
 
 Command:
@@ -267,6 +270,7 @@ spec/beancount/show.sh spec/beancount/probes/cost-price-currency-order.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-syntax.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-implicit.beancount
 spec/beancount/show.sh spec/beancount/probes/cost-price-currency-sellgains.beancount
+spec/beancount/show.sh spec/beancount/probes/cost-price-currency-total-units-left-out.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-number.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-total-only.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-price-currency-price-without-currency.beancount
@@ -773,6 +777,20 @@ bean-check: cost-price-currency-price-number.beancount:23: Too many missing numb
 ff4c96,transaction,14,2026-01-04,*,,
 23779e,transaction,18,2026-01-05,*,,
 44df09,transaction,22,2026-01-06,*,,"no price at all: no currency,no currency error"
+```
+
+cost-price-currency-total-units-left-out:
+
+```text
+bean-check: cost-price-currency-total-units-left-out.beancount:15: Total price on a posting without units: 9 USD.
+bean-check: cost-price-currency-total-units-left-out.beancount:19: Negative prices are not allowed: -9 USD (see ...)
+bean-check: cost-price-currency-total-units-left-out.beancount:19: Total price on a posting without units: 9 USD.
+bean-check: cost-price-currency-total-units-left-out.beancount:23: Negative prices are not allowed: -9 USD (see ...)
+bean-check: cost-price-currency-total-units-left-out.beancount:23: Cost and price currencies must match: EUR != USD
+53f9b8,transaction,8,2026-01-02,*,,
+22effd,transaction,14,2026-01-03,*,,"total price,units left out"
+4e3b29,transaction,18,2026-01-05,*,,"negative total price,units left out"
+7f3c09,transaction,22,2026-01-06,*,,"negative price in another currency,units written"
 ```
 
 The prices `implicit_prices` adds in `cost-price-currency-implicit` (date, currency, number, quote currency):

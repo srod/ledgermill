@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-550 journals: 234 accepted, 315 rejected, 1 crashed.
+551 journals: 234 accepted, 316 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -232,6 +232,7 @@ How to read it:
 | `spec/beancount/probes/cost-price-currency-order.beancount` | rejects | `cost-price-currency-order.beancount:15: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-sellgains.beancount` | rejects | `cost-price-currency-sellgains.beancount:12: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/cost-price-currency-syntax.beancount` | rejects | `cost-price-currency-syntax.beancount:11: Cost and price currencies must match: EUR != USD` |
+| `spec/beancount/probes/cost-price-currency-total-units-left-out.beancount` | rejects | `cost-price-currency-total-units-left-out.beancount:15: Total price on a posting without units: 9 USD.` |
 | `spec/beancount/probes/cost-price-currency-units.beancount` | rejects | `cost-price-currency-units.beancount:16: Cost and price currencies must match: EUR != USD` |
 | `spec/beancount/probes/date-slashes.beancount` | accepts | |
 | `spec/beancount/probes/directives-ignored.beancount` | accepts | |
