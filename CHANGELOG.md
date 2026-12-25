@@ -64,6 +64,8 @@ All notable changes to ledgermill are written here. The format follows
   in the one its account holds, as `bean-check` does: it was `cannot-infer-currency`.
 - Beancount writes a lot taken whole with the digits it was held in (`-2.00`, not the `-2` of the sale),
   as `bean-query` does.
+- Beancount takes the tolerance of a currency from the postings as booked, those which don't write it
+  included: a valid transaction could be called `unbalanced-transaction`.
 - Beancount reports a commodity nothing gives (`7 {GBP}`, `{}`) after a second elided posting and before
   any booking error. Of several such postings the one blamed is found currency group by currency group,
   a posting whose group is inferred coming after those which name theirs.

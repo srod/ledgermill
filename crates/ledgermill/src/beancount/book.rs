@@ -299,6 +299,18 @@ fn add_weight(sums: &mut HashMap<String, Decimal>, currency: &str, weight: Decim
     }
 }
 
+/// Whether booking filled in a number of this posting: its units, its price, or the cost of a lot
+/// it opens. A sale at `{}` takes its cost from the lots held, which is not working it out.
+fn worked_out(raw: &RawPosting, lot: Option<&Lot>) -> bool {
+    raw.units.is_none()
+        || raw.price.as_ref().is_some_and(|p| p.number.is_none())
+        || lot.is_some_and(|lot| lot.opened)
+            && raw
+                .cost
+                .as_ref()
+                .is_some_and(|c| c.per_unit.is_none() && c.total.is_none())
+}
+
 pub(super) fn book(
     books: &mut Books,
     date: Day,
@@ -398,7 +410,17 @@ pub(super) fn book(
         add_weight(&mut sums, &slot.group, weight(slot));
     }
 
-    // Balance: every currency within half of its last written place; none written means exact.
+    // The tolerance is judged on the postings as booked, in the currency they are in, whether or
+    // not they wrote it: a commodity taken from the account, a plain amount without one, the lots
+    // a sale took. One in which a number was worked out does not count.
+    let tolerated = fewest_places(
+        slots
+            .iter()
+            .filter(|s| !worked_out(&tx.postings[s.origin], s.lot.as_ref()))
+            .map(|s| (Some(&s.units), Some(s.currency.as_str()))),
+    );
+
+    // Balance: every currency within half of its last place; none written means exact.
     let mut residuals: Vec<(String, Decimal)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for s in &slots {
@@ -409,7 +431,7 @@ pub(super) fn book(
     for currency in seen {
         let residual = sums.get(currency).cloned().unwrap_or_else(Decimal::zero);
         let magnitude = residual.abs();
-        let over = match places.get(currency) {
+        let over = match tolerated.get(currency) {
             // |residual| > 5 * 10^-(places + 1)
             Some(&p) => {
                 let five = Decimal::new(5.into(), -i64::from(p + 1));

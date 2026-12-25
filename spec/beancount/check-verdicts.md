@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-535 journals: 231 accepted, 303 rejected, 1 crashed.
+536 journals: 231 accepted, 304 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -155,6 +155,7 @@ How to read it:
 | `spec/beancount/probes/booking-strict-single-lot.beancount` | accepts | |
 | `spec/beancount/probes/booking-strict-with-size.beancount` | accepts | |
 | `spec/beancount/probes/booking-tied-lots.beancount` | accepts | |
+| `spec/beancount/probes/booking-tolerance-without-currency.beancount` | rejects | `booking-tolerance-without-currency.beancount:33: Transaction does not balance: (-0.0001 USD)` |
 | `spec/beancount/probes/booking-units-left-out-errors.beancount` | rejects | `booking-units-left-out-errors.beancount:10: Could not resolve units currency` |
 | `spec/beancount/probes/booking-units-left-out-undated.beancount` | accepts | |
 | `spec/beancount/probes/booking-units-left-out.beancount` | accepts | |

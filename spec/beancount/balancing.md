@@ -9,9 +9,13 @@ Each group (the weight currency, as in numbers-and-interpolation.md) must sum to
 tolerance. The weight of a posting is its units, units times price, or units times cost (the
 cost wins when there are both).
 
-Tolerance: half of the last place of the coarsest amount written in that currency, that is
-`5 * 10^-(p+1)` where `p` is the fewest decimal places among the written amounts (integers do not
-count). A residual equal to the tolerance passes (`10.00 EUR` against `-10.005 EUR`), a larger one
+Tolerance: half of the last place of the coarsest amount in that currency, that is
+`5 * 10^-(p+1)` where `p` is the fewest decimal places among the units of the postings as booked
+(integers do not count). A posting counts in the currency it is booked in, whether or not it wrote
+it (the commodity of its account, `-10.00` beside `3 AAA {3.3333 USD}`), and a sale counts by the
+lots it took: `-5` over a lot of `2.00` and another is `-2.00` and `-3.00`. An elided posting does
+not count, and what it takes is rounded by the amounts which name their currency, as they are written, only
+(`probes/booking-tolerance-without-currency.beancount`, in lots-and-booking.md). A residual equal to the tolerance passes (`10.00 EUR` against `-10.005 EUR`), a larger one
 does not. When no amount of the currency has a decimal place the tolerance is zero: the sum must
 be exact.
 

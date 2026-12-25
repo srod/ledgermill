@@ -1,0 +1,47 @@
+2026-01-01 open Assets:S
+2026-01-01 open Assets:T "FIFO"
+2026-01-01 open Assets:C
+2026-01-01 open Assets:X
+
+2026-01-02 * "hold"
+  Assets:S  100.00 USD
+  Assets:T  2.00 AAA {1 USD}
+  Assets:T  9 AAA {2 USD}
+  Assets:C
+
+2026-01-04 * "a commodity taken from the account: its places count"
+  Assets:S  -20.55 @ 1 EUR
+  Assets:C  20.55 EUR
+  Assets:X  3 BBB {3.3333 USD}
+  Assets:X  -10 USD
+
+2026-01-05 * "so do those of a plain amount which names none"
+  Assets:X  3 BBB {3.3333 USD}
+  Assets:C  -10.00
+
+2026-01-06 * "the coarsest counts, written first or last"
+  Assets:X  3 BBB {3.3333 USD}
+  Assets:C  -5.002 USD
+  Assets:C  -5.00
+
+2026-01-07 * "a sale counts by the lots it took: -2.00 and -3.00 AAA"
+  Assets:T  -5 {}
+  Assets:C  8 USD
+  Assets:X  2 AAA
+  Assets:X  -2.002 AAA
+
+2026-01-08 * "integers give no places"
+  Assets:X  3 BBB {3.3333 USD}
+  Assets:C  -10
+
+2026-01-09 * "what is left out is rounded by the amounts which name their currency"
+  Assets:S  -20.555 @ 1 EUR
+  Assets:C  20.555 EUR
+  Assets:X  3 BBB {3.3333 USD}
+  Assets:X
+
+2026-01-10 * "a posting with a number worked out does not count, whatever it writes"
+  Assets:X  2.5 CCC {USD}
+  Assets:C  -5 USD
+  Assets:X  2 CCC
+  Assets:X  -2.02 CCC
