@@ -58,6 +58,8 @@ All notable changes to ledgermill are written here. The format follows
   held, as `bean-check` does.
 - A Beancount posting ledgermill doesn't support no longer hides the journal's own booking errors, nor empties
   the journal when booking leaves its transaction out.
+- Beancount NONE booking adds units to an equal lot and drops one that comes to zero, so a lot sold in
+  full no longer counts as held: an invalid posting after it was accepted.
 - Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`,
   or `too-many-missing-numbers` where its account holds one commodity. `0 BBB @@ 10 EUR` is no longer
   refused as `number-too-precise`, and `BBB @@ 10 EUR` with units left out is

@@ -1467,3 +1467,15 @@ fn a_total_price_on_no_units_and_postings_with_neither_units_nor_currency() {
     let posting = &rows[1][5][0];
     assert_eq!([&posting[1], &posting[4]], [&json!("0"), &json!("0 EUR")]);
 }
+
+// NONE matches no lot, but holds one position per cost, so a lot sold in full is not held: it
+// gives no currency to a later price which names none.
+#[test]
+fn under_none_a_lot_sold_in_full_is_not_held() {
+    let journal = probe("booking-none-cancelled");
+    let currency = |line: u32| json!([line, "booking-error", "cannot-infer-currency"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([currency(25), currency(31)])
+    );
+}

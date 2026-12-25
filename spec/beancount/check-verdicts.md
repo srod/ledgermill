@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-528 journals: 229 accepted, 298 rejected, 1 crashed.
+529 journals: 229 accepted, 299 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -127,6 +127,7 @@ How to read it:
 | `spec/beancount/probes/booking-line-three-elided.beancount` | rejects | `booking-line-three-elided.beancount:9: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/booking-line-units-missing-number.beancount` | rejects | `booking-line-units-missing-number.beancount:7: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/booking-lots-of-both-signs.beancount` | rejects | `booking-lots-of-both-signs.beancount:14: Not enough lots to reduce "-4 AAA {}": 3 AAA {1 EUR, 2026-01-02}, -2 AAA {2 EUR, 2026-01-02}` |
+| `spec/beancount/probes/booking-none-cancelled.beancount` | rejects | `booking-none-cancelled.beancount:25: Failed to categorize posting 1` |
 | `spec/beancount/probes/booking-none.beancount` | accepts | |
 | `spec/beancount/probes/booking-open-costs-errors.beancount` | rejects | `booking-open-costs-errors.beancount:10: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/booking-open-costs.beancount` | accepts | |
