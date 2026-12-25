@@ -9,8 +9,8 @@
 //! - Printing is plain unless the exponent is positive or the number is smaller than `0.000001`;
 //!   then it is `d.dddE+n`.
 //!
-//! `rust_decimal`, which the booking crate uses, rounds divisions to 28 decimal places instead,
-//! so every figure that reaches the output is derived here.
+//! `rust_decimal` rounds divisions to 28 decimal places instead, so every figure that reaches the
+//! output is derived here, and booking computes with the same arithmetic (`figure.rs`).
 
 use num_bigint::BigInt;
 use num_integer::Integer;

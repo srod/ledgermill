@@ -226,6 +226,7 @@ impl Number for Figure {
 mod tests {
     use super::{Figure, Num};
     use limabean_booking::Number;
+    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 
     #[test]
     fn a_figure_takes_16_bytes() {
@@ -276,6 +277,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    // Lots are grouped by cost, so a cost written otherwise must hash alike.
+    #[test]
+    fn equal_values_written_differently_hash_alike() {
+        let hash = |figure: Figure| BuildHasherDefault::<DefaultHasher>::default().hash_one(figure);
+        for (a, b) in [
+            (Figure::packed(2, 0), Figure::packed(200, -2)),
+            (Figure::packed(-5, 3), Figure::packed(-5000, 0)),
+            (Figure::packed(0, 0), Figure::packed(0, -2)),
+            (Figure::packed(0, 0), Figure::negative_zero(-2)),
+        ] {
+            assert_eq!(a, b);
+            assert_eq!(hash(a), hash(b), "{a} and {b}");
+        }
+        assert_ne!(hash(Figure::packed(2, 0)), hash(Figure::packed(2, 1)));
     }
 
     #[test]

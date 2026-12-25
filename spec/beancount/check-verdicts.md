@@ -270,6 +270,7 @@ How to read it:
 | `spec/beancount/probes/implicit-prices-rejected.beancount` | rejects | `implicit-prices-rejected.beancount:13: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/implicit-prices-twice.beancount` | accepts | |
 | `spec/beancount/probes/implicit-prices-zero-units-at-cost.beancount` | rejects | `implicit-prices-zero-units-at-cost.beancount:6: Amount is zero: "0 BTC"` |
+| `spec/beancount/probes/implicit-prices-zero-units-total.beancount` | accepts | |
 | `spec/beancount/probes/implicit-prices.beancount` | accepts | |
 | `spec/beancount/probes/indented-tags-after-posting.beancount` | rejects | `indented-tags-after-posting.beancount:8: Tags or links not allowed after first Posting: TagsLinks(tags={'late1'}, links=set())` |
 | `spec/beancount/probes/indented-tags-bad-line.beancount` | rejects | `indented-tags-bad-line.beancount:8: Invalid token: 'word'` |
@@ -415,7 +416,6 @@ How to read it:
 | `spec/beancount/probes/refused/format-bom.beancount` | rejects | `format-bom.beancount:1: Invalid token: '﻿2026-01-01'` |
 | `spec/beancount/probes/refused/format-nbsp-separator.beancount` | rejects | `format-nbsp-separator.beancount:5: Invalid token: '.50'` |
 | `spec/beancount/probes/refused/format-transaction-ends.beancount` | rejects | `format-transaction-ends.beancount:7: syntax error, unexpected INDENT` |
-| `spec/beancount/probes/refused/implicit-prices-zero-units-total.beancount` | accepts | |
 | `spec/beancount/probes/refused/include.beancount` | rejects | `<load>:0: File glob "other.beancount" does not match any files` |
 | `spec/beancount/probes/refused/inferred-price-with-cost.beancount` | rejects | `inferred-price-with-cost.beancount:12: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/refused/metadata-after-blank.beancount` | rejects | `metadata-after-blank.beancount:4: syntax error, unexpected INDENT` |

@@ -102,9 +102,9 @@ Accepted:
 
 Rejected (the harness compares the first error only): `probes/implicit-prices-negative-price.beancount`, `probes/implicit-prices-zero-units-at-cost.beancount`.
 
-Refused (`probes/refused/`, not run by the harness): `plugin-implicit-prices-config.beancount` (a configuration string), and
-`implicit-prices-zero-units-total.beancount` (`0 BTC @@ 10 EUR`: the reference lists a price of `0`, ledgermill refuses the division
-by zero as `number-too-precise`, a gap of booking that does not depend on the plugin).
+A total price on no units is a price of `0` (`probes/implicit-prices-zero-units-total.beancount`, `0 BTC @@ 10 EUR`).
+
+Refused (`probes/refused/`, not run by the harness): `plugin-implicit-prices-config.beancount` (a configuration string).
 
 Command (a Python traceback replaced by a marker, like `show-opens.sh`):
 
@@ -270,5 +270,5 @@ for f in "$d"/*.beancount; do bun harness/real.ts --quiet "$f" | tail -1; done |
 
 The entries are made from the transactions booking kept, in the order of their booked postings, dropped as above, repeated once per plugin line and listed with the `price` directives
 by date and line. Whether a posting opened a lot is known from booking (it is what decides the lot digits of a purchase and a sale). Refused,
-still: a configuration string, every other module, and the shapes that booking refuses (`number-too-precise`, `inferred-cost`, …),
+still: a configuration string, every other module, and the shapes that booking refuses (`number-too-precise`, `inferred-price`, …),
 which keep the file refused with or without the plugin.

@@ -32,7 +32,6 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `root-names-backslash` | accepts: `"Act\ifs"` is the name `Actifs` | `option` (`details.name`) |
 | `plugin-auto-accounts-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin` | `plugin` (`details.name`) |
 | `plugin-implicit-prices-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and no price is added | `plugin` (`details.name`) |
-| `implicit-prices-zero-units-total` | accepts: `0 BTC @@ 10 EUR` with the plugin lists a price of `0` | `number-too-precise` |
 | `plugin-unknown-module` | rejects: `<load>:0: Error importing` the module | `plugin` (`details.name`) |
 | `plugin-escaped-name` | accepts, the plugin runs: `\o` in the module name is `o` (auto-accounts.md) | `plugin` (`details.name`, as written) |
 | `plugin-escaped-control` | rejects: `\n` in the module name is a line feed, `<load>:0: Error importing` | `plugin` (`details.name`, as written) |
@@ -52,16 +51,15 @@ booking, have the reference's 28 digits and are booked (`probes/booking-large-fi
 lots-and-booking.md). ledgermill refuses a rejected journal as unsupported rather than as an error when the
 construct is one it would refuse anyway, so the harness reports SKIP, not "both fail".
 
-`inferred-price`, and `number-too-precise` for a total on zero units or a total price on units left out,
-are refused only where booking finds no error of the journal's own
+`inferred-price`, and `number-too-precise` for a total cost on zero units, are refused only where
+booking finds no error of the journal's own
 (`probes/booking-refusals-after-errors.beancount` in lots-and-booking.md).
 
 Also refused, without a probe because nothing needs a reference to confirm it:
 
 - `number-too-large`: more than 22 characters in a number. `number-too-precise`: a figure that
-  needs more digits than ledgermill handles, and the per-unit rate of a total price on zero units
-  (`0 BTC @@ 10 EUR`: booking would divide by zero; the reference lists a price of `0` with the
-  `implicit_prices` plugin, and ledgermill has no such rate).
+  needs more digits than ledgermill handles, and the per-unit cost of a total cost on zero units
+  (`0 BTC {{10 EUR}}`: booking would divide by zero).
 - `inferred-price`: a price with its number or currency left out, next to a cost on the same
   posting, or with zero units and no number. Costs to work out are booked; see
   inferred-cost-and-price.md, which lists what stays refused.
@@ -70,7 +68,7 @@ Also refused, without a probe because nothing needs a reference to confirm it:
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/implicit-prices-zero-units-total.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
@@ -84,7 +82,7 @@ spec/beancount/show.sh spec/beancount/probes/refused/number-expression-tolerance
 spec/beancount/show.sh spec/beancount/probes/refused/option-tolerance.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/option-unknown.beancount
 spec/beancount/show-opens.sh spec/beancount/probes/refused/plugin-auto-accounts-config.beancount spec/beancount/probes/refused/plugin-unknown-module.beancount
-spec/beancount/show-implicit.sh spec/beancount/probes/refused/implicit-prices-zero-units-total.beancount spec/beancount/probes/refused/plugin-implicit-prices-config.beancount
+spec/beancount/show-implicit.sh spec/beancount/probes/refused/plugin-implicit-prices-config.beancount
 spec/beancount/show-sellgains.sh spec/beancount/probes/refused/sellgains-config.beancount
 ```
 
@@ -181,14 +179,6 @@ sellgains-config (`show-sellgains.sh`, a Python traceback replaced by a marker; 
 bean-check: <load>:0: Error applying plugin "beancount.plugins.sellgains": [traceback hidden]
 ```
 
-
-implicit-prices-zero-units-total (`show-implicit.sh`: the prices table, then each price entry's date, line and file):
-
-```text
-bean-check: (no output)
-2026-01-05,BTC,0,EUR
-2026-01-05,5,implicit-prices-zero-units-total.beancount
-```
 
 plugin-implicit-prices-config (`show-implicit.sh`; the same marker line is printed again by each query, and the table is empty):
 
