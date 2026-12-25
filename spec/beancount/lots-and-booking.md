@@ -69,8 +69,7 @@ and a later `{}` sale finds both. bean-query shows no date for such a lot unless
 ledgermill shows the transaction's (`probes/booking-units-left-out-undated.beancount`, which the
 harness only `format()`-checks), and the reference tool itself fails on a later FIFO sale that
 has to order it. A cost with a number and no currency (`BBB {5}`) is in the currency it balances
-in. An account's commodity is not supplied for `3 {2 USD}` as the reference does when the account
-holds one.
+in. `3 {2 USD}`, with no commodity, takes that of its account (below).
 
 Their digits (`probes/booking-units-rounded.beancount`). The units are what the other postings of
 the currency group weigh, with its sign changed, divided by the cost or price of each, to 28
@@ -95,13 +94,12 @@ takes the same: the currency the account's lots cost. Cash held says nothing, no
 nor lots at two currencies (`probes/booking-price-without-currency.beancount`).
 
 A posting with a cost or a price and neither units nor currency (`{}`, `@ EUR` alone) is no elided
-posting. It takes the commodity of its account, and where the account holds none or several it is
-`cannot infer currency`; a position of no units is not held. So are units with a cost or price and no
-commodity (`7 {}`, `0 {EUR}`). This is said after a second elided posting and before anything is
-booked, on the first such posting written (`probes/booking-commodity-nothing-says.beancount`). With one commodity the reference books the posting in
-it. ledgermill does not accept that yet: it books so to find what else is wrong, reports that, and
-where nothing is, refuses the posting as `cannot infer currency`, so it rejects forms like `7 {}` or
-`@ 2 EUR` alone which the reference completes (`probes/booking-commodity-from-account.beancount`). A total price on written zero units is a price of
+posting. It takes the commodity of its account, the one held before the transaction, and where the
+account holds none or several it is `cannot infer currency`; a position of no units is not held. So
+it is for units with a cost or price and no commodity (`7 {}`, `0 {EUR}`). The refusal is said after a
+second elided posting and before anything is booked, on the first such posting written
+(`probes/booking-commodity-nothing-says.beancount`). Where there is one commodity the posting is
+booked and judged as if it wrote it (`probes/booking-commodity-from-account.beancount`). A total price on written zero units is a price of
 zero (`probes/booking-zero-units-total-price.beancount`). A sum of weights takes each lot a posting
 reduces on its own, which shows at the 28th digit (`probes/booking-exact-figures.beancount`).
 
@@ -1393,35 +1391,27 @@ booking-commodity-nothing-says.beancount:27: Could not resolve units currency
 booking-commodity-from-account:
 
 ```text
-bean-check: booking-commodity-from-account.beancount:18: Cost is negative: "Cost(number=Decimal('-1.428571428571428571428571429'), currency='EUR', date=datetime.date(2026, 1, 3), label=None)"
-bean-check: booking-commodity-from-account.beancount:21: Not enough lots to reduce "-5 AAA {}": 2 AAA {4 EUR, 2026-01-02}
-bean-check: booking-commodity-from-account.beancount', 'lineno': 26})" against balance (2 AAA {4 EUR, 2026-01-02})
-bean-check: booking-commodity-from-account.beancount:30: Too many missing numbers for currency group 'EUR'
-bean-check: booking-commodity-from-account.beancount:34: Transaction does not balance: (4 EUR)
-5e9d70,Assets:S,,2,AAA,4,EUR,2026-01-02,,,,10
-5e9d70,Assets:T,,2,AAA,4,EUR,2026-01-02,,,,11
-5e9d70,Assets:U,,2,AAA,4,EUR,2026-01-02,,,,12
-5e9d70,Assets:V,,2,AAA,4,EUR,2026-01-02,,,,13
-5e9d70,Assets:W,,2,AAA,4,EUR,2026-01-02,,,,14
-5e9d70,Assets:C,,-40,EUR,,,,,,,15
-e0575e,Assets:S,,7,AAA,-1.428571428571428571428571429,EUR,2026-01-03,,,,18
-e0575e,Assets:C,,10,EUR,,,,,,,19
-76a635,Assets:W,,7,AAA,2,EUR,2026-01-07,,,,35
-76a635,Assets:C,,-10,EUR,,,,,,,36
-booking-commodity-from-account.beancount:18: Cost is negative: "Cost(number=Decimal('-1.428571428571428571428571429'),currency='EUR',date=datetime.date(2026,1,3),label=None)"
-booking-commodity-from-account.beancount:21: Not enough lots to reduce "-5 AAA {}": 2 AAA {4 EUR,2026-01-02}
-   2026-01-04 * "more is sold than is held"
-     Assets:T  -5 <class 'beancount.core.number.MISSING'> {}
-     Assets:C                                10 EUR
-booking-commodity-from-account.beancount:25: No position matches "Posting(account='Assets:U',units=-1 AAA,cost=CostSpec(number_per=Decimal('9'),number_total=None,currency='EUR',date=None,label=None,merge=False),price=None,flag=None,meta={'filename': '…/booking-commodity-from-account.beancount','lineno': 26})" against balance (2 AAA {4 EUR,2026-01-02})
-   2026-01-05 * "no lot has that cost"
-     Assets:U  -1 <class 'beancount.core.number.MISSING'> {9 EUR}
-     Assets:C                                 9 EUR
-booking-commodity-from-account.beancount:30: Too many missing numbers for currency group 'EUR'
-booking-commodity-from-account.beancount:34: Transaction does not balance: (4 EUR)
-   2026-01-07 * "it does not balance,and is listed in that commodity"
-     Assets:W    7 AAA {2 EUR,2026-01-07}
-     Assets:C  -10 EUR
+bean-check: (no output, exit 0)
+202309,Assets:S,,5,AAA,4,EUR,2026-01-02,,,,7
+202309,Assets:T,,5,BBB,4,EUR,2026-01-02,,,,8
+202309,Assets:C,,-40,EUR,,,,,,,9
+680539,Assets:S,,7,AAA,2,EUR,2026-01-03,,,,12
+680539,Assets:S,,1,AAA,10,EUR,2026-01-03,,,,13
+680539,Assets:S,,-1,AAA,4,EUR,2026-01-02,,,,14
+680539,Assets:C,,-20,EUR,,,,,,,15
+e0a593,Assets:S,,7,AAA,2,EUR,2026-01-04,,,,18
+e0a593,Assets:T,,1,BBB,10,EUR,2026-01-04,,,,19
+e0a593,Assets:C,,-24,EUR,,,,,,,20
+878da4,Assets:S,,2,AAA,,,,,5,EUR,23
+878da4,Assets:T,,3,BBB,,,,,1,EUR,24
+878da4,Assets:C,,-10,EUR,,,,,,,25
+878da4,Assets:C,,-3,EUR,,,,,,,26
+12f1bb,Assets:T,,-2,BBB,4,EUR,2026-01-02,,6,EUR,29
+12f1bb,Assets:C,,12,EUR,,,,,,,30
+12f1bb,Income:G,,-4,EUR,,,,,,,31
+a4e733,Assets:S,,5,CCC,1,EUR,2026-01-07,,,,34
+a4e733,Assets:S,,7,AAA,2,EUR,2026-01-07,,,,35
+a4e733,Assets:C,,-19,EUR,,,,,,,36
 ```
 
 booking-residual-in-posting-order:

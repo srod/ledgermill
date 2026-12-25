@@ -138,8 +138,8 @@ are on the *posting* the reference blames, never the header:
 
 - `You may not have more than one auto-posting per currency`: the **last** posting without an amount (the
   second of two, the third of three; with an amount-bearing posting first, still the last elided one).
-- `Could not resolve units currency` (a posting with neither units nor currency, next to a cost `{10 EUR}`
-  or a price `@ 12.5 EUR`): that posting.
+- `Could not resolve units currency` (a posting with a cost `{10 EUR}` or a price `@ 12.5 EUR` and no
+  currency, in an account which holds no commodity or several): that posting.
 - `Too many missing numbers for currency group` and `Failed to categorize posting N`: the first posting of
   the group that lacks a number (a cost to work out `4 BTC {}`, or `BTC {}` with no units, or an incomplete
   `EUR` amount), whichever of them is written first; `N` is not a line.

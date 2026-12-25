@@ -60,14 +60,14 @@ All notable changes to ledgermill are written here. The format follows
   the journal when booking leaves its transaction out.
 - Beancount adds up what is left over in the order of the postings, the elided one at its own place: an
   invalid transaction whose difference shows at the 28th digit was accepted.
-- A Beancount posting which leaves its commodity to the account is still `cannot-infer-currency`, now
-  only where the transaction has no error of its own: that error is reported instead.
+- A Beancount posting with a cost or price and no commodity (`7 {}`, `{10 EUR}`, `@ 5 EUR`) is booked
+  in the one its account holds, as `bean-check` does: it was `cannot-infer-currency`.
 - Beancount reports a commodity nothing gives (`7 {GBP}`, `{}`) after a second elided posting and before
   any booking error, on the first such posting written.
 - Beancount NONE booking adds units to an equal lot and drops one that comes to zero, so a lot sold in
   full no longer counts as held: an invalid posting after it was accepted.
-- Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`,
-  or `too-many-missing-numbers` where its account holds one commodity. `0 BBB @@ 10 EUR` is no longer
+- Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`
+  where its account holds no commodity or several. `0 BBB @@ 10 EUR` is no longer
   refused as `number-too-precise`, and `BBB @@ 10 EUR` with units left out is
   `cannot-infer-units`, reported before the booking errors (after `negative-price` for a total below zero), and the posting is
   booked without the price. A
