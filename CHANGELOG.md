@@ -31,6 +31,7 @@ All notable changes to ledgermill are written here. The format follows
   - lots a method ranks equal (one date under FIFO and LIFO, one cost under HIFO, one size under
     STRICT_WITH_SIZE) are taken in the order they were added, not cheapest first. This changes the cost and
     gain of some sales;
+  - a STRICT sale of everything lists its rows in the order the lots were added, not oldest then cheapest first;
   - `{}`, `{DATE}` and `{"label"}` match only lots whose cost is in the currency the posting balances in, so a
     commodity bought in two currencies is no longer refused as ambiguous, and a purchase in one currency beside a
     sale of lots bought in the other is accepted.
