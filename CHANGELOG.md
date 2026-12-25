@@ -63,7 +63,8 @@ All notable changes to ledgermill are written here. The format follows
 - A Beancount posting with a cost or price and no commodity (`7 {}`, `{10 EUR}`, `@ 5 EUR`) is booked
   in the one its account holds, as `bean-check` does: it was `cannot-infer-currency`.
 - Beancount reports a commodity nothing gives (`7 {GBP}`, `{}`) after a second elided posting and before
-  any booking error, on the first such posting written.
+  any booking error. Of several such postings the one blamed is found currency group by currency group,
+  a posting whose group is inferred coming after those which name theirs.
 - Beancount NONE booking adds units to an equal lot and drops one that comes to zero, so a lot sold in
   full no longer counts as held: an invalid posting after it was accepted.
 - Beancount `{}` or `@` with neither units nor currency is no elided posting: `cannot-infer-currency`

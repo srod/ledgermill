@@ -1537,6 +1537,18 @@ fn a_commodity_nothing_says_is_asked_for_in_the_order_of_the_reference() {
     );
 }
 
+// Of several postings with no commodity to take, the one blamed is the first of the first currency
+// group, a posting whose group was inferred coming after those which name theirs.
+#[test]
+fn a_missing_commodity_is_blamed_group_by_group() {
+    let journal = probe("booking-commodity-blamed");
+    let currency = |line: u32| json!([line, "booking-error", "cannot-infer-currency"]);
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([currency(8), currency(13), currency(17)])
+    );
+}
+
 // A posting with a cost or price may leave out its commodity: it takes the one its account held
 // before the transaction, with units or without.
 #[test]
