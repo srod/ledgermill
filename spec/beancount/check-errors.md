@@ -163,7 +163,10 @@ ledgermill reports `booking-error` with `details.reason: cost-and-price-currenci
 the transaction where the reference keeps it. In a file that does not read it finds the error in the text, one line at
 a time (`cost-price-currency-syntax-forms`), and misses a posting that a string spanning lines cuts in two. As for
 negative prices there, it also reports a line the reference drops after a syntax error earlier in the same entry, and
-not the `Total price on a posting without units` of such a file. A total-only cost (`{# 12 EUR}`) is refused before
+not the `Total price on a posting without units` of such a file. A line which already has a parse error shows only
+that one, where the reference gives both (`{2 EUR, 2026-01-02, 2026-01-03} @ 9 USD`: `Duplicate date` and the
+currencies). The postings below a header or date line which cannot be read (`2026-13-04`) are reported, though the
+reference drops them. A total-only cost (`{# 12 EUR}`) is refused before
 the file is read, so nothing is said of its currencies; and when a file of a set does not read, the other files
 are not looked at.
 
