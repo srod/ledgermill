@@ -49,13 +49,17 @@ async function differences(text: string, name: string) {
   return { raw: comparison.raw.status, known: await knownDifferences(path, comparison) };
 }
 
-/** The whole lot is sold as `-3`: the reference writes it `-3.00`, as the lot was bought. */
+/** One lot bought at a cost written `1.25`, then at one worked out as `1.250000`: a sale's row takes the later digits, ledgermill's the first. */
 const otherDigits = `2026-01-02 *
-  Assets:S  3.00 AAA {2 USD}
+  Assets:S  2 AAA {1.25 USD, 2026-01-02}
   Assets:C
 
+2026-01-02 *
+  Assets:S  2 AAA {}
+  Assets:C  -2.500000 USD
+
 2026-01-03 *
-  Assets:S  -3 AAA {}
+  Assets:S  -1 AAA {}
   Assets:C
 `;
 
