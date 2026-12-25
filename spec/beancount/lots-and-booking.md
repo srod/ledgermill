@@ -107,7 +107,8 @@ reduces on its own, which shows at the 28th digit (`probes/booking-exact-figures
 
 A total price on units left out is
 rejected at its posting, `cannot-infer-units`, as the file is read: before every booking error. The
-posting is then booked without the price. A total written below zero is also `negative-price`,
+posting is then booked without the price. Where the posting also lacks its total (`BBB @@ USD`) the
+reference reports this and then the missing numbers; ledgermill reports only the second. A total written below zero is also `negative-price`,
 reported first (`probes/booking-negative-total-units-left-out.beancount`). The postings are listed by currency group,
 in the order booking took the groups, also when the first posting of a group has no row
 (`probes/booking-group-order.beancount`).
