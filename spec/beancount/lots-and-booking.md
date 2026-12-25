@@ -632,11 +632,11 @@ The refusals, the error lines only:
 
 ```text
 booking-short-lots-not-enough.beancount:10: Not enough lots to reduce "21 AAA {}": -10 AAA {1 EUR, 2026-01-02}, -10 AAA {2 EUR, 2026-01-03}
-booking-sold-out-lot-left.beancount', 'lineno': 10})" against balance (10 AAA {2 EUR, 2026-01-02})
-booking-sold-out-other-currency.beancount', 'lineno': 9})" against balance (10 AAA {1 EUR, 2026-01-02})
-booking-bought-back-other-currency.beancount', 'lineno': 9})" against balance (-10 AAA {1 EUR, 2026-01-02})
-booking-sold-short-before-selling-out.beancount', 'lineno': 8})" against balance (10 AAA {1 EUR, 2026-01-02})
-booking-empty-cost-written-first.beancount', 'lineno': 12})" against balance (10 AAA {2 EUR, 2026-01-03})
+booking-sold-out-lot-left.beancount:8: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': '…/booking-sold-out-lot-left.beancount', 'lineno': 10})" against balance (10 AAA {2 EUR, 2026-01-02})
+booking-sold-out-other-currency.beancount:7: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='USD', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': '…/booking-sold-out-other-currency.beancount', 'lineno': 9})" against balance (10 AAA {1 EUR, 2026-01-02})
+booking-bought-back-other-currency.beancount:7: No position matches "Posting(account='Assets:Stock', units=5 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='USD', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': '…/booking-bought-back-other-currency.beancount', 'lineno': 9})" against balance (-10 AAA {1 EUR, 2026-01-02})
+booking-sold-short-before-selling-out.beancount:7: No position matches "Posting(account='Assets:Stock', units=-5 AAA, cost=CostSpec(number_per=Decimal('2'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': '…/booking-sold-short-before-selling-out.beancount', 'lineno': 8})" against balance (10 AAA {1 EUR, 2026-01-02})
+booking-empty-cost-written-first.beancount:10: No position matches "Posting(account='Assets:Stock', units=-10 AAA, cost=CostSpec(number_per=Decimal('1'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=None, flag=None, meta={'filename': '…/booking-empty-cost-written-first.beancount', 'lineno': 12})" against balance (10 AAA {2 EUR, 2026-01-03})
 booking-sold-out-open-cost-and-gain.beancount:10: Too many missing numbers for currency group 'EUR'
 booking-lots-of-both-signs.beancount:14: Not enough lots to reduce "-4 AAA {}": 3 AAA {1 EUR, 2026-01-02}, -2 AAA {2 EUR, 2026-01-02}
 ```

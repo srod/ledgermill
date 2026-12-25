@@ -49,7 +49,8 @@ All notable changes to ledgermill are written here. The format follows
   - a worked-out figure which needs many digits is booked. It was refused as `inferred-cost`, which is gone.
     Figures past 96 bits and `0 BBB @@ 10 EUR` were refused as `number-too-precise`, which could hide the
     journal's own booking errors;
-  - the first error of a transaction is the one `bean-check` reports first, on the same line;
+  - the first error of a transaction is the one `bean-check` reports first, on the same line. One exception: no units
+    at a cost (`0 BBB {2 EUR}`) are not reported beside a booking error in another currency;
   - selling a commodity held in two cost currencies at `{}`, with nothing to say which, is
     `cannot-infer-currency`. It was `ambiguous-lot-match`. The reason `cannot-infer-anything` is gone;
   - `BBB @@ 10 EUR` with units left out is `cannot-infer-units`;
@@ -67,6 +68,9 @@ All notable changes to ledgermill are written here. The format follows
 - Where nothing gives that commodity, Beancount reports the error `bean-check` does, on its posting. A second
   elided posting is reported before it, and it is reported before any booking error. `{}` alone is
   `cannot-infer-currency`, not `too-many-missing-numbers`.
+- A Beancount transaction that adds lots while it buys or sells thousands of them books more slowly: one that
+  buys 8,000 different lots takes about 155 ms, where it took 30. Below a few hundred lots there is no
+  difference to notice.
 - Beancount NONE booking adds units to an equal lot and drops one that comes to zero. A lot sold in full counted
   as held, and a valid transaction after it was refused.
 - Beancount takes the tolerance of a currency from the postings as booked, those which don't write it

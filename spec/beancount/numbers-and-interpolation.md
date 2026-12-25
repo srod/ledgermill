@@ -75,7 +75,7 @@ never does.)
 written, a sum which reaches zero starting again as above. With figures of 28 digits the order
 shows: a transaction can balance with the elided posting written last and be left with
 `-0.00000000000000000000000001` with it written first
-(`probes/booking-residual-in-posting-order.beancount`).
+(`probes/booking-residual-in-posting-order.beancount`, its command and output in lots-and-booking.md).
 
 Places of an elided amount: it is rounded half to even to the fewest decimal places among the
 amounts written in that currency. Integers do not count, nor do the places of a price or a cost
