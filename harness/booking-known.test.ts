@@ -25,10 +25,6 @@ const buy = `2026-01-02 *
 `;
 
 const known = {
-  "a price in another currency than the cost: accepted": `2026-01-02 *
-  Assets:S  4 AAA {1.25 EUR} @ 2.00 USD
-  Assets:C
-`,
   "no units at a cost, beside the error of another currency group": `2026-01-02 *
   Assets:S  0 BBB {2 EUR}
   Assets:C  0 EUR
@@ -117,8 +113,17 @@ describe("known booking differences", () => {
   }, 30_000);
 
   test("a journal with a second difference is not counted", async () => {
-    // The rows differ too, in the date of the second lot.
-    const second = `${HEAD}${known["a price in another currency than the cost: accepted"]}\n${undated}`;
+    // An earlier one: the sale names the date of a lot which the reference left undated, so it finds no lot and ledgermill takes it.
+    const earlier = `2026-01-01 *
+  Assets:S  ZZZ {1.00 USD}
+  Assets:C  -5 USD
+
+2026-01-01 *
+  Assets:S  -5 ZZZ {2026-01-01}
+  Assets:C  5 USD
+
+`;
+    const second = `${HEAD}${earlier}${known["no units at a cost, beside the error of another currency group"]}`;
     expect((await differences(second, "second")).known).toBeNull();
   }, 30_000);
 
