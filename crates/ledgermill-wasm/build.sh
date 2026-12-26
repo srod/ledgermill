@@ -27,14 +27,14 @@ if [ -n "$lock_wbg" ] && [ "$lock_wbg" != "$cli_wbg" ]; then
 fi
 
 rm -rf pkg
-# Keeps local paths out of the wasm. Set here alone: Cargo 1.88 (rust-version) refuses it, as a variable
-# and as a Cargo.toml key.
+# trim-paths keeps local paths out of the wasm. It is set for this command only, not in Cargo.toml or for a
+# whole CI workflow: Cargo 1.88, our rust-version, refuses it in both forms.
 CARGO_PROFILE_RELEASE_TRIM_PATHS=object \
 cargo build --release --target wasm32-unknown-unknown -p ledgermill-wasm --locked
 wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/ledgermill_wasm.wasm
 
-# The package is published from a local build, so no path of this machine may be in the wasm. Before
-# package.json is copied: without it `npm publish ./pkg` has nothing to publish.
+# The package is published from a local build, so no path of this machine may be in the wasm. The check runs
+# before package.json is copied, so that an interrupted one leaves a pkg/ that npm refuses to publish.
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 # Its folders of sources, not all of it: with trim-paths the wasm names /cargo/registry/<hash>/.
 for path in /Users/ /home/ "$(pwd -P)/" "${cargo_home%/}/registry/src/" "${cargo_home%/}/git/checkouts/"; do
