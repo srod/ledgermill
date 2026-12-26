@@ -8,6 +8,8 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Fixed
 
+- `@ledgermill/wasm`: the wasm no longer holds file paths of the machine that built it, such as its user name and
+  folder layout. The package is built with Rust 1.101.0; `rust-version` stays 1.88.
 - Beancount: a negative price next to a cost (`{2 EUR} @ -9 EUR`) is listed without its sign (`9`), as `bean-query` lists it,
   and so is the price `implicit_prices` makes from it. It is still an error. See `spec/beancount/check-errors.md`.
 - Beancount booking with several commodities or currencies in an account:
