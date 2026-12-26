@@ -634,21 +634,28 @@ const PARSE_LEVEL = new Set(["parse-error", "invalid-account-name", "unbalanced-
 
 /**
  * The booking errors after which both lists have the same rows: two elided postings, whose transaction both leave out, and a cost and
- * a price in two currencies, whose transaction both book.
+ * a price in two currencies and no units at a cost, whose transaction both book.
  */
-const LISTED_ALIKE = new Set(["ambiguous-auto-posting", "cost-and-price-currencies-differ"]);
+const LISTED_ALIKE = new Set(["ambiguous-auto-posting", "cost-and-price-currencies-differ", "zero-amount-at-cost"]);
+
+/** Whether the posting on the line has a cost before its price, outside strings and the comment. */
+const pricedAtCost = (line: string) => /\{[^@]*@/.test(line.replace(/"[^"]*"/g, "").replace(/;.*/, ""));
 
 /**
  * Whether to diff what bean-query lists for a journal bean-check rejects. Only when the file was booked
  * and bean-query's list is the one we build:
  * - no parse-level error (the parser gives up on the whole file, bean-query lists part of it);
- * - no booking error but those of `LISTED_ALIKE`. For the others bean-query keeps the transaction, often
- *   with its postings unbooked or missing, and we leave it out.
+ * - no booking error but those of `LISTED_ALIKE`, and a negative price next to a cost, whose transaction
+ *   both book (`text`, the journal, says which have one). For the others bean-query keeps the transaction,
+ *   often with its postings unbooked or missing, and we leave it out.
  * The errors of the checks (accounts, currencies, assertions, unused pads, unbalanced transactions) leave
  * the list as it is for an accepted journal, padding included.
  */
-export function listsComparable(errors: Finding[]): boolean {
-  return !errors.some((f) => PARSE_LEVEL.has(f.code) || (f.code === "booking-error" && !LISTED_ALIKE.has(f.details.reason ?? "")));
+export function listsComparable(errors: Finding[], text = ""): boolean {
+  const lines = text.split("\n");
+  const alike = (f: Finding) =>
+    LISTED_ALIKE.has(f.details.reason ?? "") || (f.details.reason === "negative-price" && pricedAtCost(lines[f.line - 1] ?? ""));
+  return !errors.some((f) => PARSE_LEVEL.has(f.code) || (f.code === "booking-error" && !alike(f)));
 }
 
 /** What our side reports for a Beancount journal, in the shape the reference gives. */
@@ -738,7 +745,7 @@ async function compareBeancountCase(path: string, digits?: Digits): Promise<{ ve
   if (rejection) {
     const verdict = compareFirstError(rejection, errors, ours.findings);
     if (verdict.status !== "PASS") return no(verdict);
-    if (!listsComparable(errors)) return no((await hiddenDifference(path, errors, ours.transactions.length)) ?? verdict);
+    if (!listsComparable(errors, readFileSync(path, "utf8"))) return no((await hiddenDifference(path, errors, ours.transactions.length)) ?? verdict);
   } else if (errors[0]) {
     return no({ status: "FAIL", note: `ours reports ${errors[0].code} at line ${errors[0].line}, bean-check accepts` });
   }
