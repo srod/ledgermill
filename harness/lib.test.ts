@@ -256,6 +256,8 @@ test("listsComparable diffs bean-query's lists only for booked files whose rejec
   const f = (code: string, reason?: string) => ({ ...finding("a.beancount", 3, "error", code), details: { reason } });
   expect(listsComparable([f("unused-pad"), f("assertion-failed"), f("unbalanced-transaction")])).toBe(true);
   expect(listsComparable([f("booking-error", "ambiguous-auto-posting")])).toBe(true);
+  expect(listsComparable([f("booking-error", "cost-and-price-currencies-differ")])).toBe(true);
+  expect(listsComparable([f("booking-error", "cost-and-price-currencies-differ"), f("booking-error", "not-enough-lots")])).toBe(false);
   expect(listsComparable([f("booking-error", "ambiguous-lot-match")])).toBe(false);
   expect(listsComparable([f("account-not-open"), f("parse-error")])).toBe(false);
   for (const code of ["invalid-account-name", "unbalanced-push", "duplicate-metadata"]) expect(listsComparable([f(code)])).toBe(false);

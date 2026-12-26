@@ -29,8 +29,8 @@ they balance in, not the order written):
   (which are an error of the reference, `Amount is zero`, with the transaction kept).
 - **A price and a cost on one posting:** the price annotation is the entry and the cost makes none
   (`2 BTC {10 EUR} @ 12.50 EUR` is `12.50`; `{{20 EUR}} @@ 50 EUR` on 2 BTC is `25`). The reference rejects the two in different currencies
-  (`Cost and price currencies must match`); ledgermill does not report that error (a gap that does not depend on
-  the plugin), so that case has no probe.
+  (`Cost and price currencies must match`, check-errors.md), and still adds the price entry, in the
+  price's currency (`cost-price-currency-implicit`), unless a booking error drops the transaction.
 - **A posting that reduces a lot makes no price from its cost**: `-1 BTC {}`, `-1 BTC {10 EUR}`, `-1 BTC
   {2026-01-02}`, whatever the booking method (FIFO, LIFO, HIFO, STRICT), also when a sale takes several lots, and also the
   same day as the purchase. With a price annotation it makes the price entry like any posting

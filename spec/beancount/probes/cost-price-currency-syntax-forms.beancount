@@ -1,0 +1,27 @@
+; In a file the reference cannot read: what counts as a written currency, and what only looks like one. The last
+; transaction holds the unreadable token.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 * "in a header: {2 EUR} @ 9 USD"
+  Assets:S  1 AAA {2 EUR, "@ 9 GBP }"} @ 9 EUR
+  Assets:C
+  note: "{2 EUR} @ 9 USD"
+
+2026-01-03 *
+  Assets:S  1 AAA {2026-01-02, "x}", 2 EUR} @ 9 EUR ; {2 GBP} @ 9 USD
+  Assets:S  1 AAA {2 EUR} @ (4 + 4) / 2 USD
+  Assets:S  1 AAA {2EUR}@9USD
+  Assets:S  1 AAA {4 / 2 EUR} @@ 9 /AB
+  Assets:S  1 AAA {EUR, 2026-01-02} @ USD
+  Assets:S  1 A-B.C {2 E'U_R.X-9} @ 9 E'U_R.X-9
+  Assets:S  1 AAA {2 # 1 EUR, "lot @ 9 USD"} @ 1,000 EUR
+  Assets:S  1 B2B {{EUR}} @@ 9 B2B
+  ! Assets:S  AAA {2 EUR} @ 9 USD
+  Assets:S  AAA {2 EUR} @@ 9 USD
+  Assets:S  {2 EUR} @@ 9 USD
+  Assets:S  -1 {2 EUR} @@ 9 USD
+  Assets:C
+
+2026-01-04 *
+  Assets:C  ¤

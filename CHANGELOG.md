@@ -145,6 +145,10 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Changed
 
+- Beancount: a posting whose cost and price write two different currencies (`{2 EUR} @ 9 USD`) is now an error, as in
+  `bean-check`: a `booking-error` with reason `cost-and-price-currencies-differ` on the posting. **Journals accepted
+  before now get an error.** The transaction stays listed unless another booking error leaves it out. The error is
+  reported with the parse errors, before every booking error. See `spec/beancount/check-errors.md`.
 - Beancount: the findings of the plugins come out in the order of the `plugin` lines of the root file, so with
   `noduplicates` and `sellgains` they interleave as the lines are written.
 - Beancount: a negative price next to a cost (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with reason

@@ -449,6 +449,19 @@ fn every_booking_reason_that_a_journal_reaches() {
     );
 }
 
+#[test]
+fn a_cost_and_a_price_in_two_currencies() {
+    assert_eq!(
+        reported(
+            "x.beancount",
+            &transaction("  Assets:S  1 X {2 EUR} @ 9 USD\n  Assets:B  -2 EUR\n")
+        ),
+        [
+            r#"{"code":"booking-error","severity":"error","file":"x.beancount","line":5,"details":{"reason":"cost-and-price-currencies-differ"},"message":"The cost and the price of this posting are in different currencies."}"#
+        ]
+    );
+}
+
 /// The entry is left out for its division, so the parser reports the price above it.
 #[test]
 fn a_negative_price_of_a_left_out_entry_is_still_a_booking_error() {

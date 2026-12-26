@@ -1,0 +1,37 @@
+; Units left out, or zero, beside a cost and a price in two currencies.
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:D
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:A  50 AAA {2 EUR}
+  Assets:B  50 AAA {2 EUR}
+  Assets:D  50 AAA {2 EUR}
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "no number"
+  Assets:A  AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-04 * "no commodity"
+  Assets:B  -3 {2 EUR} @ 9 USD
+  Assets:C
+
+2026-01-05 * "no units at all"
+  Assets:D  {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+
+2026-01-06 * "zero units"
+  Assets:S  0 AAA {2 EUR} @ 9 USD
+  Assets:C
+
+2026-01-07 * "zero units, total price"
+  Assets:S  0 BBB {2 EUR} @@ 9 USD
+  Assets:C
+
+2026-01-08 * "zero units, cost currency only"
+  Assets:S  0 BBB {EUR} @ 9 USD
+  Assets:C

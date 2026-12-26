@@ -90,8 +90,9 @@ two currencies is `Failed to categorize posting`; a payment in a second currency
 `-10.00 USD`) does not balance. An elided counter-posting, elided units, or two prices to work
 out are `Too many missing numbers for currency group`.
 
-With a cost, a price left to work out is not mapped. `4 BTC {12 EUR} @ USD` (the number left
-out, a cost written) and `0 BTC @ EUR` (zero units, a price to work out) make the reference
+With a cost, a price left to work out is not mapped. A sale with one (`-3 AAA {2 EUR} @ USD`) is `Too many missing
+numbers`, after the error of check-errors.md when the two currencies differ. `4 BTC {12 EUR} @ USD` (a purchase, the
+number left out, a cost written) and `0 BTC @ EUR` (zero units, a price to work out) make the reference
 tools crash with a Python error, so no probe of them is kept and they must not be re-run; and
 `-3 BTC {} @ EUR` (cost and price both open) is `Too many missing numbers`. ledgermill keeps
 refusing a price with a missing part next to a cost (`inferred-price`), and should refuse zero

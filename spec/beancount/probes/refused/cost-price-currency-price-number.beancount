@@ -1,0 +1,24 @@
+; A price left to work out beside a cost, in another currency, on a sale. ledgermill refuses it (inferred-price). The
+; same on a purchase makes the reference tools crash: do not add one (spec/beancount/check-errors.md).
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 *
+  Assets:S  -3 AAA {2 EUR} @ USD
+  Assets:C
+
+2026-01-04 *
+  Assets:S  -3 AAA {2 EUR} @@ USD
+  Assets:C
+
+2026-01-05 *
+  Assets:S  -3 AAA {EUR} @ USD
+  Assets:C
+
+2026-01-06 * "no price at all: no currency, no currency error"
+  Assets:S  -3 AAA {2 EUR} @
+  Assets:C

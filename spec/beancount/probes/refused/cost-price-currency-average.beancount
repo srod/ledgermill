@@ -1,0 +1,11 @@
+; The currency error also comes first for a sale under AVERAGE, which ledgermill refuses (average-booking).
+2026-01-01 open Assets:Average "AVERAGE"
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:Average  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 *
+  Assets:Average  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR

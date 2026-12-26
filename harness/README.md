@@ -291,8 +291,9 @@ Verdicts are as above, with these Beancount cases:
   difference is a FAIL (`both fail, same first error, same lists` is the PASS). Not diffed, because
   the lists cannot match by design: a file with a parse-level error (`parse-error`,
   `invalid-account-name`, `unbalanced-push`, `duplicate-metadata`: the parser gives up on the whole file,
-  bean-query lists part of it) and a file with a `booking-error` other than two elided postings
-  (bean-query keeps such a transaction, often without its postings, and ledgermill leaves it out);
+  bean-query lists part of it) and a file with a `booking-error` whose transaction bean-query keeps, often without its
+  postings, and ledgermill leaves out. Two booking errors do not stop the diff: two elided postings (both leave the
+  transaction out) and a cost and a price in two currencies (both keep it);
 - `bean-check` accepts the journal and we report a warning (`ignored-syntax`): fine, the
   transactions and postings are compared as usual;
 - we report `unsupported-syntax`: SKIP, whether or not the reference accepts.
@@ -366,7 +367,8 @@ currency group at most, which may or may not divide: the units of a new lot
 About one journal in five has one or two invalid transactions on purpose (too many, no such lot, ambiguous, a price in another
 currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
 currency groups). Of the others, one in eight has a transaction that does not balance, followed by a sale from what it sold, and
-some have no units at a cost: the reference still books these, so the rows are compared when the first error agrees. bean-check
+some have no units at a cost. The reference still books those two, and a transaction with a price in another currency than
+the cost, so the rows are compared when the first error agrees. bean-check
 decides what is valid, not the model. The comparison is that of `--beancount`. A journal both reject whose lists are not
 compared is a FAIL too when only one side lists no transaction at all; bean-query may list a single one which ledgermill leaves
 out, and a file ledgermill's parser gives up on is not checked for this. The summary adds four lines:
@@ -382,8 +384,8 @@ and holdings by value, exactly and never as floating point (`-3` is `-3.00`; a f
 that passes that way is counted as `the same values in other digits`, out of the pass count. Some differences are not written at
 all, by the switches at the top of `booking.ts` (turn one on to see its difference). The others are counted apart
 (`booking-known.ts`), out of the pass, fail and skip counts: a journal is counted only when, with that difference allowed for,
-the first error and the rows still agree, so anything else in it is still a FAIL; such a journal is not asked for its prices,
-cost, value or holdings. A journal the reference ends in a traceback on is never read as accepted, and is counted apart too.
+the first error still agrees; such a journal is not asked for its prices, cost, value or holdings. Its rows would not be
+compared either way, as the transaction is dropped. A journal the reference ends in a traceback on is never read as accepted, and is counted apart too.
 
 `bun harness/fuzz.ts --graph N SEED` writes dense networks of prices instead: 9 to 11 commodities out of
 twelve (names that sort in different orders, `Z` before `a`), 1 to 16 `P` lines with random dates, targets and

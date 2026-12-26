@@ -1,0 +1,19 @@
+; sellgains weighs the price against the cash, and reports beside the currency error.
+plugin "beancount.plugins.sellgains"
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+2026-01-01 open Income:G
+
+2026-01-02 *
+  Assets:S  5 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "cash in the cost's currency"
+  Assets:S  -3 AAA {2 EUR} @ 9 USD
+  Assets:C  6 EUR
+  Income:G
+
+2026-01-04 * "cash in the price's currency"
+  Assets:S  -1 AAA {2 EUR} @ 9 USD
+  Assets:C  9 USD
+  Income:G

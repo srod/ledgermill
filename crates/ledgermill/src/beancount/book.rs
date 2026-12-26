@@ -203,12 +203,25 @@ pub(super) fn zero_units_at_cost<'a>(
 /// is (spec/beancount/sellgains.md, `sellgains-negative-price.beancount`); without one booking
 /// rejects it. So is a total price on units left out
 /// (spec/beancount/lots-and-booking.md, `booking-negative-total-units-left-out.beancount`).
+///
+/// A cost and a price that write two different currencies are reported the same way, after the
+/// negative price, and the transaction is booked as without the error
+/// (spec/beancount/check-errors.md, `cost-price-currency-forms.beancount`). Such a total price is
+/// dropped before this is looked at (`cost-price-currency-total-units-left-out.beancount`).
 pub(super) fn said_on_reading(p: &RawPosting) -> impl Iterator<Item = BookingReason> + use<> {
     let negative = has_negative_price(p).then_some(BookingReason::NegativePrice);
+    let currencies = has_two_currencies(p).then_some(BookingReason::CostAndPriceCurrenciesDiffer);
     let total = p
         .total_without_units
         .map(|_| BookingReason::CannotInferUnits);
-    negative.into_iter().chain(total)
+    negative.into_iter().chain(currencies).chain(total)
+}
+
+/// Whether the cost and the price both write a currency, and not the same one.
+fn has_two_currencies(p: &RawPosting) -> bool {
+    let cost = p.cost.as_ref().and_then(|cost| cost.currency.as_ref());
+    let price = p.price.as_ref().and_then(|price| price.currency.as_ref());
+    matches!((cost, price), (Some(cost), Some(price)) if cost != price)
 }
 
 /// Whether the posting has a price written with a number below zero.

@@ -1,0 +1,19 @@
+; No error: the two currencies are the same, or the cost leaves it out and takes the price's.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "same currency"
+  Assets:S  -3 AAA {2 EUR} @ 9 EUR
+  Assets:C
+
+2026-01-06 * "cost without a currency: it is the price's"
+  Assets:S  6 BBB {2} @ 9 USD
+  Assets:C  -12 USD
+
+2026-01-07 * "cost left out, paid in the price's currency"
+  Assets:S  6 CCC {} @ 9 USD
+  Assets:C  -12 USD

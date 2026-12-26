@@ -829,13 +829,12 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       );
       if (rounded) made.push("units left out which the written places round");
 
-      // What is reported while the transaction is booked all the same.
-      const kept = failing === "no units at a cost" || (failing?.includes("total price on units left out") ?? false);
       let unbalanced = unbalancedFrom !== null && t >= unbalancedFrom && sold !== null && missing.size === 0 && failing === null;
       // A number that is left out is worked out from the cash, so the cash is written.
       const style = missing.size > 0 || unbalanced ? "written" : pick(["written", "written", "elided", "gain"] as const);
 
-      if (fault === "price currency") {
+      // Not over an earlier failure, which drops the transaction: this one alone keeps it.
+      if (fault === "price currency" && failing === null) {
         const priced = postings.filter((p) => /EUR|USD/.test(p.cost) && !p.leftOut);
         if (priced.length > 0) {
           const p = pick(priced);
@@ -961,6 +960,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         if (openBuys.some((p) => openSales.some((s) => s.currency === p.currency))) made.push("the same, in one currency group");
       }
 
+      // What is reported while the transaction is booked all the same.
+      const kept = failing === "no units at a cost" || failing === "price in another currency" || (failing?.includes("total price on units left out") ?? false);
       if (failing !== null) {
         meantValid = false;
         count(`invalid: ${failing}`);

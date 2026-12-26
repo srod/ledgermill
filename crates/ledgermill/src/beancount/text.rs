@@ -5,7 +5,7 @@
 use super::expr::{self, Expressions};
 use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{BookingReason, Diagnostic};
 use crate::problem::Unsupported;
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -812,7 +812,7 @@ fn is_glued_currency(word: &[u8], next: Option<u8>, eof: bool) -> bool {
         // Otherwise only a longer currency saves it: one that ends in a letter or a digit.
         Some(_) => !tail
             .iter()
-            .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || b"'._-".contains(*c))
+            .take_while(|&&c| expr::is_currency_byte(c))
             .any(|c| c.is_ascii_uppercase() || c.is_ascii_digit()),
     };
     // Accounts and metadata keys have capitals in them that are not currencies; looked at last,
@@ -883,13 +883,13 @@ pub(super) fn glued_currency_errors(text: &str) -> Vec<u32> {
     out
 }
 
-/// Lines of postings with a price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`), outside
-/// strings and comments. The reference reports each as it reads the file, among the other errors
-/// of the parser in file order; where the file does not read the parser gives no posting to look
-/// at, so the line is found here. Only a price that is one signed number counts: an expression is
-/// not evaluated, so `@ (1 - 3) EUR` and `@ -3 + 1 EUR` are not found, and `@ -1 + 3 EUR` (2 EUR,
-/// not an error) is not taken for one.
-pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
+/// What `book::said_on_reading` says of a posting, found in the text: the line and the reason of
+/// each price written with a minus sign and each cost and price in two currencies, outside
+/// strings and comments, the minus sign first on a line that has both. The reference reports each
+/// as it reads the file, among the other errors of the parser in file order; where the file does
+/// not read the parser gives no posting to look at. A posting is read line by line, so one that a
+/// string spanning lines cuts in two is not found.
+pub(super) fn said_on_reading_lines(text: &str) -> Vec<(u32, BookingReason)> {
     let mut out = Vec::new();
     let mut in_string = false;
     for (index, raw) in text.split('\n').enumerate() {
@@ -903,27 +903,74 @@ pub(super) fn negative_price_lines(text: &str) -> Vec<u32> {
         if was_in_string || !raw.starts_with([' ', '\t']) {
             continue;
         }
+        let Ok(line) = u32::try_from(index + 1) else {
+            break;
+        };
         let code = code_of(raw, false);
-        let mut rest = code.as_str();
-        while let Some(at) = rest.find('@') {
-            rest = rest.get(at + 1..).unwrap_or_default();
-            let price = rest.strip_prefix('@').unwrap_or(rest).trim_start();
-            let signed = price.strip_prefix('-').is_some_and(|n| {
-                let n = n.trim_start();
-                let rest =
-                    n.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
-                rest.len() < n.len()
-                    && !rest
-                        .trim_start()
-                        .starts_with(['+', '-', '*', '/', '(', ')'])
-            });
-            if signed {
-                out.extend(u32::try_from(index + 1));
-                break;
-            }
+        if has_signed_price(&code) {
+            out.push((line, BookingReason::NegativePrice));
+        }
+        if has_two_currencies(&code) {
+            out.push((line, BookingReason::CostAndPriceCurrenciesDiffer));
         }
     }
     out
+}
+
+/// Whether a price on the line is one signed number below zero. An expression is not evaluated,
+/// so `@ (1 - 3) EUR` and `@ -3 + 1 EUR` are not found, and `@ -1 + 3 EUR` (2 EUR, not an
+/// error) is not taken for one.
+fn has_signed_price(code: &str) -> bool {
+    code.split('@').skip(1).any(|after| {
+        after.trim_start().strip_prefix('-').is_some_and(|n| {
+            let n = n.trim_start();
+            let rest = n.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+            rest.len() < n.len()
+                && !rest
+                    .trim_start()
+                    .starts_with(['+', '-', '*', '/', '(', ')'])
+        })
+    })
+}
+
+/// Whether the cost and the price on the line both name a currency, and not the same one. A total
+/// price on units left out does not count: the reference drops it first.
+fn has_two_currencies(code: &str) -> bool {
+    let Some((head, rest)) = code.split_once('{') else {
+        return false;
+    };
+    let Some((cost, after)) = rest.split_once('}') else {
+        return false;
+    };
+    let Some((_, price)) = after.split_once('@') else {
+        return false;
+    };
+    if price.starts_with('@') && !has_units_number(head) {
+        return false;
+    }
+    matches!((currency_in(cost), currency_in(price)), (Some(a), Some(b)) if a != b)
+}
+
+/// Whether a number follows the account in what a posting has before its cost. A flag before the
+/// account has no `:`.
+fn has_units_number(head: &str) -> bool {
+    head.split_whitespace()
+        .skip_while(|word| !word.contains(':'))
+        .nth(1)
+        .is_some_and(|units| units.starts_with(|c: char| c.is_ascii_digit() || "+-(.".contains(c)))
+}
+
+/// The first commodity named in `text`: it starts with a capital letter, or with the `/` of a
+/// slashed one. Numbers, divisions and dates have neither.
+fn currency_in(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    let start = (0..bytes.len()).find(|&at| {
+        bytes.get(at).is_some_and(u8::is_ascii_uppercase)
+            || expr::starts_slashed_currency(bytes, at)
+    })?;
+    let name = text.get(start..)?;
+    let rest = name.bytes().skip(1);
+    name.get(..1 + rest.take_while(|&b| expr::is_currency_byte(b)).count())
 }
 
 /// Whether a line at the margin is a comment the reference skips: `;`, or one of `*!&#?%:` and

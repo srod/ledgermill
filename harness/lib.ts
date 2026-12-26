@@ -633,19 +633,22 @@ export async function queryBeancount(path: string): Promise<{ transactions: Tran
 const PARSE_LEVEL = new Set(["parse-error", "invalid-account-name", "unbalanced-push", "duplicate-metadata"]);
 
 /**
+ * The booking errors after which both lists have the same rows: two elided postings, whose transaction both leave out, and a cost and
+ * a price in two currencies, whose transaction both book.
+ */
+const LISTED_ALIKE = new Set(["ambiguous-auto-posting", "cost-and-price-currencies-differ"]);
+
+/**
  * Whether to diff what bean-query lists for a journal bean-check rejects. Only when the file was booked
  * and bean-query's list is the one we build:
  * - no parse-level error (the parser gives up on the whole file, bean-query lists part of it);
- * - no booking error but two elided postings (that transaction is left out of bean-query's list; for the
- *   other booking errors bean-query keeps the transaction, often with its postings unbooked or missing,
- *   and we leave it out).
+ * - no booking error but those of `LISTED_ALIKE`. For the others bean-query keeps the transaction, often
+ *   with its postings unbooked or missing, and we leave it out.
  * The errors of the checks (accounts, currencies, assertions, unused pads, unbalanced transactions) leave
  * the list as it is for an accepted journal, padding included.
  */
 export function listsComparable(errors: Finding[]): boolean {
-  return !errors.some(
-    (f) => PARSE_LEVEL.has(f.code) || (f.code === "booking-error" && f.details.reason !== "ambiguous-auto-posting"),
-  );
+  return !errors.some((f) => PARSE_LEVEL.has(f.code) || (f.code === "booking-error" && !LISTED_ALIKE.has(f.details.reason ?? "")));
 }
 
 /** What our side reports for a Beancount journal, in the shape the reference gives. */

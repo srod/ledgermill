@@ -323,12 +323,15 @@ leaves it out: the transactions of such a journal are for diagnostics only (the 
 them). `details.reason` is one of `ambiguous-lot-match`,
 `ambiguous-auto-posting`, `not-enough-lots`, `no-matching-lot`, `too-many-missing-numbers`,
 `cannot-determine-currency`, `cannot-infer-units`, `cannot-infer-currency`,
-`cannot-infer-price`, `cannot-infer-price-currency`,
+`cannot-infer-price`, `cannot-infer-price-currency`, `cost-and-price-currencies-differ`,
 `several-cost-currencies-match`, `negative-cost`, `negative-price`, `unbalanced`,
 `unsupported-booking-method`, `zero-amount-at-cost` (zero units with a cost per unit; on the
 posting, and the transaction stays listed) or `auto-posting-with-several-currencies`.
 `negative-price` is on the posting; with a cost next to the price (`-5 STOCK {10 EUR} @ -12 EUR`, `@@ -60 EUR`) the transaction stays listed
 like the reference's, and without one it is left out ([check-errors](beancount/check-errors.md), [sellgains](beancount/sellgains.md)).
+`cost-and-price-currencies-differ` is on the posting, for a cost and a price (`@`, `@@`) that write two different currencies
+(`{2 EUR} @ 9 USD`). It comes before every booking error, after `negative-price` on the same posting, and the transaction
+stays listed with its lot and price unless another booking error leaves it out ([check-errors](beancount/check-errors.md)).
 
 `unbalanced-transaction` (error): a currency group is outside the tolerance
 (`details.residual`: a `{commodity, quantity}` per group). bean-check reports it but bean-query

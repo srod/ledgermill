@@ -1,0 +1,40 @@
+; A cost which names no currency takes the price's, so there is never a currency error: the sales find no lot in USD
+; and the purchases paid in EUR do not balance.
+2026-01-01 open Assets:S
+2026-01-01 open Assets:C
+
+2026-01-02 *
+  Assets:S  50 AAA {2 EUR}
+  Assets:C
+
+2026-01-03 * "sale, empty cost"
+  Assets:S  -3 AAA {} @ 9 USD
+  Assets:C
+
+2026-01-04 * "sale, a number"
+  Assets:S  -3 AAA {2} @ 9 USD
+  Assets:C
+
+2026-01-05 * "sale, a date"
+  Assets:S  -3 AAA {2026-01-02} @@ 9 USD
+  Assets:C
+
+2026-01-06 * "sale, a label"
+  Assets:S  -3 AAA {"lot"} @ 9 USD
+  Assets:C
+
+2026-01-07 * "purchase, empty cost"
+  Assets:S  6 BBB {} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-08 * "purchase, a number"
+  Assets:S  6 BBB {2} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-09 * "purchase, a date"
+  Assets:S  6 BBB {2026-01-03} @ 9 USD
+  Assets:C  -12 EUR
+
+2026-01-10 * "purchase, a label"
+  Assets:S  6 BBB {"lot"} @ 9 USD
+  Assets:C  -12 EUR
