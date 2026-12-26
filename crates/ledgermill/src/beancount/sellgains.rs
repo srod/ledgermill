@@ -113,10 +113,8 @@ pub(super) fn check(postings: &[BookedPosting], roots: &AccountRoots) -> Option<
     let mut proceeds = Sums::new();
     for p in postings {
         match (&p.lot, &p.price) {
-            // The price counts without its sign: a negative one is a booking error the plugin
-            // does not look at.
             (Some(_), Some((price, currency))) => {
-                add(&mut expected, currency, p.units.negated().mul(&price.abs()));
+                add(&mut expected, currency, p.units.negated().mul(price));
             }
             (None, _) if is_proceeds(&p.account, roots) => match &p.price {
                 Some((price, currency)) => add(&mut proceeds, currency, p.units.mul(price)),

@@ -190,7 +190,8 @@ are on the *posting* the reference blames, never the header:
   balance` on the header, later). **Next to a cost** (`-5 STOCK {10 EUR} @ -12 EUR`, `@@ -60 EUR`) it is the
   same error on each such posting, but the transaction is **kept**, bean-query lists it, and nothing says it does not balance, for the
   weight of the posting is its cost (`sellgains-negative-price`, sellgains.md). ledgermill reports `booking-error` with
-  `details.reason: negative-price` on the posting and keeps the transaction there; without a cost it leaves it out. The error
+  `details.reason: negative-price` on the posting and keeps the transaction there; without a cost it leaves it out. The price
+  is listed **without its sign**, and so is the entry `implicit_prices` makes from it (`negative-price-beside-cost`). The error
   is a parsing-step error of check-order.md, in file order with the unreadable tokens and before the booking errors; ledgermill
   finds it in the text of a file that does not read, for a price that is one signed number (`@ -12 EUR`, `@@ -60 EUR`); a price that
   is an expression is not evaluated there, so `@ (1 - 3) EUR` and `@ -3 + 1 EUR` are missed, and `@ -1 + 3 EUR`, which is 2 EUR and
@@ -226,6 +227,7 @@ ledgermill reports `booking-error` on those lines. Its reasons `cannot-infer-uni
 `probes/check-accepted.beancount`, and for the booking lines `probes/booking-line-no-units-currency.beancount`,
 `probes/booking-line-price-without-units.beancount`, `probes/booking-line-units-missing-number.beancount`,
 `probes/booking-line-negative-price.beancount`, `probes/negative-price-expression.beancount`,
+`probes/negative-price-beside-cost.beancount` (`show-implicit.sh`),
 `probes/booking-line-second-posting.beancount`,
 `probes/booking-line-missing-number-first.beancount`, `probes/booking-line-three-elided.beancount`,
 `probes/booking-line-elided-after-amounts.beancount`, `probes/booking-line-not-enough-lots.beancount`,
@@ -543,6 +545,10 @@ bean-check: booking-line-price-without-units.beancount:7: Could not resolve unit
 bean-check: booking-line-units-missing-number.beancount:7: Too many missing numbers for currency group 'EUR'
 bean-check: booking-line-negative-price.beancount:7: Negative prices are not allowed: -12.5 EUR (see ...)
 bean-check: negative-price-expression.beancount:12: Invalid token: '¤' (then the negative prices at 16, 20, 24 and 28; not line 8)
+bean-check: negative-price-beside-cost.beancount:12: Negative prices are not allowed: -9.50 EUR (see ...)
+bean-check: negative-price-beside-cost.beancount:16: Negative prices are not allowed: -9 EUR (see ...)
+bean-check: negative-price-beside-cost.beancount:24: Negative prices are not allowed: -4 EUR (see ...)
+(the entries it makes: 2026-01-04 AAA 9.50 EUR, 2026-01-05 AAA 4.5 EUR, 2026-01-06 AAA 0.00 EUR, 2026-01-07 BBB 4 EUR)
 bean-check: booking-line-second-posting.beancount:8: Failed to categorize posting 2
 bean-check: booking-line-missing-number-first.beancount:6: Too many missing numbers for currency group 'EUR'
 bean-check: booking-line-three-elided.beancount:9: You may not have more than one auto-posting per currency

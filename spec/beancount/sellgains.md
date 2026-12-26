@@ -456,8 +456,8 @@ string on it, and a module name written with a backslash, stay refused by name (
   currencies of that side, a zero left out; the difference has every currency that differs at all, the limit or not). It stands after the
   booking errors and the `document` warnings and before the pad step (check-order.md).
 - **A negative price next to a cost** (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with `details.reason` `negative-price` on each
-  such posting, and the transaction is **kept** in `transactions()` and `postings()`, as the reference keeps it. The plugin uses the price
-  without its sign (`sellgains-negative-price.beancount`: the booking errors at 16 and 21, then the report at 20). The error stands with the
+  such posting, and the transaction is **kept** in `transactions()` and `postings()`, as the reference keeps it, the price
+  without its sign (check-errors.md). The plugin uses it so (`sellgains-negative-price.beancount`: the booking errors at 16 and 21, then the report at 20). The error stands with the
   parse errors, in file order, before every booking error, also in a file that does not read (`negative-price-order.beancount`; check-order.md).
   With no cost the same price still leaves the transaction out (check-errors.md).
 - **Refused as before**: every tolerance option (`tolerance_multiplier`, `inferred_tolerance_multiplier`,

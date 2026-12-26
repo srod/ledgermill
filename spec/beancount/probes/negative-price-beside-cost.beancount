@@ -1,0 +1,25 @@
+; A price written with a minus sign next to a cost: an error on the posting, and the transaction is listed with the price
+; without its sign. So is the entry the plugin makes from it.
+plugin "beancount.plugins.implicit_prices"
+2026-01-01 open Assets:Stock
+2026-01-01 open Assets:Cash
+
+2026-01-02 * "buy"
+  Assets:Stock  5 AAA {2 EUR}
+  Assets:Cash
+
+2026-01-04 * "per unit"
+  Assets:Stock  -1 AAA {2 EUR} @ -9.50 EUR
+  Assets:Cash
+
+2026-01-05 * "total"
+  Assets:Stock  -2 AAA {2 EUR} @@ -9 EUR
+  Assets:Cash
+
+2026-01-06 * "a zero, no error"
+  Assets:Stock  -1 AAA {2 EUR} @ -0.00 EUR
+  Assets:Cash
+
+2026-01-07 * "an expression, on a purchase"
+  Assets:Stock  3 BBB {2 EUR} @ -(1 + 3) EUR
+  Assets:Cash

@@ -7,7 +7,7 @@
 mod support;
 
 use ledgermill::{HoldingsQuery, load};
-use support::{file, price_lines, probe, valued};
+use support::{file, price_lines, probe, short_amount, valued};
 
 /// `DATE COMMODITY RATE QUOTE@LINE`, one per entry of the prices table.
 fn table(journal: &str) -> Vec<String> {
@@ -22,6 +22,38 @@ fn table(journal: &str) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// The transactions and the entries both have the price without its sign, as bean-query lists them.
+#[test]
+fn a_negative_price_beside_a_cost_is_listed_without_its_sign() {
+    let journal = probe("negative-price-beside-cost");
+    let ledger = load(&[file("p.beancount", &journal)]);
+    let sales: Vec<String> = ledger
+        .transactions()
+        .iter()
+        .skip(1)
+        .map(|t| short_amount(&t.postings[0].amounts[0]))
+        .collect();
+    assert_eq!(
+        sales,
+        [
+            "AAA -1 @ EUR 9.50 {EUR 2}",
+            "AAA -2 @ EUR 4.5 {EUR 2}",
+            "AAA -1 @ EUR 0.00 {EUR 2}",
+            "BBB 3 @ EUR 4 {EUR 2}",
+        ]
+    );
+    assert_eq!(
+        table(&journal),
+        [
+            "2026-01-02 AAA 2 EUR@7",
+            "2026-01-04 AAA 9.50 EUR@11",
+            "2026-01-05 AAA 4.5 EUR@15",
+            "2026-01-06 AAA 0.00 EUR@19",
+            "2026-01-07 BBB 4 EUR@23",
+        ]
+    );
 }
 
 #[test]
