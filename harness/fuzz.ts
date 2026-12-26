@@ -1229,8 +1229,6 @@ const bookings = booking ? bookingFuzzer(seed) : null;
 /** `--booking`: the journals that only show known differences, and how often each. */
 let knownJournals = 0;
 const known = new Map<string, number>();
-/** `--booking`: the journals that pass, with numbers that have the reference's values and other digits. Not in the raw counts. */
-let otherDigits = 0;
 /** `--booking`: the rejected journals whose rows were compared too. */
 let rejectedWithRows = 0;
 try {
@@ -1255,8 +1253,7 @@ try {
       return { end: i === 0 ? null : q.date, commodity: q.commodity };
     });
     const queries = Array.from({ length: graph ? 2 : 1 + int(2) }, () => randomQuery(used));
-    // `--booking` reads numbers by value: the digits differ there for a reason of their own.
-    const c: Comparison = await compareAll(paths, false, queries, { holdings: asked, byValue: bookings !== null });
+    const c: Comparison = await compareAll(paths, false, queries, { holdings: asked });
     if (c.accepted) accepted++;
     else if (c.accepted === false && meantValid && !c.raw.note.startsWith(CRASHED)) rejected++;
     // A long run prints nothing else while it passes.
@@ -1268,11 +1265,9 @@ try {
       continue;
     }
     const v = summarize(c);
-    const digitsOnly = c.digitsOnly === true && v.status === "PASS";
-    if (digitsOnly) otherDigits++;
-    else countVerdict(raw, c.raw);
+    countVerdict(raw, c.raw);
     tally(c, t);
-    if (!digitsOnly && c.raw.status === "PASS" && c.raw.note === "") valid++;
+    if (c.raw.status === "PASS" && c.raw.note === "") valid++;
     if (c.raw.note === "both fail, same first error, same lists") rejectedWithRows++;
     const unexpected = v.status === "SKIP" && !EXPECTED_SKIPS.has(skipReason(v.note));
     if (v.status === "FAIL" || unexpected) {
@@ -1307,7 +1302,6 @@ try {
 const counts = countsLine;
 console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " --both-ways" : booking ? " --booking" : beancount ? " --beancount" : ""} (seed ${seed}): raw ${raw.PASS} pass (${valid} valid, the rest fail in both), ${countsLine(raw).replace(/^\d+ pass, /, "")}`);
 if (bookings) console.log(`${bookings.summary()}\n  accepted by bean-check: ${accepted} of ${count}; meant to be valid but rejected: ${rejected}; rejected journals with the same rows too: ${rejectedWithRows}`);
-if (bookings) console.log(`  the same values in other digits, counted apart: ${otherDigits} journals`);
 if (bookings) console.log(`  known differences, counted apart (${knownJournals} journals): ${[...known].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k} ${n}`).join("; ") || "none"}`);
 if ((beancount && !bothWays && !booking) || multi) {
   const p = pluginRuns;

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { knownDifferences } from "./booking-known.ts";
-import { compareAll, diffNumbers, firstDiff } from "./lib.ts";
+import { compareAll } from "./lib.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "booking-known-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -34,19 +34,19 @@ const known = {
 `,
 };
 
-async function compared(text: string, name: string, byValue = false) {
+async function compared(text: string, name: string) {
   const path = join(dir, `${name}.beancount`);
   writeFileSync(path, text);
-  return { path, comparison: await compareAll([path], false, [], { byValue }) };
+  return { path, comparison: await compareAll([path], false, []) };
 }
 
 async function differences(text: string, name: string) {
-  const { path, comparison } = await compared(text, name, true);
+  const { path, comparison } = await compared(text, name);
   return { raw: comparison.raw.status, known: await knownDifferences(path, comparison) };
 }
 
-/** One lot bought at a cost written `1.25`, then at one worked out as `1.250000`: a sale's row takes the later digits, ledgermill's the first. */
-const otherDigits = `2026-01-02 *
+/** One lot bought at a cost written `1.25`, then at one worked out as `1.250000`: a sale's row takes the later digits. */
+const laterDigits = `2026-01-02 *
   Assets:S  2 AAA {1.25 USD, 2026-01-02}
   Assets:C
 
@@ -57,12 +57,6 @@ const otherDigits = `2026-01-02 *
 2026-01-03 *
   Assets:S  -1 AAA {}
   Assets:C
-`;
-
-/** A lot with its units left out and no date: the reference gives it none, ledgermill the transaction's. No count allows for it. */
-const undated = `2026-01-07 *
-  Assets:S  ZZZ {1.00 USD}
-  Assets:C  -5 USD
 `;
 
 /** The reference cannot order a lot with no date and ends in a traceback. */
@@ -89,25 +83,15 @@ describe("known booking differences", () => {
     }, 30_000);
   }
 
-  test("other digits pass by value, and only when asked", async () => {
-    const byValue = (await compared(`${HEAD}${otherDigits}`, "digits", true)).comparison;
-    expect([byValue.raw.status, byValue.digitsOnly]).toEqual(["PASS", true]);
-    expect((await compared(`${HEAD}${otherDigits}`, "digits-exact")).comparison.raw.status).toBe("FAIL");
-    const second = (await compared(`${HEAD}${otherDigits}\n${undated}`, "digits-second", true)).comparison;
-    expect(second.raw.status).toBe("FAIL");
-  }, 60_000);
-
-  test("another value, or another order of rows, is a difference by value too", () => {
-    const rows = (...quantities: string[]) => quantities.map((quantity) => ({ quantity }));
-    const diff = (theirs: string[], ours: string[]) => diffNumbers(rows(...theirs), rows(...ours), firstDiff, { differed: false });
-    expect(diff(["-3.00", "-0.0", "1E+1"], ["-3", "0", "10"])).toBeNull();
-    expect(diff(["-3"], ["-3.01"])).not.toBeNull();
-    expect(diff(["0.1"], ["0.1000000000000000000001"])).not.toBeNull();
-    expect(diff(["-1.0", "-2"], ["-2.0", "-1"])).not.toBeNull();
-  });
+  test("a lot bought again at a cost with more digits passes exactly", async () => {
+    const { comparison } = await compared(`${HEAD}${laterDigits}`, "digits");
+    expect(comparison.raw).toEqual({ status: "PASS", note: "" });
+    expect(comparison.cost?.status).toBe("PASS");
+    expect(comparison.beanHoldings?.map((h) => h.verdict.status)).not.toContain("FAIL");
+  }, 30_000);
 
   test("a traceback is never read as accepted, and is counted apart", async () => {
-    const { path, comparison } = await compared(crash, "crash", true);
+    const { path, comparison } = await compared(crash, "crash");
     expect([comparison.raw.status, comparison.accepted]).toEqual(["FAIL", false]);
     expect(await knownDifferences(path, comparison)).toEqual(["the reference crashed"]);
   }, 30_000);

@@ -1621,6 +1621,42 @@ fn a_lot_taken_whole_is_written_as_it_was_held() {
     );
 }
 
+// A lot added to at a cost written with other digits shows those of the last posting applied to it,
+// in the order written. A sale counts too, with the digits its row has.
+#[test]
+fn a_lot_shows_the_cost_digits_of_the_last_posting_applied_to_it() {
+    let journal = probe("booking-lot-cost-digits");
+    assert_eq!(findings("b.beancount", &journal), json!([]));
+    let rows = beancount_rows("b.beancount", &journal);
+    let last = rows.as_array().unwrap().last().unwrap();
+    let costs: Vec<(&str, &str)> = last[5]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p[0] != json!("Assets:C"))
+        .map(|p| (p[0].as_str().unwrap(), p[5].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        costs,
+        [
+            ("Assets:A", "7.0000 EUR 2026-01-02"),
+            ("Assets:B", "7.0 EUR 2026-01-02"),
+            ("Assets:D", "7.00 EUR 2026-01-02"),
+            ("Assets:E", "7.00 EUR 2026-01-02"),
+            ("Assets:F", "7.0000 EUR 2026-01-02"),
+            ("Assets:G", "7.0 EUR 2026-01-02"),
+            ("Assets:H", "7.00 EUR 2026-01-02"),
+            ("Assets:I", "7.0000 EUR 2026-01-02"),
+            ("Assets:J", "7.0000 EUR 2026-01-02"),
+            ("Assets:Q", "7.0000 EUR 2026-01-02"),
+            ("Assets:Q", "8.0 EUR 2026-01-02"),
+            ("Assets:N", "7 EUR 2026-01-02"),
+            ("Assets:W", "7.00 EUR 2026-01-02"),
+            ("Assets:W", "7.00000 EUR 2026-01-02"),
+        ]
+    );
+}
+
 // The tolerance of a currency comes from the postings as booked, whether or not they wrote it: the
 // commodity of the account, a plain amount without one, the lots a sale took. A posting with its
 // cost or price worked out does not count.

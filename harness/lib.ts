@@ -68,49 +68,6 @@ export function decimalString(mantissa: bigint, places: number): string {
   return negative ? `-${digits}` : digits;
 }
 
-/** One text per value, exact (never a float): `-3.00` and `-3` give `-3`, `-0.0` gives `0`. What is not a number is returned as it is. */
-export function canonicalNumber(text: string): string {
-  const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
-  if (!m) return text;
-  const [, sign = "", whole = "", fraction = "", exponent = "0"] = m;
-  const digits = `${whole}${fraction}`.replace(/^0+/, "");
-  if (digits === "") return "0";
-  const trimmed = digits.replace(/0+$/, "");
-  const power = Number(exponent) - fraction.length + digits.length - trimmed.length;
-  const mantissa = BigInt(`${sign}${trimmed}`);
-  return power < 0 ? decimalString(mantissa, -power) : decimalString(mantissa * 10n ** BigInt(power), 0);
-}
-
-/** `value` with every `quantity` and `number` in it as `canonicalNumber` writes it. */
-export function numbersByValue<T>(value: T): T {
-  return JSON.parse(
-    JSON.stringify(value, (key, v) => ((key === "quantity" || key === "number") && typeof v === "string" ? canonicalNumber(v) : v)),
-  ) as T;
-}
-
-/**
- * Given to a comparison, lets it read numbers by value (`fuzz.ts --booking` only; every other comparison is exact, digits included).
- * `differed` is set when some number passed that way though its digits differ.
- */
-export type Digits = { differed: boolean };
-
-/** Whether two numbers are the same text, or the same value when `digits` is given. */
-function sameNumber(theirs: string | undefined, ours: string | undefined, digits: Digits | undefined): boolean {
-  if (theirs === ours) return true;
-  if (!digits || theirs === undefined || ours === undefined || canonicalNumber(theirs) !== canonicalNumber(ours)) return false;
-  digits.differed = true;
-  return true;
-}
-
-/** `diff` of the two, and when that finds a difference and `digits` is given, `diff` of both with their numbers by value. */
-export function diffNumbers<T>(theirs: T, ours: T, diff: (a: T, b: T) => string | null, digits?: Digits): string | null {
-  const exact = diff(theirs, ours);
-  if (exact === null || !digits) return exact;
-  const loose = diff(numbersByValue(theirs), numbersByValue(ours));
-  if (loose === null) digits.differed = true;
-  return loose;
-}
-
 /** An integer as hledger prints it: plain (`123`) or scientific (`1.0e20`), exact either way. */
 function exactInteger(text: string): bigint {
   const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
@@ -730,7 +687,7 @@ export async function hiddenDifference(path: string, errors: Finding[], mine: nu
 }
 
 /** The verdict of a Beancount case, and whether bean-check accepts the journal and we list what bean-query lists (the other reads start from there). */
-async function compareBeancountCase(path: string, digits?: Digits): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted: boolean }> {
+async function compareBeancountCase(path: string): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted: boolean }> {
   const rejection = await runBeanCheck(path);
   const ours = runOurs([path]);
   const accepted = !rejection;
@@ -755,9 +712,9 @@ async function compareBeancountCase(path: string, digits?: Digits): Promise<{ ve
   } catch (error) {
     return no(failed(error));
   }
-  const diff = diffNumbers(withBasenames(ref.transactions), withBasenames(normalizeOurs(ours.transactions)), firstDiff, digits);
+  const diff = firstDiff(withBasenames(ref.transactions), withBasenames(normalizeOurs(ours.transactions)));
   if (diff) return no({ status: "FAIL", note: diff });
-  const postingsDiff = diffNumbers(postingBasenames(ref.postings), postingBasenames(ours.postings), firstDiff, digits);
+  const postingsDiff = firstDiff(postingBasenames(ref.postings), postingBasenames(ours.postings));
   if (postingsDiff) return no({ status: "FAIL", note: `postings: ${postingsDiff}` });
   if (rejection) return no({ status: "PASS", note: "both fail, same first error, same lists" });
   return { verdict: { status: "PASS", note: "" }, agreed: true, ours, accepted };
@@ -977,10 +934,9 @@ export async function compareCase(paths: string[], ignorePlaces = false): Promis
 async function compareRaw(
   paths: string[],
   ignorePlaces: boolean,
-  digits?: Digits,
 ): Promise<{ verdict: Verdict; agreed: boolean; ours?: Loaded; accepted?: boolean }> {
   const [first] = paths;
-  if (first !== undefined && paths.length === 1 && isBeancountPath(first)) return compareBeancountCase(first, digits);
+  if (first !== undefined && paths.length === 1 && isBeancountPath(first)) return compareBeancountCase(first);
   const ref = await runHledger(paths);
   const ours = runOurs(paths);
   const no = (verdict: Verdict) => ({ verdict, agreed: false });
@@ -1703,7 +1659,7 @@ const beanRowsCached = (runs: BeanRuns, path: string, query: string): Promise<st
 const failed = (error: unknown): Verdict => ({ status: "FAIL", note: String(error instanceof Error ? error.message : error) });
 
 /** `Ledger::prices()` against the prices table, in order, then the file and line of each entry. */
-export async function compareBeanPrices(path: string, ours: PriceDirective[], runs: BeanRuns = new Map(), digits?: Digits): Promise<Verdict> {
+export async function compareBeanPrices(path: string, ours: PriceDirective[], runs: BeanRuns = new Map()): Promise<Verdict> {
   try {
     const rows = await beanRowsCached(runs, path, PRICE_QUERY);
     const lines = await beanRowsCached(runs, path, PRICE_LINES_QUERY);
@@ -1713,7 +1669,7 @@ export async function compareBeanPrices(path: string, ours: PriceDirective[], ru
       const [date, commodity, number, quote] = row as [string, string, string, string];
       const theirs = `${date} ${commodity} ${number} ${quote}`;
       const got = `${mine.date} ${mine.commodity} ${mine.rate.quantity} ${mine.rate.commodity}`;
-      if (date !== mine.date || commodity !== mine.commodity || quote !== mine.rate.commodity || !sameNumber(number, mine.rate.quantity, digits))
+      if (date !== mine.date || commodity !== mine.commodity || quote !== mine.rate.commodity || number !== mine.rate.quantity)
         return { status: "FAIL", note: `[${i}] bean-query=${theirs} ours=${got}` };
       const [lineDate, lineno, filename] = line as [string, string, string];
       if (lineDate !== mine.date || Number(lineno) !== mine.line || basename(filename) !== basename(mine.file))
@@ -1730,7 +1686,7 @@ export async function compareBeanPrices(path: string, ours: PriceDirective[], ru
  * that starts with POSTING_COLUMNS, row by row. `before` are the postings as booked: the account, units and commodity
  * columns must agree with them, so that a row cannot be matched to the wrong posting.
  */
-function diffPostingAmounts(rows: string[][], before: Transaction[], after: Transaction[], digits?: Digits): string | null {
+function diffPostingAmounts(rows: string[][], before: Transaction[], after: Transaction[]): string | null {
   const [was, now] = [before.flatMap((t) => t.postings), after.flatMap((t) => t.postings)];
   if (rows.length !== was.length || rows.length !== now.length) return `length bean-query=${rows.length} ours=${now.length} (booked ${was.length})`;
   for (const [i, row] of rows.entries()) {
@@ -1738,9 +1694,9 @@ function diffPostingAmounts(rows: string[][], before: Transaction[], after: Tran
     const [account, number, currency, amount, commodity, lineno] = [row[1], row[3], row[4], row[row.length - 2], row[row.length - 1], row[row.length - 3]] as string[];
     const a = q.amounts[0] as Amount;
     const unit = p.amounts[0] as Amount;
-    if (account !== p.account || !sameNumber(number, unit.quantity, digits) || currency !== unit.commodity)
+    if (account !== p.account || number !== unit.quantity || currency !== unit.commodity)
       return `[${i}] posting bean-query=${account} ${number} ${currency} ours=${p.account} ${unit.quantity} ${unit.commodity}`;
-    if (!sameNumber(amount, a.quantity, digits) || commodity !== a.commodity)
+    if (amount !== a.quantity || commodity !== a.commodity)
       return `[${i}] ${account} ${number} ${currency} (line ${lineno}): bean-query=${amount} ${commodity} ours=${a.quantity} ${a.commodity}`;
   }
   return null;
@@ -1755,10 +1711,10 @@ function refusal(ours: { refused: Finding } | { thrown: string }, reference = "b
 }
 
 /** `Ledger::at_cost()` against the cost query. */
-export async function compareBeanCost(path: string, booked: Transaction[], runs: BeanRuns = new Map(), digits?: Digits): Promise<Verdict> {
+export async function compareBeanCost(path: string, booked: Transaction[], runs: BeanRuns = new Map()): Promise<Verdict> {
   const ours = runOursQuery([path], (ledger) => ledger.atCost());
   if (!("answer" in ours)) return refusal(ours);
-  return compareBeanAnswer(path, COST_QUERY, booked, ours.answer, runs, digits);
+  return compareBeanAnswer(path, COST_QUERY, booked, ours.answer, runs);
 }
 
 /** One of ours (`at_cost()` or `value()` for the ledger of `path`) against the rows `query` prints, posting by posting. */
@@ -1768,10 +1724,9 @@ async function compareBeanAnswer(
   booked: Transaction[],
   answer: Transaction[],
   runs: BeanRuns,
-  digits?: Digits,
 ): Promise<Verdict> {
   try {
-    const diff = diffPostingAmounts(await beanRowsCached(runs, path, query), booked, answer, digits);
+    const diff = diffPostingAmounts(await beanRowsCached(runs, path, query), booked, answer);
     return diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
   } catch (error) {
     return failed(error);
@@ -1784,11 +1739,10 @@ export async function compareBeanValue(
   booked: Transaction[],
   { date, commodity }: Query,
   runs: BeanRuns = new Map(),
-  digits?: Digits,
 ): Promise<Verdict> {
   const ours = runOursQuery([path], (ledger) => ledger.value(date, commodity));
   if (!("answer" in ours)) return refusal(ours);
-  return compareBeanAnswer(path, convertedQuery(date, commodity), booked, ours.answer, runs, digits);
+  return compareBeanAnswer(path, convertedQuery(date, commodity), booked, ours.answer, runs);
 }
 
 /** The amounts of a cell of the holdings queries, `(35 USD,20 EUR,3 CHF)` or `()`, as `COMMODITY\0NUMBER` lines in code point order. */
@@ -1833,37 +1787,18 @@ const previousDay = (date: string): string => isoDate(Date.parse(`${date}T00:00:
  * inside a cell is not compared (spec/beancount/holdings.md). A row bean-query lists with nothing in it counts as
  * absent, as ours may leave it out.
  */
-export async function compareBeanHoldings(path: string, q: BeanHoldingQuestion, runs: BeanRuns = new Map(), digits?: Digits): Promise<Verdict> {
+export async function compareBeanHoldings(path: string, q: BeanHoldingQuestion, runs: BeanRuns = new Map()): Promise<Verdict> {
   const query = { commodity: q.commodity, end: q.through ? nextDay(q.through) : null, today: localToday() };
   const ours = runOursHoldings([path], query);
   if (!("holdings" in ours)) return refusal(ours);
   const order = holdingsInOrder(ours.holdings);
   if (order) return { status: "FAIL", note: order };
   try {
-    const theirs = await beanHoldingRows(path, q, runs);
-    const diff = diffNumbers(theirs, oursAsExactRows(ours.holdings), (a, b) => diffHoldingRows(a, b, "bean-query"));
-    if (diff && digits && diffHoldingRows(holdingsByValue(theirs), holdingsByValue(oursAsExactRows(ours.holdings)), "bean-query") === null) {
-      digits.differed = true;
-      return { status: "PASS", note: "" };
-    }
+    const diff = diffHoldingRows(await beanHoldingRows(path, q, runs), oursAsExactRows(ours.holdings), "bean-query");
     return diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
   } catch (error) {
     return failed(error);
   }
-}
-
-/** Holding rows with their numbers by value: each cell line is `commodity\0number`. */
-function holdingsByValue(rows: Map<string, HoldingRow>): Map<string, HoldingRow> {
-  const cell = (lines: string[]) =>
-    lines
-      .map((line) => {
-        const [commodity, number = ""] = line.split("\0");
-        return `${commodity}\0${canonicalNumber(number)}`;
-      })
-      .sort();
-  return new Map(
-    [...rows].map(([key, r]) => [key, { units: canonicalNumber(r.units), cost: cell(r.cost), value: cell(r.value), costValue: cell(r.costValue) }]),
-  );
 }
 
 /** What the units query and the holdings query print, as rows, exactly; they must agree on the units. A row with nothing in it is left out. */
@@ -1916,11 +1851,11 @@ export async function compareBeancountReads(
   path: string,
   ours: Loaded,
   raw: Verdict,
-  asked: { queries?: Query[]; holdings?: boolean | HoldingQuestion[]; digits?: Digits } = {},
+  asked: { queries?: Query[]; holdings?: boolean | HoldingQuestion[] } = {},
 ): Promise<Comparison> {
   const runs: BeanRuns = new Map();
-  const prices = await compareBeanPrices(path, ours.prices, runs, asked.digits);
-  const cost = await compareBeanCost(path, ours.transactions, runs, asked.digits);
+  const prices = await compareBeanPrices(path, ours.prices, runs);
+  const cost = await compareBeanCost(path, ours.transactions, runs);
   let priceRows: string[][] = [];
   try {
     priceRows = await beanRowsCached(runs, path, PRICE_QUERY);
@@ -1936,13 +1871,13 @@ export async function compareBeancountReads(
       ours.transactions,
     );
   const values: Comparison["values"] = [];
-  for (const query of questions) values.push({ query, verdict: await compareBeanValue(path, ours.transactions, query, runs, asked.digits) });
+  for (const query of questions) values.push({ query, verdict: await compareBeanValue(path, ours.transactions, query, runs) });
   const held: Comparison["beanHoldings"] = [];
   // Given questions have an exclusive `end` (hledger's `-e`): the date filter of the query is the day before.
   const given = Array.isArray(asked.holdings)
     ? asked.holdings.map((q): BeanHoldingQuestion => ({ through: q.end ? previousDay(q.end) : null, commodity: q.commodity }))
     : null;
-  for (const question of given ?? beanHoldingQuestions(questions)) held.push({ question, verdict: await compareBeanHoldings(path, question, runs, asked.digits) });
+  for (const question of given ?? beanHoldingQuestions(questions)) held.push({ question, verdict: await compareBeanHoldings(path, question, runs) });
   return { raw, cost, values, postings: null, prices, holdings: [], beanHoldings: held, plainledger: null, format: "beancount" };
 }
 
@@ -1966,8 +1901,6 @@ export type Comparison = {
   multi?: true;
   /** A Beancount file on its own: whether bean-check accepts it. */
   accepted?: boolean;
-  /** Asked `byValue` (a Beancount file on its own): some number passed with other digits than the reference's. */
-  digitsOnly?: boolean;
 };
 
 /**
@@ -1979,7 +1912,7 @@ export async function compareAll(
   paths: string[],
   ignorePlaces = false,
   queries?: Query[],
-  { plainledger = false, holdings = false, byValue = false }: { plainledger?: boolean; holdings?: boolean | HoldingQuestion[]; byValue?: boolean } = {},
+  { plainledger = false, holdings = false }: { plainledger?: boolean; holdings?: boolean | HoldingQuestion[] } = {},
 ): Promise<Comparison> {
   // Asked here, where every journal is loaded for comparison: the other comparisons read one load, which says nothing if the next
   // one answers otherwise.
@@ -1992,15 +1925,11 @@ export async function compareAll(
   if (isMultiLedger(paths)) return compareMulti(paths, ignorePlaces, queries, holdings);
   // Asked of every case, whatever the other comparisons say: formatting must hold for a journal the reference rejects too.
   const formatCheck = await compareFormat(paths);
-  const digits = byValue ? { differed: false } : undefined;
-  const { verdict: raw, agreed, ours, accepted } = await compareRaw(paths, ignorePlaces, digits);
+  const { verdict: raw, agreed, ours, accepted } = await compareRaw(paths, ignorePlaces);
   if (!agreed || !ours) return { raw, cost: null, values: [], postings: null, prices: null, holdings: [], plainledger: null, formatCheck, accepted };
   const [only] = paths;
   if (only !== undefined && paths.length === 1 && isBeancountPath(only))
-  {
-    const reads = await compareBeancountReads(only, ours, raw, { queries, holdings, digits });
-    return { ...reads, formatCheck, accepted, digitsOnly: digits?.differed };
-  }
+    return { ...(await compareBeancountReads(only, ours, raw, { queries, holdings })), formatCheck, accepted };
   const postings = await comparePostings(paths, ours.postings);
   const prices = await comparePrices(paths, ours.prices);
   const cost = await compareCost(paths, ignorePlaces);

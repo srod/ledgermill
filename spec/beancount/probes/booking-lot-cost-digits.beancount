@@ -1,0 +1,113 @@
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:D
+2026-01-01 open Assets:E
+2026-01-01 open Assets:F
+2026-01-01 open Assets:G
+2026-01-01 open Assets:H
+2026-01-01 open Assets:I
+2026-01-01 open Assets:J
+2026-01-01 open Assets:Q "FIFO"
+2026-01-01 open Assets:N "NONE"
+2026-01-01 open Assets:W
+2026-01-01 open Assets:C
+
+2026-01-02 * "five of each at 7.00; a short lot of them, and two lots under FIFO"
+  Assets:A  5 AAA {7.00 EUR}
+  Assets:B  5 AAA {7.00 EUR}
+  Assets:D  5 AAA {7.00 EUR}
+  Assets:E  5 AAA {7.00 EUR}
+  Assets:F  5 AAA {7.00 EUR}
+  Assets:G  5 AAA {7.00 EUR}
+  Assets:H  5 AAA {7.00 EUR}
+  Assets:I  -5 AAA {7.00 EUR}
+  Assets:Q  2 AAA {7.00 EUR}
+  Assets:Q  2 AAA {8.00 EUR}
+  Assets:N  5 AAA {7.00 EUR}
+  Assets:C
+
+2026-01-02 * "bought again with more digits"
+  Assets:A  1 AAA {7.0000 EUR}
+  Assets:C
+
+2026-01-02 * "bought with more digits"
+  Assets:B  1 AAA {7.0000 EUR}
+  Assets:C
+2026-01-02 * "then fewer"
+  Assets:B  1 AAA {7.000 EUR}
+  Assets:C
+2026-01-02 * "and fewer still"
+  Assets:B  1 AAA {7.0 EUR}
+  Assets:C
+
+2026-01-02 * "a sale which writes more digits shows the lot's"
+  Assets:D  -1 AAA {7.0000 EUR}
+  Assets:C
+
+2026-01-02 * "bought, then sold: the sale shows what was held before"
+  Assets:E  1 AAA {7.0000 EUR}
+  Assets:E  -1 AAA {7 EUR}
+  Assets:C
+
+2026-01-02 * "sold, then bought"
+  Assets:F  -1 AAA {7 EUR}
+  Assets:F  1 AAA {7.0000 EUR}
+  Assets:C
+
+2026-01-02 * "bought, sold, bought"
+  Assets:G  1 AAA {7.0000 EUR}
+  Assets:G  -1 AAA {7 EUR}
+  Assets:G  1 AAA {7.0 EUR}
+  Assets:C
+
+2026-01-02 * "bought, then more sold than bought"
+  Assets:H  2 AAA {7.0000 EUR}
+  Assets:H  -5 AAA {7 EUR}
+  Assets:C
+
+2026-01-02 * "a short lot added to"
+  Assets:I  -1 AAA {7.0000 EUR}
+  Assets:C
+
+2026-01-02 * "two purchases in one transaction"
+  Assets:J  1 AAA {7.00 EUR}
+  Assets:J  1 AAA {7.0000 EUR}
+  Assets:C
+
+2026-01-02 * "each of two FIFO lots takes its own"
+  Assets:Q  1 AAA {7.0000 EUR}
+  Assets:Q  1 AAA {8.0 EUR}
+  Assets:C
+
+2026-01-02 * "NONE: a row keeps the digits it writes"
+  Assets:N  -1 AAA {7.0000 EUR, 2026-01-02}
+  Assets:C
+2026-01-02 * "and a cost worked out"
+  Assets:N  1 AAA {EUR}
+  Assets:C  -7.000 EUR
+
+2026-01-02 * "a cost worked out, written before the one which writes it"
+  Assets:W  2 BBB {EUR}
+  Assets:W  1 BBB {7.00 EUR}
+  Assets:C  -21.00000 EUR
+
+2026-01-02 * "and written after it"
+  Assets:W  1 CCC {7.00 EUR}
+  Assets:W  2 CCC {EUR}
+  Assets:C  -21.00000 EUR
+
+2026-01-03 * "what each lot shows now"
+  Assets:A  -1 AAA {}
+  Assets:B  -1 AAA {}
+  Assets:D  -1 AAA {}
+  Assets:E  -1 AAA {}
+  Assets:F  -1 AAA {}
+  Assets:G  -1 AAA {}
+  Assets:H  -1 AAA {}
+  Assets:I  1 AAA {}
+  Assets:J  -1 AAA {}
+  Assets:Q  -4 AAA {}
+  Assets:N  -1 AAA {7 EUR, 2026-01-02}
+  Assets:W  -1 BBB {}
+  Assets:W  -1 CCC {}
+  Assets:C
