@@ -60,7 +60,9 @@ All notable changes to ledgermill are written here. The format follows
   - `BBB @@ 10 EUR` with units left out is `cannot-infer-units`;
   - postings are listed with their currency groups in `bean-query`'s order.
 - Beancount rows have `bean-query`'s digits. A lot taken whole shows those it was held in (`-2.00`, not the `-2`
-  of the sale). Equal lots written differently (`2.00`, `2`) each keep their own.
+  of the sale). Equal lots written differently (`2.00`, `2`) each keep their own. A lot added to at a cost
+  written with other digits (`{7.00 EUR}`, then `{7.0000 EUR}`) shows those of the last posting applied to it;
+  it showed the first.
 - Beancount units left out are rounded to the fewest places written for their commodity, as `bean-check`
   rounds them. When nothing is left there is no posting; there was one of zero.
 - A Beancount price which names no currency takes the one the account's lots cost. It was

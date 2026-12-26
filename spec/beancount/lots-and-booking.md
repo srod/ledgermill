@@ -21,6 +21,14 @@ lots; NONE matches none and writes the posting. What is worked out from the rows
 does the tolerance of the balance (balancing.md). The amounts left out are still rounded by the places
 of the amounts **as written**, not those of the rows.
 
+The digits of a lot's cost (`probes/booking-lot-cost-digits.beancount`). Costs equal in value are
+one lot, also written `7.00` and `7.0000`, and the lot shows the cost with the digits of the **last
+posting applied to it**, in the order written, whether they are more or fewer. A reduction counts
+too, with the digits of its row, which are those the lot had before the transaction: what it writes
+itself (`{7.0000}` of a lot held at `7.00`) is not taken. A cost worked out (`{EUR}`) takes its
+place in that order like a written one. A NONE account matches nothing, and its rows keep what they
+write.
+
 Adding and reducing. A posting with positive units and a cost adds a lot to its account. A
 negative one reduces matching lots; the cost spec (`{}`, `{20 EUR}`, `{2026-01-02}`, `{"second"}`)
 selects among the lots the account holds in that commodity, and the account's booking method
@@ -176,7 +184,7 @@ finding per transaction, the first. The answer is the same on every load.
 
 ## Probe
 
-`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-lots-keep-their-places.beancount`, `probes/booking-whole-lot-digits.beancount`, `probes/booking-tolerance-without-currency.beancount`, `probes/booking-commodity-blamed.beancount`, `probes/booking-residual-in-posting-order.beancount`, `probes/booking-commodity-from-account.beancount`, `probes/booking-commodity-nothing-says.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
+`probes/lots-costs.beancount`, `probes/lots-negative-without-lot.beancount`, `probes/booking-default-is-strict.beancount`, `probes/booking-strict-ambiguous.beancount`, `probes/booking-strict-single-lot.beancount`, `probes/booking-strict-with-size.beancount`, `probes/booking-fifo.beancount`, `probes/booking-lifo.beancount`, `probes/booking-hifo.beancount`, `probes/booking-none.beancount`, `probes/booking-option.beancount`, `probes/booking-selectors.beancount`, `probes/booking-lifo-several-lots-twice.beancount`, `probes/booking-fifo-then-another-commodity.beancount`, `probes/booking-hifo-then-another-commodity-at-cost.beancount`, `probes/booking-fifo-several-lots-then-short-sale.beancount`, `probes/booking-currency-groups-fifo-lots.beancount`, `probes/booking-currency-groups-errors.beancount`, `probes/booking-fifo-short-lots.beancount`, `probes/booking-lifo-short-lots.beancount`, `probes/booking-hifo-short-lots.beancount`, `probes/booking-sold-out-then-more.beancount`, `probes/booking-short-lots-not-enough.beancount`, `probes/booking-sold-out-lot-left.beancount`, `probes/booking-sold-out-other-currency.beancount`, `probes/booking-bought-back-other-currency.beancount`, `probes/booking-sold-short-before-selling-out.beancount`, `probes/booking-empty-cost-written-first.beancount`, `probes/booking-sold-out-open-cost-and-gain.beancount`, `probes/booking-lots-of-both-signs.beancount`, `probes/booking-tied-lots.beancount`, `probes/booking-cost-without-currency.beancount`, `probes/booking-cost-without-currency-errors.beancount`, `probes/booking-sells-everything.beancount`, `probes/booking-sells-everything-errors.beancount`, `probes/booking-units-left-out.beancount`, `probes/booking-units-left-out-errors.beancount`, `probes/booking-units-left-out-undated.beancount`, `probes/booking-roles.beancount`, `probes/booking-roles-errors.beancount`, `probes/booking-open-costs.beancount`, `probes/booking-open-costs-errors.beancount`, `probes/booking-sold-out-two-open-costs.beancount`, `probes/booking-lots-keep-their-places.beancount`, `probes/booking-whole-lot-digits.beancount`, `probes/booking-lot-cost-digits.beancount`, `probes/booking-tolerance-without-currency.beancount`, `probes/booking-commodity-blamed.beancount`, `probes/booking-residual-in-posting-order.beancount`, `probes/booking-commodity-from-account.beancount`, `probes/booking-commodity-nothing-says.beancount`, `probes/booking-negative-total-units-left-out.beancount`, `probes/booking-none-cancelled.beancount`, `probes/booking-zero-units-total-price.beancount`, `probes/booking-group-order.beancount`, `probes/booking-refusals-after-errors.beancount`, `probes/booking-price-without-currency.beancount`, `probes/booking-units-rounded.beancount`, `probes/booking-large-figures.beancount`, `probes/booking-exact-figures.beancount`
 
 Command:
 
@@ -222,6 +230,7 @@ spec/beancount/show.sh spec/beancount/probes/booking-open-costs-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-sold-out-two-open-costs.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-lots-keep-their-places.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-whole-lot-digits.beancount
+spec/beancount/show.sh spec/beancount/probes/booking-lot-cost-digits.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-tolerance-without-currency.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-commodity-blamed.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-residual-in-posting-order.beancount
@@ -1577,6 +1586,78 @@ f4a7e7,Assets:C,,-2,USD,,,,,,,26
 8317b1,Assets:C,,-5.00,USD,,,,,,,39
 e87c2c,Assets:M,,-10.00,AAA,1,USD,2026-01-07,,,,42
 e87c2c,Assets:C,,10.00,USD,,,,,,,43
+```
+
+booking-lot-cost-digits:
+
+```text
+bean-check: (no output, exit 0)
+52deb9,Assets:A,,5,AAA,7.00,EUR,2026-01-02,,,,16
+52deb9,Assets:B,,5,AAA,7.00,EUR,2026-01-02,,,,17
+52deb9,Assets:D,,5,AAA,7.00,EUR,2026-01-02,,,,18
+52deb9,Assets:E,,5,AAA,7.00,EUR,2026-01-02,,,,19
+52deb9,Assets:F,,5,AAA,7.00,EUR,2026-01-02,,,,20
+52deb9,Assets:G,,5,AAA,7.00,EUR,2026-01-02,,,,21
+52deb9,Assets:H,,5,AAA,7.00,EUR,2026-01-02,,,,22
+52deb9,Assets:I,,-5,AAA,7.00,EUR,2026-01-02,,,,23
+52deb9,Assets:Q,,2,AAA,7.00,EUR,2026-01-02,,,,24
+52deb9,Assets:Q,,2,AAA,8.00,EUR,2026-01-02,,,,25
+52deb9,Assets:N,,5,AAA,7.00,EUR,2026-01-02,,,,26
+52deb9,Assets:C,,-275.00,EUR,,,,,,,27
+49190a,Assets:A,,1,AAA,7.0000,EUR,2026-01-02,,,,30
+49190a,Assets:C,,-7.0000,EUR,,,,,,,31
+1e1dcf,Assets:B,,1,AAA,7.0000,EUR,2026-01-02,,,,34
+1e1dcf,Assets:C,,-7.0000,EUR,,,,,,,35
+ddf959,Assets:B,,1,AAA,7.000,EUR,2026-01-02,,,,37
+ddf959,Assets:C,,-7.000,EUR,,,,,,,38
+a329a4,Assets:B,,1,AAA,7.0,EUR,2026-01-02,,,,40
+a329a4,Assets:C,,-7.0,EUR,,,,,,,41
+912138,Assets:D,,-1,AAA,7.00,EUR,2026-01-02,,,,44
+912138,Assets:C,,7.00,EUR,,,,,,,45
+39e307,Assets:E,,1,AAA,7.0000,EUR,2026-01-02,,,,48
+39e307,Assets:E,,-1,AAA,7.00,EUR,2026-01-02,,,,49
+0d481e,Assets:F,,-1,AAA,7.00,EUR,2026-01-02,,,,53
+0d481e,Assets:F,,1,AAA,7.0000,EUR,2026-01-02,,,,54
+d53d86,Assets:G,,1,AAA,7.0000,EUR,2026-01-02,,,,58
+d53d86,Assets:G,,-1,AAA,7.00,EUR,2026-01-02,,,,59
+d53d86,Assets:G,,1,AAA,7.0,EUR,2026-01-02,,,,60
+d53d86,Assets:C,,-7.0,EUR,,,,,,,61
+7f9c8a,Assets:H,,2,AAA,7.0000,EUR,2026-01-02,,,,64
+7f9c8a,Assets:H,,-5,AAA,7.00,EUR,2026-01-02,,,,65
+7f9c8a,Assets:C,,21.0000,EUR,,,,,,,66
+8836b3,Assets:I,,-1,AAA,7.0000,EUR,2026-01-02,,,,69
+8836b3,Assets:C,,7.0000,EUR,,,,,,,70
+225c5b,Assets:J,,1,AAA,7.00,EUR,2026-01-02,,,,73
+225c5b,Assets:J,,1,AAA,7.0000,EUR,2026-01-02,,,,74
+225c5b,Assets:C,,-14.0000,EUR,,,,,,,75
+a10bc4,Assets:Q,,1,AAA,7.0000,EUR,2026-01-02,,,,78
+a10bc4,Assets:Q,,1,AAA,8.0,EUR,2026-01-02,,,,79
+a10bc4,Assets:C,,-15.0000,EUR,,,,,,,80
+6974e8,Assets:N,,-1,AAA,7.0000,EUR,2026-01-02,,,,83
+6974e8,Assets:C,,7.0000,EUR,,,,,,,84
+d37ed5,Assets:N,,1,AAA,7.000,EUR,2026-01-02,,,,86
+d37ed5,Assets:C,,-7.000,EUR,,,,,,,87
+9def1e,Assets:W,,2,BBB,7.00000,EUR,2026-01-02,,,,90
+9def1e,Assets:W,,1,BBB,7.00,EUR,2026-01-02,,,,91
+9def1e,Assets:C,,-21.00000,EUR,,,,,,,92
+7246c5,Assets:W,,1,CCC,7.00,EUR,2026-01-02,,,,95
+7246c5,Assets:W,,2,CCC,7.00000,EUR,2026-01-02,,,,96
+7246c5,Assets:C,,-21.00000,EUR,,,,,,,97
+984c56,Assets:A,,-1,AAA,7.0000,EUR,2026-01-02,,,,100
+984c56,Assets:B,,-1,AAA,7.0,EUR,2026-01-02,,,,101
+984c56,Assets:D,,-1,AAA,7.00,EUR,2026-01-02,,,,102
+984c56,Assets:E,,-1,AAA,7.00,EUR,2026-01-02,,,,103
+984c56,Assets:F,,-1,AAA,7.0000,EUR,2026-01-02,,,,104
+984c56,Assets:G,,-1,AAA,7.0,EUR,2026-01-02,,,,105
+984c56,Assets:H,,-1,AAA,7.00,EUR,2026-01-02,,,,106
+984c56,Assets:I,,1,AAA,7.0000,EUR,2026-01-02,,,,107
+984c56,Assets:J,,-1,AAA,7.0000,EUR,2026-01-02,,,,108
+984c56,Assets:Q,,-3,AAA,7.0000,EUR,2026-01-02,,,,109
+984c56,Assets:Q,,-1,AAA,8.0,EUR,2026-01-02,,,,109
+984c56,Assets:N,,-1,AAA,7,EUR,2026-01-02,,,,110
+984c56,Assets:W,,-1,BBB,7.00,EUR,2026-01-02,,,,111
+984c56,Assets:W,,-1,CCC,7.00000,EUR,2026-01-02,,,,112
+984c56,Assets:C,,99.00000,EUR,,,,,,,113
 ```
 
 booking-tolerance-without-currency:
