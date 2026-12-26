@@ -7,18 +7,18 @@
   Assets:S  2.125 AAA {1 EUR}
   Assets:S  1.50 BBB {1 EUR}
   Assets:S  3 AAA {1 EUR}
-  Assets:X  AAA {3 EUR}
+  Assets:X  AAA {3 EUR, 2026-01-02}
   Assets:C  -100.00 EUR
 
 2026-01-03 * "plain units and units at a price count too, and the rounded units are weighed"
   Assets:S  2.5 AAA
   Assets:S  -2.5 AAA
-  Assets:X  AAA {3 EUR}
+  Assets:X  AAA {3 EUR, 2026-01-03}
   Assets:C  -100 EUR
 
 2026-01-04 * "no places written: in full"
   Assets:S  2 AAA {1 EUR}
-  Assets:X  AAA {3 EUR}
+  Assets:X  AAA {3 EUR, 2026-01-04}
   Assets:C  -100.00 EUR
 
 2026-01-05 * "at a price"
@@ -28,7 +28,7 @@
   Assets:C  -2.0 BBB
 
 2026-01-06 * "nothing left for them, at a cost: no row"
-  Assets:X  AAA {3 EUR}
+  Assets:X  AAA {3 EUR, 2026-01-06}
   Assets:C  -100 EUR
   Assets:C  100 EUR
 
@@ -39,12 +39,12 @@
 
 2026-01-08 * "they round to zero at a cost: a row of zero, and an error on its line"
   Assets:S  0.5 AAA {1 EUR}
-  Assets:X  AAA {3000 EUR}
+  Assets:X  AAA {3000 EUR, 2026-01-08}
   Assets:C  -100.00 EUR
 
 2026-01-09 * "a zero with a sign"
   Assets:S  0.5 AAA {1 EUR}
-  Assets:X  AAA {3000 EUR}
+  Assets:X  AAA {3000 EUR, 2026-01-09}
   Assets:C  100.00 EUR
 
 2026-01-10 * "rounded to zero at a price: no error for that"

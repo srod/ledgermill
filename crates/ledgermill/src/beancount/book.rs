@@ -199,8 +199,8 @@ pub(super) fn zero_units_at_cost<'a>(
 ///
 /// A price written with a minus sign (`@ -12 EUR`, `@@ -60 EUR`) is reported with the parse errors,
 /// in file order and before every booking error (spec/beancount/check-order.md,
-/// `negative-price-order.beancount`). Next to a cost the transaction is kept, with the price as it
-/// is (spec/beancount/sellgains.md, `sellgains-negative-price.beancount`); without one booking
+/// `negative-price-order.beancount`). Next to a cost the transaction is kept, with the price
+/// without its sign (`negative-price-beside-cost.beancount`); without one booking
 /// rejects it. So is a total price on units left out
 /// (spec/beancount/lots-and-booking.md, `booking-negative-total-units-left-out.beancount`).
 ///
@@ -478,7 +478,8 @@ pub(super) fn book(
                 elided: s.elided,
                 currency: s.currency,
                 lot: s.lot,
-                price: s.price,
+                // One written with a minus sign is reported, and counts without it.
+                price: s.price.map(|(price, currency)| (price.abs(), currency)),
             }
         })
         .collect();

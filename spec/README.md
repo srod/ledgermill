@@ -328,7 +328,7 @@ them). `details.reason` is one of `ambiguous-lot-match`,
 `unsupported-booking-method`, `zero-amount-at-cost` (zero units with a cost per unit; on the
 posting, and the transaction stays listed) or `auto-posting-with-several-currencies`.
 `negative-price` is on the posting; with a cost next to the price (`-5 STOCK {10 EUR} @ -12 EUR`, `@@ -60 EUR`) the transaction stays listed
-like the reference's, and without one it is left out ([check-errors](beancount/check-errors.md), [sellgains](beancount/sellgains.md)).
+like the reference's, the price without its sign (`12`), and without one it is left out ([check-errors](beancount/check-errors.md), [sellgains](beancount/sellgains.md)).
 `cost-and-price-currencies-differ` is on the posting, for a cost and a price (`@`, `@@`) that write two different currencies
 (`{2 EUR} @ 9 USD`). It comes before every booking error, after `negative-price` on the same posting, and the transaction
 stays listed with its lot and price unless another booking error leaves it out ([check-errors](beancount/check-errors.md)).

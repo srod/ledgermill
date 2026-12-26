@@ -258,6 +258,11 @@ test("listsComparable diffs bean-query's lists only for booked files whose rejec
   expect(listsComparable([f("booking-error", "ambiguous-auto-posting")])).toBe(true);
   expect(listsComparable([f("booking-error", "cost-and-price-currencies-differ")])).toBe(true);
   expect(listsComparable([f("booking-error", "cost-and-price-currencies-differ"), f("booking-error", "not-enough-lots")])).toBe(false);
+  expect(listsComparable([f("booking-error", "zero-amount-at-cost")])).toBe(true);
+  // Both keep a negative price's transaction only when the posting (line 3) has a cost.
+  const negative = [f("booking-error", "negative-price")];
+  expect(listsComparable(negative, "\n\n  Assets:S  1 AAA {2 EUR} @ -9 EUR\n")).toBe(true);
+  expect(listsComparable(negative, "\n\n  Assets:S  1 AAA @ -9 EUR ; {2 EUR} @\n")).toBe(false);
   expect(listsComparable([f("booking-error", "ambiguous-lot-match")])).toBe(false);
   expect(listsComparable([f("account-not-open"), f("parse-error")])).toBe(false);
   for (const code of ["invalid-account-name", "unbalanced-push", "duplicate-metadata"]) expect(listsComparable([f(code)])).toBe(false);

@@ -8,6 +8,8 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Fixed
 
+- Beancount: a negative price next to a cost (`{2 EUR} @ -9 EUR`) is listed without its sign (`9`), as `bean-query` lists it,
+  and so is the price `implicit_prices` makes from it. It is still an error. See `spec/beancount/check-errors.md`.
 - Beancount booking with several commodities or currencies in an account:
   - a FIFO, LIFO or HIFO sale over several lots no longer turns the account's other commodities into the one sold;
   - a short sale of a commodity not held is no longer refused after such a sale in the same transaction;

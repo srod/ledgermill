@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-554 journals: 234 accepted, 319 rejected, 1 crashed.
+555 journals: 234 accepted, 320 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -339,6 +339,7 @@ How to read it:
 | `spec/beancount/probes/margin-lines-lone-char-counts.beancount` | rejects | `margin-lines-lone-char-counts.beancount:2: syntax error, unexpected FLAG` |
 | `spec/beancount/probes/margin-lines-lone-flag.beancount` | rejects | `margin-lines-lone-flag.beancount:2: syntax error, unexpected FLAG` |
 | `spec/beancount/probes/margin-lines.beancount` | accepts | |
+| `spec/beancount/probes/negative-price-beside-cost.beancount` | rejects | `negative-price-beside-cost.beancount:12: Negative prices are not allowed: -9.50 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)` |
 | `spec/beancount/probes/negative-price-expression.beancount` | rejects | `negative-price-expression.beancount:12: Invalid token: '¤'` |
 | `spec/beancount/probes/negative-price-order-readable.beancount` | rejects | `negative-price-order-readable.beancount:14: Negative prices are not allowed: -12 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)` |
 | `spec/beancount/probes/negative-price-order.beancount` | rejects | `negative-price-order.beancount:16: Negative prices are not allowed: -12 EUR (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)` |

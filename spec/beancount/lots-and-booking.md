@@ -80,7 +80,8 @@ harness only `format()`-checks), and the reference tool itself fails on a later 
 has to order it. A cost with a number and no currency (`BBB {5}`) is in the currency it balances
 in. `3 {2 USD}`, with no commodity, takes that of its account (below).
 
-Their digits (`probes/booking-units-rounded.beancount`). The units are what the other postings of
+Their digits (`probes/booking-units-rounded.beancount`, which dates those lots so that the
+harness compares them). The units are what the other postings of
 the currency group weigh, with its sign changed, divided by the cost or price of each, to 28
 digits; then rounded half to even to the fewest places among the units written for that commodity
 in the transaction, integers aside, and left in full when none has places. A price works the same
@@ -1091,14 +1092,14 @@ bean-check: booking-units-rounded.beancount:50: Transaction does not balance: (-
 0238f0,Assets:S,,2.125,AAA,1,EUR,2026-01-02,,,,7
 0238f0,Assets:S,,1.50,BBB,1,EUR,2026-01-02,,,,8
 0238f0,Assets:S,,3,AAA,1,EUR,2026-01-02,,,,9
-0238f0,Assets:X,,30.3,AAA,3,EUR,,,,,10
+0238f0,Assets:X,,30.3,AAA,3,EUR,2026-01-02,,,,10
 0238f0,Assets:C,,-100.00,EUR,,,,,,,11
 79cd77,Assets:S,,2.5,AAA,,,,,,,14
 79cd77,Assets:S,,-2.5,AAA,,,,,,,15
-79cd77,Assets:X,,33.3,AAA,3,EUR,,,,,16
+79cd77,Assets:X,,33.3,AAA,3,EUR,2026-01-03,,,,16
 79cd77,Assets:C,,-100,EUR,,,,,,,17
 ac4660,Assets:S,,2,AAA,1,EUR,2026-01-04,,,,20
-ac4660,Assets:X,,32.66666666666666666666666667,AAA,3,EUR,,,,,21
+ac4660,Assets:X,,32.66666666666666666666666667,AAA,3,EUR,2026-01-04,,,,21
 ac4660,Assets:C,,-100.00,EUR,,,,,,,22
 bfea90,Assets:S,,33.3,BBB,,,,,3,EUR,25
 bfea90,Assets:C,,-100.00,EUR,,,,,,,27
@@ -1109,10 +1110,10 @@ bfea90,Assets:C,,-2.0,BBB,,,,,,,28
 14183f,Assets:C,,-100,EUR,,,,,,,37
 14183f,Assets:C,,100,EUR,,,,,,,38
 a73bd4,Assets:S,,0.5,AAA,1,EUR,2026-01-08,,,,41
-a73bd4,Assets:X,,0.0,AAA,3000,EUR,,,,,42
+a73bd4,Assets:X,,0.0,AAA,3000,EUR,2026-01-08,,,,42
 a73bd4,Assets:C,,-100.00,EUR,,,,,,,43
 19a14c,Assets:S,,0.5,AAA,1,EUR,2026-01-09,,,,46
-19a14c,Assets:X,,-0.0,AAA,3000,EUR,,,,,47
+19a14c,Assets:X,,-0.0,AAA,3000,EUR,2026-01-09,,,,47
 19a14c,Assets:C,,100.00,EUR,,,,,,,48
 f84821,Assets:S,,0.5,AAA,1,EUR,2026-01-10,,,,51
 f84821,Assets:X,,0.0,AAA,,,,,3000,EUR,52
@@ -1125,13 +1126,13 @@ booking-units-rounded.beancount:5: Transaction does not balance: (0.025 EUR)
      Assets:S    2.125 AAA {1 EUR,2026-01-02}
      Assets:S     1.50 BBB {1 EUR,2026-01-02}
      Assets:S        3 AAA {1 EUR,2026-01-02}
-     Assets:X     30.3 AAA {3 EUR}
+     Assets:X     30.3 AAA {3 EUR,2026-01-02}
      Assets:C  -100.00 EUR
 booking-units-rounded.beancount:13: Transaction does not balance: (-0.1 EUR)
    2026-01-03 * "plain units and units at a price count too,and the rounded units are weighed"
      Assets:S   2.5 AAA
      Assets:S  -2.5 AAA
-     Assets:X  33.3 AAA {3 EUR}
+     Assets:X  33.3 AAA {3 EUR,2026-01-03}
      Assets:C  -100 EUR
 booking-units-rounded.beancount:24: Transaction does not balance: (-0.10 EUR)
    2026-01-05 * "at a price"
@@ -1142,12 +1143,12 @@ booking-units-rounded.beancount:24: Transaction does not balance: (-0.10 EUR)
 booking-units-rounded.beancount:40: Transaction does not balance: (-99.50 EUR)
    2026-01-08 * "they round to zero at a cost: a row of zero,and an error on its line"
      Assets:S      0.5 AAA {1 EUR,2026-01-08}
-     Assets:X      0.0 AAA {3000 EUR}
+     Assets:X      0.0 AAA {3000 EUR,2026-01-08}
      Assets:C  -100.00 EUR
 booking-units-rounded.beancount:45: Transaction does not balance: (100.50 EUR)
    2026-01-09 * "a zero with a sign"
      Assets:S     0.5 AAA {1 EUR,2026-01-09}
-     Assets:X    -0.0 AAA {3000 EUR}
+     Assets:X    -0.0 AAA {3000 EUR,2026-01-09}
      Assets:C  100.00 EUR
 booking-units-rounded.beancount:50: Transaction does not balance: (-99.50 EUR)
    2026-01-10 * "rounded to zero at a price: no error for that"
