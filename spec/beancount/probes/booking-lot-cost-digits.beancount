@@ -79,7 +79,7 @@
   Assets:Q  1 AAA {8.0 EUR}
   Assets:C
 
-2026-01-02 * "NONE: a negative posting of the same lot counts too"
+2026-01-02 * "NONE: a row keeps the digits it writes"
   Assets:N  -1 AAA {7.0000 EUR, 2026-01-02}
   Assets:C
 2026-01-02 * "and a cost worked out"
