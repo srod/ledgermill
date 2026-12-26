@@ -291,9 +291,9 @@ Verdicts are as above, with these Beancount cases:
   difference is a FAIL (`both fail, same first error, same lists` is the PASS). Not diffed, because
   the lists cannot match by design: a file with a parse-level error (`parse-error`,
   `invalid-account-name`, `unbalanced-push`, `duplicate-metadata`: the parser gives up on the whole file,
-  bean-query lists part of it) and a file with a `booking-error` other than two elided postings, or a cost and a price in
-  two currencies (bean-query keeps the transaction of another such error, often without its postings, and ledgermill leaves
-  it out);
+  bean-query lists part of it) and a file with a `booking-error` whose transaction bean-query keeps, often without its
+  postings, and ledgermill leaves out. Two booking errors do not stop the diff: two elided postings (both leave the
+  transaction out) and a cost and a price in two currencies (both keep it);
 - `bean-check` accepts the journal and we report a warning (`ignored-syntax`): fine, the
   transactions and postings are compared as usual;
 - we report `unsupported-syntax`: SKIP, whether or not the reference accepts.

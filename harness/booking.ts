@@ -833,7 +833,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       // A number that is left out is worked out from the cash, so the cash is written.
       const style = missing.size > 0 || unbalanced ? "written" : pick(["written", "written", "elided", "gain"] as const);
 
-      if (fault === "price currency") {
+      // Not over an earlier failure, which drops the transaction: this one alone keeps it.
+      if (fault === "price currency" && failing === null) {
         const priced = postings.filter((p) => /EUR|USD/.test(p.cost) && !p.leftOut);
         if (priced.length > 0) {
           const p = pick(priced);

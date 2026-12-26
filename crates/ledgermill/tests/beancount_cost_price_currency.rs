@@ -59,9 +59,23 @@ fn every_form_that_writes_both_currencies_is_an_error_on_its_posting() {
 
 #[test]
 fn the_transaction_stays_listed_with_its_lot_and_its_price() {
-    let rows = rows("cost-price-currency-forms");
-    // The purchase with nothing to work the cost out from (lines 40, 41) is the only one dropped.
-    assert!(!rows.iter().any(|r| r.starts_with("40 ")));
+    let name = "cost-price-currency-forms";
+    let listed = beancount_rows("p.beancount", &probe(name));
+    let headers: Vec<u64> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t[4].as_u64().unwrap())
+        .collect();
+    // The purchase with nothing to work the cost out from (line 39) is the only one left out,
+    // header included.
+    assert_eq!(
+        headers,
+        [
+            6, 10, 14, 18, 22, 26, 30, 34, 43, 47, 51, 55, 59, 63, 67, 71, 76, 80
+        ]
+    );
+    let rows = rows(name);
     for expected in [
         "11 Assets:S 6 BBB {2 EUR 2026-01-03} @ 9 USD",
         "15 Assets:S 6 BBB {2 EUR 2026-01-04} @ 1.5 USD",

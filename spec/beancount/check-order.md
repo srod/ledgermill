@@ -83,7 +83,7 @@ only one to rely on.
 ## A duplicate key and a posting's error
 
 There is no probe file for this: ledgermill's first error is not the reference's, so the comparison harness would fail
-on a journal of the corpus. The journal (2026-12-25, same versions), with its first line numbered 1:
+on a journal of the corpus. The journal, run on 2026-12-25 with the same versions, its first line numbered 1:
 
 ```beancount
 2026-01-01 open Assets:A
