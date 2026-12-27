@@ -3,6 +3,7 @@
 // and multi-file pair and diffs typed values.
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { childrenFirst, parityTrees, runDifferences, writeCase } from "./includes.ts";
 import { runCases } from "./lib.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -231,6 +232,17 @@ for (const [dir, list] of [[PROTOTYPE, pairs], [APP, fixturePairs], [SPEC, specP
 for (const paths of [...severalSets, ...appSets, appEverything])
   cases.push({ name: `set ${paths.map((p) => basename(p)).join("+")}`, paths });
 
+// The include trees of spec/hledger/probes/includes/ (includes.ts), also with their children listed first.
+const trees = parityTrees();
+const written = [...trees, ...childrenFirst(trees)].map((t) => ({ name: `include tree ${t.name}`, ...writeCase(t) }));
+cases.push(...written);
+
 // `--only TEXT` runs the cases whose name has TEXT in it (`--only set` for the sets of several ledgers).
-const only = process.argv[process.argv.indexOf("--only") + 1];
-await runCases(process.argv.includes("--only") ? cases.filter((c) => c.name.includes(only ?? "")) : cases, process.argv.includes("--quiet"));
+const only = process.argv.includes("--only") ? (process.argv[process.argv.indexOf("--only") + 1] ?? "") : "";
+const quiet = process.argv.includes("--quiet");
+try {
+  await runCases(cases.filter((c) => c.name.includes(only)), quiet);
+  await runDifferences(quiet, only);
+} finally {
+  for (const t of written) t.dispose();
+}

@@ -1,9 +1,10 @@
 // Shared by compare.ts, fuzz.ts and real.ts: run hledger and our wasm on the same files and diff
 // typed values.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { type Case, calls, type Ledger } from "./engine.ts";
+import { type CasePaths, type Layout, relativeName, writeTree } from "./include-tree.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -55,6 +56,27 @@ export type PriceDirective = { date: string; commodity: string; rate: Quantity; 
 type Finding = { code: string; severity: "error" | "warning"; file: string; line: number; details: { construct?: string; reason?: string } };
 
 export type Verdict = { status: "PASS" | "FAIL" | "SKIP"; note: string };
+
+// ───────────── the files of a case ─────────────
+/** The layout of a case: a tree's own (include-tree.ts), else the flat one, where files are told apart by their basenames. */
+export function layoutOf(paths: CasePaths): Layout {
+  if (paths.layout) return paths.layout;
+  const read = () => paths.map((name) => ({ name, text: readFileSync(name, "utf8") }));
+  return {
+    get manifest() {
+      return read();
+    },
+    get reference() {
+      return read();
+    },
+    name: basename,
+    position: (file) => manifestIndex(file, paths),
+    alias: () => {},
+  };
+}
+
+const filesOf = (paths: CasePaths) => layoutOf(paths).manifest.map((f) => ({ name: f.name, content: f.text }));
+const textsOf = (paths: CasePaths) => layoutOf(paths).manifest.map((f) => f.text);
 
 // ───────────── hledger side ─────────────
 /** `-12.50` from mantissa -1250 and 2 places, exact (BigInt, never Number). */
@@ -130,24 +152,28 @@ export function projectHledger(text: string): Transaction[] {
   }));
 }
 
-/** Where an error is: the file (basename) and the line it starts on. */
+/** Where an error is: the file (by the name the case compares) and the line it starts on. */
 export type Position = { file: string; line: number };
 
 /**
  * Where hledger's first error is, from the first line of its stderr: `hledger: Error: FILE:LINE:COL:`
  * for a parse error or a failed assertion, `FILE:FIRST-LAST:` for a transaction that does not balance
  * (then the line is the first one); a conversion posting with a cost has no last colon. Errors that
- * name no position (a posting date on an assignment, for one) give `null`.
+ * name no position (a posting date on an assignment, for one) give `null`. An error in an included file
+ * starts with the chain of files that include it, a line each, before its position.
  */
-export function firstHledgerError(stderr: string): Position | null {
-  const m = /^hledger: Error: (.+?):(\d+)(?:-\d+)?(?::\d+)?:?$/.exec(stderr.split("\n")[0] ?? "");
-  return m ? { file: basename(m[1] as string), line: Number(m[2]) } : null;
+export function firstHledgerError(stderr: string, name: (path: string) => string = basename): Position | null {
+  if (!stderr.startsWith("hledger: Error: ")) return null;
+  const lines = stderr.slice("hledger: Error: ".length).split("\n");
+  const at = lines.find((l) => !/^in file included from .*,$/.test(l)) ?? "";
+  const m = /^(.+?):(\d+)(?:-\d+)?(?::\d+)?:?$/.exec(at);
+  return m ? { file: name(m[1] as string), line: Number(m[2]) } : null;
 }
 
 type Reference = { ok: true; transactions: Transaction[] } | { ok: false; message: string; first: Position | null };
 
 /** `extra` options go after `print`, e.g. `--cost` or `--value=2026-01-01,EUR`. */
-async function runHledger(paths: string[], extra: string[] = []): Promise<Reference> {
+export async function runHledger(paths: CasePaths, extra: string[] = []): Promise<Reference> {
   const proc = Bun.spawn(["hledger", "--no-conf", ...paths.flatMap((p) => ["-f", p]), "print", "-O", "json", ...extra], {
     stdout: "pipe",
     stderr: "pipe",
@@ -157,7 +183,7 @@ async function runHledger(paths: string[], extra: string[] = []): Promise<Refere
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  if (exitCode !== 0) return { ok: false, message: stderr.split("\n")[0] ?? "", first: firstHledgerError(stderr) };
+  if (exitCode !== 0) return { ok: false, message: stderr.split("\n")[0] ?? "", first: firstHledgerError(stderr, layoutOf(paths).name) };
   return { ok: true, transactions: projectHledger(stdout) };
 }
 
@@ -199,8 +225,8 @@ type Loaded = {
 };
 type Ours = Loaded | { thrown: string };
 
-function runOurs(paths: string[]): Ours {
-  const files = paths.map((name) => ({ name, content: readFileSync(name, "utf8") }));
+export function runOurs(paths: CasePaths): Ours {
+  const files = filesOf(paths);
   let ledger: ReturnType<typeof wasm.load> | undefined;
   try {
     ledger = wasm.load(JSON.stringify(files));
@@ -301,9 +327,22 @@ export function unstableMethods(load: () => Ledger, c: Case): string[] {
   return [...unstable];
 }
 
+/** Every answer of our wasm for the files of a case, to compare two sets that must answer alike. */
+export function ourAnswers(paths: CasePaths): Record<string, string> {
+  const files = filesOf(paths);
+  const dates = files.flatMap((f) => f.content.match(/^\d{4}-\d\d-\d\d/gm) ?? []).sort();
+  const c = { file: "", content: "", end: dates.at(-1) ?? localToday() };
+  const ledger: Ledger = wasm.load(JSON.stringify(files));
+  try {
+    return Object.fromEntries(Object.entries(calls).map(([method, call]) => [method, outcome(() => call(ledger, c))]));
+  } finally {
+    ledger.free();
+  }
+}
+
 /** `unstableMethods` of the files of a case, valued at their last date. */
-function unstableFiles(paths: string[]): string[] {
-  const files = paths.map((name) => ({ name, content: readFileSync(name, "utf8") }));
+function unstableFiles(paths: CasePaths): string[] {
+  const files = filesOf(paths);
   const dates = files.flatMap((f) => f.content.match(/^\d{4}-\d\d-\d\d/gm) ?? []).sort();
   const c = { file: paths[0] ?? "", content: files[0]?.content ?? "", end: dates.at(-1) ?? localToday() };
   return unstableMethods(() => wasm.load(JSON.stringify(files)), c);
@@ -316,8 +355,8 @@ type Answer<T = Transaction[]> = { answer: T } | { refused: Finding } | { thrown
  * Load `paths` and call one of the ledger's methods that returns transactions as JSON. The wasm throws an
  * `Error` whose message is the finding as JSON when the core refuses (see crates/ledgermill-wasm/src/lib.rs).
  */
-function runOursQuery<T = Transaction[]>(paths: string[], call: (ledger: ReturnType<typeof wasm.load>) => string): Answer<T> {
-  const files = paths.map((name) => ({ name, content: readFileSync(name, "utf8") }));
+function runOursQuery<T = Transaction[]>(paths: CasePaths, call: (ledger: ReturnType<typeof wasm.load>) => string): Answer<T> {
+  const files = filesOf(paths);
   let ledger: ReturnType<typeof wasm.load> | undefined;
   try {
     ledger = wasm.load(JSON.stringify(files));
@@ -382,16 +421,19 @@ function valuesOnly(txs: Transaction[]): Transaction[] {
   }));
 }
 
-export const withBasenames = (txs: Transaction[]): Transaction[] =>
-  txs.map((t) => ({ ...t, source: { ...t.source, file: basename(t.source.file) } }));
+export const withNames = (txs: Transaction[], name: (path: string) => string): Transaction[] =>
+  txs.map((t) => ({ ...t, source: { ...t.source, file: name(t.source.file) } }));
 
-/** The first difference between the reference's transactions and ours (files by basename), by value only with `ignorePlaces`. */
-function diffTransactions(theirs: Transaction[], mine: Transaction[], ignorePlaces: boolean): string | null {
-  const [a, b] = [withBasenames(theirs), withBasenames(mine)];
+export const withBasenames = (txs: Transaction[]): Transaction[] => withNames(txs, basename);
+
+/** The first difference between the reference's transactions and ours (files by `name`), by value only with `ignorePlaces`. */
+export function diffTransactions(theirs: Transaction[], mine: Transaction[], ignorePlaces: boolean, name: (path: string) => string = basename): string | null {
+  const [a, b] = [withNames(theirs, name), withNames(mine, name)];
   return ignorePlaces ? firstDiff(valuesOnly(a), valuesOnly(b)) : firstDiff(a, b);
 }
 
-const postingBasenames = (rows: FlatPosting[]): FlatPosting[] => rows.map((r) => ({ ...r, file: basename(r.file) }));
+const postingNames = (rows: FlatPosting[], name: (path: string) => string): FlatPosting[] => rows.map((r) => ({ ...r, file: name(r.file) }));
+const postingBasenames = (rows: FlatPosting[]): FlatPosting[] => postingNames(rows, basename);
 
 // ───────────── Beancount side ─────────────
 /**
@@ -533,10 +575,10 @@ export function projectBeancount(entriesCsv: string, postingsCsv: string): Trans
  * `FILE:LINE: MESSAGE`, each followed by a copy of the directive it is about (indented) and a blank
  * line, in the order the reference found them; line 0 is a file-level error.
  */
-export function firstBeancountError(output: string, skip?: RegExp): { file: string; line: number } | null {
+export function firstBeancountError(output: string, skip?: RegExp, name: (path: string) => string = basename): { file: string; line: number } | null {
   for (const text of output.split("\n")) {
     const m = /^(\S.*?):(\d+): /.exec(text);
-    if (m && !skip?.test(text)) return { file: basename(m[1] as string), line: Number(m[2]) };
+    if (m && !skip?.test(text)) return { file: name(m[1] as string), line: Number(m[2]) };
   }
   return null;
 }
@@ -556,7 +598,7 @@ export const CRASHED = "the reference crashed";
 const exception = (stderr: string): string => stderr.split("\n").find((l) => l.trim() && !l.startsWith("[run-ref.sh")) ?? "";
 
 /** What bean-check says: `null` when it accepts the journal, else its first line and its first error. */
-async function runBeanCheck(path: string): Promise<Rejection | null> {
+async function runBeanCheck(path: string, name?: (path: string) => string): Promise<Rejection | null> {
   // bean-query exits 0 even for an invalid journal, so bean-check decides.
   const { stdout, stderr, exitCode } = await runBeancountTool("bean-check", [path]);
   if (exitCode === 0) return null;
@@ -565,8 +607,8 @@ async function runBeanCheck(path: string): Promise<Rejection | null> {
   if (firstBeancountError(printed) === null) return { message: exception(stderr), first: null, crashed: true };
   return {
     message: printed.split("\n").find((l) => l.trim()) ?? "",
-    first: firstBeancountError(printed),
-    firstOther: firstBeancountError(printed, /: File does not exist/),
+    first: firstBeancountError(printed, undefined, name),
+    firstOther: firstBeancountError(printed, /: File does not exist/, name),
   };
 }
 
@@ -632,6 +674,7 @@ export function compareFirstError(
   ref: Rejection,
   errors: Finding[],
   findings: Finding[],
+  name: (path: string) => string = basename,
 ): Verdict {
   const ours = errors[0];
   const ignored = findings.find((f) => f.code === "ignored-syntax" && f.details.construct === "document");
@@ -644,7 +687,7 @@ export function compareFirstError(
     return { status: "FAIL", note: `reference rejects (${ref.message}), ours reports no error` };
   }
   if (!first) return { status: "FAIL", note: `cannot read the first error of: ${ref.message}` };
-  const mine = `${basename(ours.file)}:${ours.line}`;
+  const mine = `${name(ours.file)}:${ours.line}`;
   const theirs = `${first.file}:${first.line}`;
   if (mine === theirs) return { status: "PASS", note: "both fail, same first error" };
   return { status: "FAIL", note: `first error: bean-check ${theirs} (${ref.message}), ours ${ours.code} at ${mine}` };
@@ -656,13 +699,17 @@ export function compareFirstError(
  * ours that say "not supported yet" agree with nothing (SKIP); no error at all is a FAIL; a reference
  * error with no position (a posting date on an assignment) is matched by "both fail" only.
  */
-export function compareRejection(ref: { message: string; first: Position | null }, errors: Finding[]): Verdict {
+export function compareRejection(
+  ref: { message: string; first: Position | null },
+  errors: Finding[],
+  name: (path: string) => string = basename,
+): Verdict {
   const ours = errors[0];
   if (!ours) return { status: "FAIL", note: `hledger fails (${ref.message}), ours reports no error` };
   if (ours.code === "unsupported-syntax")
     return { status: "SKIP", note: `unsupported: ${ours.details.construct ?? "?"} (hledger fails)` };
   if (!ref.first) return { status: "PASS", note: "both fail" };
-  const mine = `${basename(ours.file)}:${ours.line}`;
+  const mine = `${name(ours.file)}:${ours.line}`;
   const theirs = `${ref.first.file}:${ref.first.line}`;
   if (mine === theirs) return { status: "PASS", note: "both fail, same first error" };
   return { status: "FAIL", note: `first error: hledger ${theirs} (${ref.message}), ours ${ours.code} at ${mine}` };
@@ -872,39 +919,52 @@ async function compareBeancountFormat(path: string): Promise<FormatCheck> {
  * files as from the originals, or rejects both with the same first error. Both sets are written to a temp dir under
  * the same basenames (one subdirectory per file, so that a file given twice stays twice).
  */
-export async function compareFormat(paths: string[]): Promise<FormatCheck> {
+export async function compareFormat(paths: CasePaths): Promise<FormatCheck> {
   const [only] = paths;
   if (only !== undefined && paths.length === 1 && isBeancountPath(only)) return compareBeancountFormat(only);
-  const originals = paths.map((path) => readFileSync(path, "utf8"));
+  // A tree: every file on disk is formatted, and the reference reads the formatted tree from its starts.
+  const tree = paths.layout;
+  const names: string[] = tree ? tree.reference.map((f) => f.name) : paths;
+  const originals = tree ? tree.reference.map((f) => f.text) : paths.map((path) => readFileSync(path, "utf8"));
   const fail = (note: string, changed = true): FormatCheck => ({ verdict: { status: "FAIL", note }, changed });
   let formatted: string[];
   try {
-    formatted = paths.map((path, i) => wasm.format(path, originals[i]));
+    formatted = names.map((path, i) => wasm.format(path, originals[i]));
   } catch (error) {
     return fail(`format threw: ${error}`, false);
   }
   const changed = formatted.some((text, i) => text !== originals[i]);
-  for (const [i, path] of paths.entries()) {
-    const name = basename(path);
+  for (const [i, path] of names.entries()) {
+    const name = layoutOf(paths).name(path);
     const again = wasm.format(path, formatted[i]);
     if (again !== formatted[i]) return fail(`${name}: format is not idempotent`, changed);
     if (!sameWithoutWhitespace(originals[i] as string, formatted[i] as string)) return fail(`${name}: more than whitespace changed`, changed);
   }
   const dir = mkdtempSync(join(tmpdir(), "ledgermill-format-"));
   try {
-    const write = (kind: string, texts: string[]) =>
-      texts.map((text, i) => {
-        const folder = join(dir, kind, String(i));
-        mkdirSync(folder, { recursive: true });
-        const file = join(folder, basename(paths[i] as string));
-        writeFileSync(file, text);
-        return file;
-      });
+    const real = realpathSync(dir);
+    const write = (kind: string, texts: string[]): CasePaths => {
+      if (!tree)
+        return texts.map((text, i) => {
+          const folder = join(dir, kind, String(i));
+          mkdirSync(folder, { recursive: true });
+          const file = join(folder, basename(paths[i] as string));
+          writeFileSync(file, text);
+          return file;
+        });
+      const root = join(real, kind);
+      writeTree(root, texts.map((text, i) => ({ name: names[i] as string, text })));
+      const starts: CasePaths = paths.map((path) => join(root, tree.name(path)));
+      starts.layout = { ...tree, name: (path) => relativeName(root, path) };
+      return starts;
+    };
     const [before, after] = [await runHledger(write("original", originals)), await runHledger(write("formatted", formatted))];
-    const clean = (message: string) => message.replaceAll(dir, "");
+    const clean = (message: string) => message.replaceAll(real, "").replaceAll(dir, "");
     let verdict: Verdict = { status: "PASS", note: "" };
     if (before.ok && after.ok) {
-      const diff = firstDiff(withBasenames(before.transactions), withBasenames(after.transactions));
+      // A tree's paths still carry their root here: take each side's own off.
+      const under = (kind: string) => (path: string) => (tree ? relativeName(join(real, kind), path) : basename(path));
+      const diff = firstDiff(withNames(before.transactions, under("original")), withNames(after.transactions, under("formatted")));
       if (diff) verdict = { status: "FAIL", note: `hledger reads other transactions (hledger=original, ours=formatted) ${diff}` };
     } else if (!before.ok && !after.ok) {
       const [x, y] = [before.first ?? clean(before.message), after.first ?? clean(after.message)];
@@ -939,15 +999,16 @@ async function compareRaw(
   if (first !== undefined && paths.length === 1 && isBeancountPath(first)) return compareBeancountCase(first);
   const ref = await runHledger(paths);
   const ours = runOurs(paths);
+  const { name } = layoutOf(paths);
   const no = (verdict: Verdict) => ({ verdict, agreed: false });
   if ("thrown" in ours) return no({ status: "FAIL", note: `wasm threw: ${ours.thrown}` });
   const errors = ours.findings.filter((f) => f.severity === "error");
 
   const unsupported = ours.findings.find((f) => f.code === "unsupported-syntax");
-  if (!ref.ok) return no(compareRejection(ref, errors));
+  if (!ref.ok) return no(compareRejection(ref, errors, name));
   if (unsupported) return no({ status: "SKIP", note: `unsupported: ${unsupported.details.construct ?? "?"}` });
   if (errors[0]) return no({ status: "FAIL", note: `ours reports ${errors[0].code} at line ${errors[0].line}, hledger accepts` });
-  const diff = diffTransactions(ref.transactions, ours.transactions, ignorePlaces);
+  const diff = diffTransactions(ref.transactions, ours.transactions, ignorePlaces, name);
   if (diff) return no({ status: "FAIL", note: diff });
   return { verdict: { status: "PASS", note: ignorePlaces ? "same values (places may differ)" : "" }, agreed: true, ours };
 }
@@ -986,7 +1047,11 @@ export function givenName(resolved: string, given: string[]): string {
 }
 
 /** Decode `print --location -O csv`: the last line of `comment` is `location: FILE:FIRST-LAST`. */
-export function decodeHledgerPostings(csv: string, given: string[]): HledgerRow[] {
+export function decodeHledgerPostings(
+  csv: string,
+  given: string[],
+  naming: (resolved: string) => string = (resolved) => givenName(resolved, given),
+): HledgerRow[] {
   const [names = [], ...data] = decodeCsv(csv);
   return data
     .filter((cells) => cells.length > 1)
@@ -1003,7 +1068,7 @@ export function decodeHledgerPostings(csv: string, given: string[]): HledgerRow[
         ...csvAccount(r.account as string),
         number: (r.amount as string).replace(",", "."),
         commodity: r.commodity as string,
-        file: givenName(m[1] as string, given),
+        file: naming(m[1] as string),
         first: Number(m[2]),
         last: Number(m[3]),
       };
@@ -1046,11 +1111,14 @@ async function runHledgerText(paths: string[], args: string[]): Promise<{ stdout
   return { stdout, stderr, exitCode };
 }
 
+/** How `print --location` names a file: a tree's path inside the set, else the name we were given. */
+const locationNames = (paths: CasePaths): ((resolved: string) => string) | undefined => paths.layout?.name;
+
 /** `Ledger::postings()` against `hledger print --location -O csv`, for a journal hledger accepts. */
-export async function comparePostings(paths: string[], ours: FlatPosting[]): Promise<Verdict> {
+export async function comparePostings(paths: CasePaths, ours: FlatPosting[]): Promise<Verdict> {
   const ref = await runHledgerText(paths, ["print", "--location", "-O", "csv"]);
   if (ref.exitCode !== 0) return { status: "FAIL", note: `hledger fails (${ref.stderr.split("\n")[0]}) where plain print passes` };
-  const diff = diffPostings(decodeHledgerPostings(ref.stdout, paths), ours);
+  const diff = diffPostings(decodeHledgerPostings(ref.stdout, paths, locationNames(paths)), ours);
   return diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
 }
 
@@ -1118,11 +1186,17 @@ export function diffPrices(theirs: PriceRow[], ours: PriceDirective[], paths: st
 }
 
 /** `Ledger::prices()` against `hledger prices`, for a journal hledger accepts. */
-export async function comparePrices(paths: string[], ours: PriceDirective[]): Promise<Verdict> {
+export async function comparePrices(paths: CasePaths, ours: PriceDirective[]): Promise<Verdict> {
   const ref = await runHledgerPrices(paths);
   if (!ref.ok) return { status: "FAIL", note: `hledger fails (${ref.message}) where plain print passes` };
-  const diff = diffPrices(ref.rows, ours, paths, paths.map((p) => readFileSync(p, "utf8")));
+  const diff = diffPrices(ref.rows, ours, ...priceFiles(paths));
   return diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
+}
+
+/** The files a `P` line of ours can be in, as `diffPrices` takes them: their names and texts. */
+function priceFiles(paths: CasePaths): [names: string[], texts: string[]] {
+  const files = layoutOf(paths).reference;
+  return [files.map((f) => f.name), files.map((f) => f.text)];
 }
 
 // ───────────── --cost and --value ─────────────
@@ -1135,7 +1209,7 @@ export type Query = { date: string; commodity: string };
  * value-arithmetic.md); any other error, or a hledger failure, is a FAIL.
  */
 async function compareDerived(
-  paths: string[],
+  paths: CasePaths,
   extra: string[],
   call: (ledger: ReturnType<typeof wasm.load>) => string,
   ignorePlaces: boolean,
@@ -1149,7 +1223,7 @@ async function compareDerived(
     if (code === "unsupported-syntax") return { status: "SKIP", note: `unsupported: ${details.construct ?? "?"}` };
     return { status: "FAIL", note: `ours returns ${code} (${message}), hledger accepts` };
   }
-  const diff = diffTransactions(ref.transactions, ours.answer, ignorePlaces);
+  const diff = diffTransactions(ref.transactions, ours.answer, ignorePlaces, layoutOf(paths).name);
   return diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
 }
 
@@ -1933,13 +2007,13 @@ export async function compareAll(
   const postings = await comparePostings(paths, ours.postings);
   const prices = await comparePrices(paths, ours.prices);
   const cost = await compareCost(paths, ignorePlaces);
-  const questions = queries ?? valueQueries(paths.map((p) => readFileSync(p, "utf8")));
+  const questions = queries ?? valueQueries(textsOf(paths));
   const values: Comparison["values"] = [];
   for (const query of questions) values.push({ query, verdict: await compareValue(paths, query, ignorePlaces) });
   const cache: RunCache = new Map();
   const held: Comparison["holdings"] = [];
   if (holdings)
-    for (const question of holdings === true ? holdingQuestions(paths.map((p) => readFileSync(p, "utf8"))) : holdings)
+    for (const question of holdings === true ? holdingQuestions(textsOf(paths)) : holdings)
       held.push({ question, verdict: await compareHoldings(paths, question, cache) });
   return { raw, cost, values, postings, prices, holdings: held, plainledger: plainledger ? await comparePlainledger(paths, cache) : null, formatCheck };
 }
@@ -1980,10 +2054,10 @@ export function summarize(c: Comparison): Verdict {
 // loaded at once.
 
 /** A ledger of a set: all the Beancount files, or all the hledger files, in the order given. */
-export type SetLedger = { format: "hledger" | "beancount"; paths: string[] };
+export type SetLedger = { format: "hledger" | "beancount"; paths: CasePaths };
 
 /** The ledgers of a manifest, in the order of their first file. */
-export function ledgersOf(paths: string[]): SetLedger[] {
+export function ledgersOf(paths: CasePaths): SetLedger[] {
   const out: SetLedger[] = [];
   const ledgers = new Map<SetLedger["format"], SetLedger>();
   for (const path of paths) {
@@ -1991,7 +2065,7 @@ export function ledgersOf(paths: string[]): SetLedger[] {
     const ledger = ledgers.get(format);
     if (ledger) ledger.paths.push(path);
     else {
-      const created: SetLedger = { format, paths: [path] };
+      const created: SetLedger = { format, paths: paths.layout ? Object.assign([path], { layout: paths.layout }) : [path] };
       ledgers.set(format, created);
       out.push(created);
     }
@@ -2087,9 +2161,10 @@ export type SetRejection = { ledger: number; format: SetLedger["format"]; messag
 export function expectedFirstError(rejections: SetRejection[], paths: string[], ledgers: SetLedger[]): SetRejection | null {
   const unplaced = rejections.length > 1 ? rejections.find((r) => r.first === null) : undefined;
   if (unplaced) return unplaced;
+  const { position } = layoutOf(paths);
   const rank = (r: SetRejection): number => {
-    const at = r.first ? manifestIndex(r.first.file, paths) : -1;
-    return at >= 0 ? at : paths.indexOf((ledgers[r.ledger] as SetLedger).paths[0] as string);
+    const at = r.first ? position(r.first.file) : -1;
+    return at >= 0 ? at : position((ledgers[r.ledger] as SetLedger).paths[0] as string);
   };
   let best: SetRejection | null = null;
   for (const r of rejections) if (best === null || rank(r) < rank(best) || (rank(r) === rank(best) && r.ledger < best.ledger)) best = r;
@@ -2226,8 +2301,20 @@ type LedgerReference = {
   dir: string | null;
 };
 
+/** The text of each file of a ledger; of a tree, the texts of all the files read from each start, put together. */
+function ledgerTexts({ paths }: SetLedger): string[] {
+  const tree = paths.layout;
+  if (!tree) return paths.map((p) => readFileSync(p, "utf8"));
+  return paths.map((start) =>
+    tree.reference
+      .filter((f) => tree.position(f.name) === tree.position(start))
+      .map((f) => f.text)
+      .join("\n"),
+  );
+}
+
 async function referenceOf(ledger: SetLedger): Promise<LedgerReference> {
-  const base = { ledger, texts: ledger.paths.map((p) => readFileSync(p, "utf8")), cache: new Map(), runs: new Map(), root: ledger.paths[0] as string, dir: null };
+  const base = { ledger, texts: ledgerTexts(ledger), cache: new Map(), runs: new Map(), root: ledger.paths[0] as string, dir: null };
   if (ledger.format === "hledger") {
     const ref = await runHledger(ledger.paths);
     return ref.ok
@@ -2235,9 +2322,12 @@ async function referenceOf(ledger: SetLedger): Promise<LedgerReference> {
       : { ...base, reject: { message: ref.message, first: ref.first }, transactions: [], postings: [] };
   }
   const { root, dir } = beancountRoot(ledger.paths);
+  const { name, alias } = layoutOf(ledger.paths);
+  // The root is a copy of the first file: what the tools say about it is about that file.
+  if (dir) for (const path of [root, realpathSync(root)]) alias(path, name(ledger.paths[0] as string));
   const rooted = { ...base, root, dir };
   try {
-    const rejection = await runBeanCheck(root);
+    const rejection = await runBeanCheck(root, ledger.paths.layout ? name : undefined);
     if (rejection) return { ...rooted, reject: rejection, transactions: [], postings: [] };
     return { ...rooted, reject: null, ...(await queryBeancount(root)) };
   } catch (error) {
@@ -2249,26 +2339,27 @@ async function referenceOf(ledger: SetLedger): Promise<LedgerReference> {
 const labelOf = (ledger: SetLedger): string => ledger.paths.map((p) => basename(p)).join("+");
 
 /** `postings()` of the set against each ledger's postings, put in the merged order. */
-async function compareSetPostings(paths: string[], refs: LedgerReference[], ours: FlatPosting[]): Promise<Verdict> {
+async function compareSetPostings(paths: CasePaths, refs: LedgerReference[], ours: FlatPosting[]): Promise<Verdict> {
+  const { name, position } = layoutOf(paths);
   try {
     const lists: (HledgerRow[] | FlatPosting[])[] = [];
     for (const r of refs) {
       if (r.ledger.format === "beancount") {
         // bean-query orders by file name; the set is ordered by the position of the file.
-        lists.push(inSetOrder(r.postings, (row) => ({ date: row.date, file: manifestIndex(row.file, paths) })));
+        lists.push(inSetOrder(r.postings, (row) => ({ date: row.date, file: position(row.file) })));
         continue;
       }
       const csv = await runHledgerText(r.ledger.paths, ["print", "--location", "-O", "csv"]);
       if (csv.exitCode !== 0) return { status: "FAIL", note: `hledger fails (${csv.stderr.split("\n")[0]}) where plain print passes` };
-      lists.push(decodeHledgerPostings(csv.stdout, r.ledger.paths));
+      lists.push(decodeHledgerPostings(csv.stdout, r.ledger.paths, locationNames(r.ledger.paths)));
     }
-    const order = mergeOrder(lists.map((rows) => rows.map((row) => ({ date: row.date, file: manifestIndex(row.file, paths) }))));
+    const order = mergeOrder(lists.map((rows) => rows.map((row) => ({ date: row.date, file: position(row.file) }))));
     const parts = splitLists(ours, order, refs.length);
     if (!parts) return { status: "FAIL", note: `length reference=${order.length} ours=${ours.length}` };
     for (const [i, r] of refs.entries()) {
       const diff =
         r.ledger.format === "beancount"
-          ? firstDiff(postingBasenames(lists[i] as FlatPosting[]), postingBasenames(parts[i] as FlatPosting[]))
+          ? firstDiff(postingNames(lists[i] as FlatPosting[], name), postingNames(parts[i] as FlatPosting[], name))
           : diffPostings(lists[i] as HledgerRow[], parts[i] as FlatPosting[]);
       if (diff) return { status: "FAIL", note: `${labelOf(r.ledger)}: ${diff}` };
     }
@@ -2279,14 +2370,15 @@ async function compareSetPostings(paths: string[], refs: LedgerReference[], ours
 }
 
 /** `prices()` of the set against each ledger's prices, put in the merged order. */
-async function compareSetPrices(paths: string[], refs: LedgerReference[], ours: PriceDirective[]): Promise<Verdict> {
+async function compareSetPrices(paths: CasePaths, refs: LedgerReference[], ours: PriceDirective[]): Promise<Verdict> {
+  const { position } = layoutOf(paths);
   try {
     const keys: MergeKey[][] = [];
     const hledgerRows = new Map<number, PriceRow[]>();
     for (const [i, r] of refs.entries()) {
       if (r.ledger.format === "beancount") {
         const lines = await beanRowsCached(r.runs, r.root, PRICE_LINES_QUERY);
-        keys.push(lines.map((line) => ({ date: line[0] as string, file: manifestIndex(line[2] as string, paths) })));
+        keys.push(lines.map((line) => ({ date: line[0] as string, file: position(line[2] as string) })));
         continue;
       }
       const ref = await runHledgerPrices(r.ledger.paths);
@@ -2294,7 +2386,7 @@ async function compareSetPrices(paths: string[], refs: LedgerReference[], ours: 
       const files = attributePrices(ref.rows.map((row) => row.date), r.texts);
       if (!files) return { status: "FAIL", note: `cannot tell which file each of hledger's prices is in (${labelOf(r.ledger)})` };
       hledgerRows.set(i, ref.rows);
-      keys.push(ref.rows.map((row, k) => ({ date: row.date, file: paths.indexOf(r.ledger.paths[files[k] as number] as string) })));
+      keys.push(ref.rows.map((row, k) => ({ date: row.date, file: position(r.ledger.paths[files[k] as number] as string) })));
     }
     const order = mergeOrder(keys);
     const parts = splitLists(ours, order, refs.length);
@@ -2304,13 +2396,14 @@ async function compareSetPrices(paths: string[], refs: LedgerReference[], ours: 
       if (r.ledger.format === "beancount") {
         // The table lists by line, ours by file and then line: put ours in the table's order to compare row by row.
         const lines = await beanRowsCached(r.runs, r.root, PRICE_LINES_QUERY);
-        const key = (date: string, file: string, line: number | string) => `${date} ${manifestIndex(file, paths)}:${line}`;
+        const key = (date: string, file: string, line: number | string) => `${date} ${position(file)}:${line}`;
         const aligned = alignTo(part, (p) => key(p.date, p.file, p.line), lines.map((l) => key(l[0] as string, l[2] as string, l[1] as string)));
         if (!aligned) return { status: "FAIL", note: `${labelOf(r.ledger)}: our prices are not the entries bean-query lists` };
         const verdict = await compareBeanPrices(r.root, aligned, r.runs);
         if (verdict.status !== "PASS") return { ...verdict, note: `${labelOf(r.ledger)}: ${verdict.note}` };
       } else {
-        const diff = diffPrices(hledgerRows.get(i) as PriceRow[], part, r.ledger.paths, r.texts);
+        const [names, texts] = paths.layout ? priceFiles(paths) : [r.ledger.paths, r.texts];
+        const diff = diffPrices(hledgerRows.get(i) as PriceRow[], part, names, texts);
         if (diff) return { status: "FAIL", note: `${labelOf(r.ledger)}: ${diff}` };
       }
     }
@@ -2328,7 +2421,7 @@ async function compareSetDerived(
   refs: LedgerReference[],
   order: Origin[],
   booked: Transaction[],
-  paths: string[],
+  paths: CasePaths,
   extra: string[],
   query: string,
   call: (ledger: ReturnType<typeof wasm.load>) => string,
@@ -2343,13 +2436,13 @@ async function compareSetDerived(
     if (r.ledger.format === "beancount") {
       // The rows are in the reference's order of transactions (by line); ours are by file and then line.
       const [ours, booked] = [parts[i] as Transaction[], bookedParts[i] as Transaction[]];
-      const key = (t: Transaction) => `${t.date} ${manifestIndex(t.source.file, paths)}:${t.source.line}`;
+      const key = (t: Transaction) => `${t.date} ${layoutOf(paths).position(t.source.file)}:${t.source.line}`;
       const at = alignTo(Array.from(ours.keys()), (k) => key(booked[k] as Transaction), r.transactions.map(key));
       if (!at) return { status: "FAIL", note: `${labelOf(r.ledger)}: our transactions are not the ones bean-query lists` };
       verdict = await compareBeanAnswer(r.root, query, at.map((k) => booked[k] as Transaction), at.map((k) => ours[k] as Transaction), r.runs);
     } else {
       const ref = await runHledger(r.ledger.paths, extra);
-      const diff = ref.ok ? diffTransactions(ref.transactions, parts[i] as Transaction[], ignorePlaces) : null;
+      const diff = ref.ok ? diffTransactions(ref.transactions, parts[i] as Transaction[], ignorePlaces, layoutOf(paths).name) : null;
       verdict = !ref.ok ? { status: "FAIL", note: `hledger fails (${ref.message}) where plain print passes` } : diff ? { status: "FAIL", note: diff } : { status: "PASS", note: "" };
     }
     if (verdict.status !== "PASS") return { ...verdict, note: `${labelOf(r.ledger)}: ${verdict.note}` };
@@ -2458,11 +2551,13 @@ async function compareMultiWith(
   if (rootsDiff) return stop({ status: "FAIL", note: rootsDiff });
   const rejections = refs.flatMap((r, ledger): SetRejection[] => (r.reject ? [{ ledger, format: r.ledger.format, ...r.reject }] : []));
   const expected = expectedFirstError(rejections, paths, ledgers);
-  if (expected) return stop(expected.format === "hledger" ? compareRejection(expected, errors) : compareFirstError(expected, errors, ours.findings));
+  const { name, position } = layoutOf(paths);
+  if (expected)
+    return stop(expected.format === "hledger" ? compareRejection(expected, errors, name) : compareFirstError(expected, errors, ours.findings, name));
   if (errors[0]) return stop({ status: "FAIL", note: `ours reports ${errors[0].code} at line ${errors[0].line}, the reference accepts` });
 
-  const order = mergeOrder(refs.map((r) => r.transactions.map((t) => ({ date: t.date, file: manifestIndex(t.source.file, paths) }))));
-  const diff = diffTransactions(mergeLists(refs.map((r) => r.transactions), order), normalizeOurs(ours.transactions), ignorePlaces);
+  const order = mergeOrder(refs.map((r) => r.transactions.map((t) => ({ date: t.date, file: position(t.source.file) }))));
+  const diff = diffTransactions(mergeLists(refs.map((r) => r.transactions), order), normalizeOurs(ours.transactions), ignorePlaces, name);
   if (diff) return stop({ status: "FAIL", note: diff });
   const raw: Verdict = { status: "PASS", note: ignorePlaces ? "same values (places may differ)" : "" };
 
