@@ -237,8 +237,32 @@ struct TreeState {
     year: Option<u32>,
     aliases: AliasSet,
     parents: Parents,
-    /// Accounts declared with type `V` (Conversion).
-    conversion_accounts: HashSet<Rc<str>>,
+    conversion_accounts: ConversionAccounts,
+}
+
+/// The accounts declared with type `V` (Conversion).
+#[derive(Default)]
+struct ConversionAccounts {
+    names: HashSet<Rc<str>>,
+    /// The lengths of the names: no other prefix of an account is worth looking up.
+    lengths: HashSet<usize>,
+}
+
+impl ConversionAccounts {
+    fn insert(&mut self, name: Rc<str>) {
+        self.lengths.insert(name.len());
+        self.names.insert(name);
+    }
+
+    /// Whether `account` is one of them or below one. Looking the prefixes up costs at most
+    /// what the declarations took to write, however many they are.
+    fn covers(&self, account: &str) -> bool {
+        account
+            .match_indices(':')
+            .map(|(at, _)| at)
+            .chain([account.len()])
+            .any(|end| self.lengths.contains(&end) && self.names.contains(&account[..end]))
+    }
 }
 
 /// What an included file may change of its parent's and the parent gets back.
@@ -1141,7 +1165,7 @@ impl<'a> TreeParser<'_, 'a> {
         }
         if lower == "v" || lower == "conversion" {
             // One copy of the name, however many lines declare it.
-            let name = match self.st.conversion_accounts.get(account) {
+            let name = match self.st.conversion_accounts.names.get(account) {
                 Some(name) => Rc::clone(name),
                 None => Rc::from(account),
             };
@@ -1364,15 +1388,10 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     fn is_conversion_account(&self, account: &str) -> bool {
-        if self.st.conversion_accounts.is_empty() {
+        if self.st.conversion_accounts.names.is_empty() {
             return conversion_name().is_match(account);
         }
-        self.st.conversion_accounts.iter().any(|a| {
-            account == &**a
-                || account
-                    .strip_prefix(&**a)
-                    .is_some_and(|r| r.starts_with(':'))
-        })
+        self.st.conversion_accounts.covers(account)
     }
 
     /// End of a transaction: keep it for the tree's walk, unless a line of it was refused.
