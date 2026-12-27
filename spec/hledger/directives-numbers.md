@@ -25,8 +25,9 @@ end up with a decimal mark (`commodity 1000 EUR` is an error; `D 1.00 EUR` after
 is an error because `1.00` then has no decimal mark).
 
 `D AMOUNT` also gives its commodity to every amount written without one (prices and lot costs
-included). Directives reach only the lines after them, in their own file: a sibling file sees none
-of them.
+included). Directives reach only the lines after them, in their own `-f` file: another `-f` file sees
+none of them. Included files have their own scope rules, and `commodity` marks outlast the child that
+declares them ([includes](includes.md#commodity-marks)).
 
 ## Probe
 

@@ -17,7 +17,8 @@ Reference: hledger 1.52.4 (`hledger --version`: `hledger 1.52.4, mac-aarch64`), 
   character (`\d` is `d`), except `\b`, `\<` and `\>`; lazy quantifiers and `(?` groups are
   errors. An empty match is replaced too, including one right after another match.
 - Several aliases: the one declared last is applied first, each at most once. `end aliases`
-  clears them. Aliases reach the lines after them in their own file.
+  clears them. Aliases reach the lines after them in their own file and in the files it includes
+from there ([includes](includes.md#directive-scope)).
 - `apply account NAME` prefixes every account (virtual ones included) with `NAME:` until the
   matching `end apply account`; blocks nest. Aliases apply to the full name, prefix included,
   and only once: under `apply account a`, `alias a = a:b` turns `x` into `a:b:x`, and

@@ -29,6 +29,75 @@ child listed first is still a child. Keep the manifest order of the starts.
   at its first manifest file. This diagnostic starting point is not a Beancount settings
   root. A cycle makes the set invalid. Do not treat partial rows as a successful ledger.
 
+## Findings
+
+An include failure is a finding with severity error on the directive's own file and line.
+`details.path` holds the target as written.
+
+| Code | When |
+| --- | --- |
+| `include-not-found` | A literal target that is not a supplied hledger file, or a wildcard with no match |
+| `include-outside-set` | An absolute target, `~`, or a path that climbs above the set root |
+| `include-cycle` | The edge that closes a cycle |
+
+One difference from hledger is deliberate here: a file that includes itself by its literal name,
+in any spelling, is `include-cycle`. hledger [skips that line](hledger/includes.md#repeats-and-cycles)
+and reads the rest. A wildcard that matches its own file skips it, as hledger does, and is not
+`include-not-found` when that was the only match.
+
+## hledger wildcards
+
+Measured behaviour is in [the reference note](hledger/includes.md#wildcards). Targets are matched
+against supplied hledger files; a directory is only a prefix of their paths.
+
+Supported:
+
+- `*` and `?` within one component, and classes of two or more listed characters, ranges and
+  negations. None matches a leading dot.
+- A component written with a leading dot matches dot names, in the last component (`.*.journal`).
+- `**/` as a whole component (zero or more directories), and a last component `**.EXT`, which means
+  `**/*.EXT`.
+- `{`, `}` and `\` are ordinary characters.
+- Matches are sorted by the code points of their full normalised path, without Unicode
+  normalisation.
+- An unclosed `[` or `<`, and three stars in a row, are a `parse-error` on the directive.
+
+Refused with `unsupported-syntax`, because hledger's behaviour is unusual or not settled:
+
+- a numeric range `<n-m>`;
+- a class listing a single character, when it is not negated;
+- `**` in any other position: alone, at the end, or joined to other characters;
+- a wildcard component that starts with a dot and names a directory (hledger also matches `..`);
+- `**` together with a component that starts with a dot;
+- `**` when a supplied hledger file under its starting directory has a dot directory in the rest of
+  its path (hledger's answer depends on the depth).
+
+Dot files under `**` are settled: they do not match.
+
+## hledger file types
+
+A target with no prefix, or with `journal:`, is read as a journal whatever its extension, except
+that without the prefix `.csv`, `.tsv`, `.ssv`, `.rules`, `.timeclock` and `.timedot` (any case)
+are refused with `unsupported-syntax`. So are the prefixes `csv:`, `tsv:`, `ssv:`, `rules:`,
+`timeclock:` and `timedot:`. Any other `name:` is part of the file name.
+
+## hledger scope across files
+
+- A child starts with its parent's year, `D`, `decimal-mark`, commodity marks, aliases and
+  `apply account` blocks. On return the parent has its own again, except for commodity marks.
+- A child's `commodity` mark stays in force for everything read after it in the same include tree:
+  the parent after the include, later siblings, ancestors. It does not reach back, and it does not
+  cross into the tree of another start.
+- A conversion account declaration (`type: V`) covers its whole include tree, before and after.
+  It does not cross between starts. The same holds for a single file with the declaration below
+  the transaction.
+- Reading a file again applies its commodity marks again. A skipped second visit, in the same tree
+  or from a later start, must therefore still apply that subtree's marks and declarations at that
+  point, without adding its transactions or prices twice.
+- Balances, assertions and assignments run over the whole tree by posting date, ties in include
+  traversal order. `P` lines are kept in traversal order.
+- An alias without `=`, a `comment` block and an `apply account` block end with their file.
+
 ## Expected results
 
 These cases use paths relative to the named probe directory. A manifest lists each file

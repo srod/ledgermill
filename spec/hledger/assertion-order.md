@@ -17,7 +17,9 @@ posting date there does not move the posting to another place in the walk.
   that file's postings: with `-f A -f B`, an assertion in B on an account that only A touched
   fails. The same file given twice is two files, each starting from nothing. Files are processed
   one after the other in `-f` order, each completely (parse, balancing, assertions) before the
-  next ([assertion-failures](assertion-failures.md) says what that does to errors).
+  next ([assertion-failures](assertion-failures.md) says what that does to errors). This is about
+  `-f` files: a file and the files it includes share their balances
+  ([includes](includes.md#balances-across-files)).
 - **By date.** Inside a file the postings are put in order of their date, and the balance at an
   assertion is the sum of the postings up to and including its own position in that order. A
   transaction written later in the file but dated earlier comes first.

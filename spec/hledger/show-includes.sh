@@ -235,7 +235,7 @@ printf '\n== wildcard forms ==\n'
 targets "$names" 'p/*.journal' 'p/?.journal' 'p/[ab].journal' 'p/[a-c].journal' 'p/[!a].journal' \
   'p/[^a].journal' 'p/[]a].journal' 'p/[!]a].journal' 'p/[-a].journal' 'p/{a,b}.journal' \
   'p/\[k\].journal' 'p/[k.journal' 'p/[].journal' 'p/[z-a].journal' 'p/x<1-10>.journal' \
-  'p/x<10-1>.journal' 'p/x<a-b>.journal' 'p/<.journal' 'p/**' 'p/*' 'p/***.journal' \
+  'p/x<1->.journal' 'p/x<10-1>.journal' 'p/x<a-b>.journal' 'p/<.journal' 'p/**' 'p/*' 'p/***.journal' \
   'p/**.journal' 'p/**/*.journal' 'p/**/c.journal' 'p/s**.journal' 'p/*/*.journal' './p//a.journal' \
   'p/sub/../a.journal'
 
