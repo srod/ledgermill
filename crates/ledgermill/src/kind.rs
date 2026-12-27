@@ -75,8 +75,8 @@ pub(crate) enum Format {
 }
 
 impl Format {
-    /// What belongs to each format, `self`'s first.
-    pub fn first_of<T>(self, hledger: T, beancount: T) -> [T; 2] {
+    /// Both values, each given for its format, with `self`'s before the other's.
+    pub fn in_order<T>(self, hledger: T, beancount: T) -> [T; 2] {
         match self {
             Format::Hledger => [hledger, beancount],
             Format::Beancount => [beancount, hledger],
@@ -289,7 +289,7 @@ fn merged_order<T>(
 ) -> Vec<(Format, usize)> {
     let mut keyed: Vec<(&str, usize, (Format, usize))> = Vec::new();
     for (format, (first_file, items)) in
-        first.first_of((Format::Hledger, hledger), (Format::Beancount, beancount))
+        first.in_order((Format::Hledger, hledger), (Format::Beancount, beancount))
     {
         for (i, item) in items.iter().enumerate() {
             let (date, file) = key(item);
@@ -334,7 +334,7 @@ fn merged_findings(
 ) -> Vec<Finding> {
     let mut findings: Vec<(usize, Finding)> = Vec::new();
     for (format, (first_file, list)) in
-        first.first_of((Format::Hledger, hledger), (Format::Beancount, beancount))
+        first.in_order((Format::Hledger, hledger), (Format::Beancount, beancount))
     {
         let position = |f: &Finding| {
             positions

@@ -171,13 +171,7 @@ impl Mixed {
             |ledger| ledger.holdings(commodity, end),
         )?;
         let mut groups: BTreeMap<(Vec<String>, String), Vec<Holding>> = BTreeMap::new();
-        // In ledger order: the order of the terms of a sum can show in its places.
-        for row in self
-            .first
-            .first_of(hledger, beancount)
-            .into_iter()
-            .flatten()
-        {
+        for row in hledger.into_iter().chain(beancount) {
             let segments = row.account.split(':').map(str::to_string).collect();
             groups
                 .entry((segments, row.commodity.clone()))

@@ -189,11 +189,7 @@ pub fn load(files: &[SourceFile]) -> Ledger {
         }
     }
     let beancount = beancount_at.map(|at| Beancount::load(&beancount, at));
-    // No file at all is an empty hledger ledger.
-    let hledger = match (hledger_at, &beancount) {
-        (None, Some(_)) => None,
-        (at, _) => Some(Hledger::load(&hledger, at.unwrap_or_default())),
-    };
+    let hledger = hledger_at.map(|at| Hledger::load(&hledger, at));
     match (hledger, beancount) {
         (Some(hledger), Some(beancount)) => {
             let (mixed, postings) = Mixed::new(files, hledger, beancount);
@@ -204,6 +200,7 @@ pub fn load(files: &[SourceFile]) -> Ledger {
         }
         (Some(hledger), None) => hledger.into(),
         (None, Some(beancount)) => beancount.into(),
+        // No file at all is an empty hledger ledger.
         (None, None) => Ledger::default(),
     }
 }
