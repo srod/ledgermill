@@ -342,6 +342,10 @@ pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
     let mut scan: Vec<usize> = (0..count).filter(|&i| journal[i]).collect();
     let mut queued = journal.to_vec();
     while let Some(from) = scan.pop() {
+        // Cutting a file into lines is a pass of its own, not worth it without a directive.
+        if !files[from].content.contains("include") {
+            continue;
+        }
         for item in Lines::new(&files[from].content) {
             let Item::Include { line, rest } = item else {
                 continue;

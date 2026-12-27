@@ -443,31 +443,36 @@ impl<'a> TreeParser<'_, 'a> {
         } else {
             stack.push(self.open(self.start, None));
         }
-        while let Some(mut frame) = stack.pop() {
+        // A frame stays where it is while its lines are read: moving it for each line is slow.
+        while let Some(frame) = stack.last_mut() {
             self.current = frame.file;
-            if let Some(target) = frame.matches.next() {
-                let child = self.take(frame.include_line, target);
-                stack.push(frame);
-                if let Some(child) = child {
-                    let inherited = self.inherit();
-                    self.load.children.push((child, self.start));
-                    stack.push(self.open(child, Some(inherited)));
-                }
-                continue;
-            }
-            let Some(item) = frame.lines.next() else {
+            if let Some(child) = self.advance(frame) {
+                let inherited = self.inherit();
+                self.load.children.push((child, self.start));
+                stack.push(self.open(child, Some(inherited)));
+            } else if let Some(frame) = stack.pop() {
                 self.close(frame, stack.last().map(|parent| parent.file));
-                continue;
-            };
+            }
+        }
+        self.conclude();
+    }
+
+    /// Reads the current file up to the next file it includes that has to be read, if any.
+    fn advance(&mut self, frame: &mut Frame) -> Option<usize> {
+        loop {
+            for target in frame.matches.by_ref() {
+                if let Some(child) = self.take(frame.include_line, target) {
+                    return Some(child);
+                }
+            }
+            let item = frame.lines.next()?;
             let state = std::mem::replace(&mut frame.state, State::Top);
             if let Item::Include { line, rest } = item {
                 frame.include_line = line;
                 frame.matches = self.include(line, rest).into_iter();
             }
             frame.state = self.item(state, item);
-            stack.push(frame);
         }
-        self.conclude();
     }
 
     fn file(&self) -> &'a SourceFile {
