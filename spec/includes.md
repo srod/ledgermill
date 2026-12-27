@@ -44,7 +44,7 @@ An include failure is a finding with severity error on the directive's own file 
 
 | Code | When |
 | --- | --- |
-| `include-not-found` | A literal target that is not a supplied hledger file, or a wildcard with no match |
+| `include-not-found` | A literal target that is not a supplied file of the same format, or a wildcard with no match |
 | `include-outside-set` | An absolute target, `~`, or a path that climbs above the set root |
 | `include-cycle` | The edge that closes a cycle |
 
@@ -130,6 +130,40 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
   traversal order. `P` lines are kept in traversal order.
 - An alias without `=`, a `comment` block and an `apply account` block end with their file.
 
+## Beancount includes
+
+Parse a top-level `include` with one double-quoted string and an optional `;` comment.
+`!include` is ignored, not a way to make an include optional. Decode the string before resolving
+or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the name;
+`\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
+turn off glob matching: use a character class such as `[*]` to match a literal `*`. Keep the
+spelling inside the quotes in `details.path`, not the decoded or resolved path. Malformed
+directives are parse errors in their own file; an indented `include` is not accepted just
+because the disk reference recovers and loads its target. See the
+[spelling probes](beancount/includes.md#directive-spellings).
+
+Use Beancount's component matching, not the hledger rules above. `/` separates components.
+Within a file or directory component, `*` can match any number of characters and `?` matches
+one. A bracket class also matches one character. It can list characters, use ranges or
+start with `!` to negate the class. A singleton class works; an unclosed `[` is literal.
+A whole `**/` matches zero or more directories;
+`**` joined to other characters (as in `**.bean`) is not recursive. A component with a
+leading dot matches dot names; otherwise wildcards skip them, including in recursive descent.
+`[.]` is not an explicit leading dot for this purpose. Match supplied Beancount files only;
+folders are not themselves targets. See the [pattern probes](beancount/includes.md#glob-components).
+
+Expand each wildcard in **manifest order** among its eligible matches, not in name order or
+grouped by directory or depth. Keep include directives in source order. The matches fill
+that directive's slots in the breadth-first file discovery walk. The first visit to a file
+sets its position in that walk. Among entries tied on date, directive kind and source line,
+booking and validation use this discovery order. The public transaction and posting lists
+still use their [existing order](beancount/several-files.md#our-order).
+
+The shared set rules still apply. In particular, skip a wildcard's own file without a
+finding, even when it is the only match. A literal self-include or an edge to another file
+that closes a cycle is still `include-cycle`. Do not replace graph cycle checks with a
+check for files already seen: a repeat on another branch is not a cycle.
+
 ## Expected results
 
 These cases use paths relative to the named probe directory. A manifest lists each file
@@ -140,6 +174,7 @@ once, even when several directives reach it.
 | Flat set, no directives | Keep the current [hledger order](hledger/ordering.md) and [Beancount rules](beancount/several-files.md). The first Beancount file supplies ledger-wide options and plugins. No new sorting by filename. |
 | hledger `order`, supplied as `branch/deep/part.journal`, `branch/entry.journal`, `main.journal` | Start at main. Return the six rows in the [measured order](hledger/includes.md#order-paths-and-source-locations), including the earlier date first. The child rows on the shared date fall between the parent's rows. |
 | Beancount `controls`, supplied as `activity.bean`, `root-main.bean` | Start at `root-main.bean`. Its FIFO setting books the sale at 10 EUR and its plugin opens the missing account. Supplying the child first must not turn this into the failing child-settings case. |
+| Beancount `wildcard`, supplied as `parts/a.bean`, `main.bean`, `parts/z.bean` | Start at `main.bean`. Its wildcard visits `parts/a.bean` then `parts/z.bean`; the tied entries walk in that order. Swap the target positions in the manifest and the tie reverses. |
 | hledger `shared` without `main.journal`, supplied as `receipt.journal`, `right.journal`, `left.journal` | The starts are right then left. Each starts with its own directive scope. Expect `Right branch`, `Shared receipt`, `Left branch`, in that order. |
 | Beancount `controls`, supplied as `activity.bean`, `root-main.bean`, `child-main.bean`, `settings.bean` | The starts are `root-main.bean` then `child-main.bean`. They share accounts, lots, checks and prices. Only settings declared directly in the first start supply FIFO and the plugin. Book one sale at 10 EUR. Reversing the starts gives the [two child-settings errors](beancount/includes.md#directive-scope) instead. |
 | Mixed set, the two `order` trees interleaved | Keep the two ledgers separate. The six hledger transactions of 2026 precede the seven Beancount transactions of 2034. Keep each source path and line. Do not book across formats. For the existing mixed-format output and valuation rules see [merge order](beancount/several-files.md#merge-order). |
@@ -161,6 +196,7 @@ manifest index before booking or checking them.
 | `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal`, the hledger target stays inside the set and is `include-not-found`. |
 | `rooted-cycle` | hledger names the closing edge. Beancount reports a duplicate filename. | Cycle error at `second.journal:1` or `second.bean:1`. |
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
+| Beancount self-match, with only `main.bean` supplied | Literal and wildcard each report a duplicate filename. | Literal: `include-cycle` on `main.bean:3`. Wildcard: no finding, main is a start, and its transaction is read once. |
 
 Only an include failure belongs on the referring line. A bad date, parse error or failed
 balance in a child stays on the child's own line, as in the two `findings` directories.
@@ -197,9 +233,12 @@ waive all duplicate diagnostics, all `<load>:0` locations or an entire journal. 
 row, amount, order, finding or location fails the comparison. A missing tool, timeout or
 unreadable result cannot count as a match.
 
-**Wildcard order needs a portable comparison.** hledger returned `a` before `z` in both
-runs. Beancount followed the directory listing, which a manifest cannot recover. For parity,
-record the actual match sequence and supply the matching files in that order. Test the
-opposite order with explicit includes as a control. A deterministic in-memory choice for
-Beancount, such as manifest order, is a proposal, not a measured filename sort or an
-approved exception. Report any difference in tied rows rather than sorting it away.
+**Compare wildcard match order separately.** hledger returned `a` before `z` in both
+runs. For Beancount the disk order can differ from the manifest order, and a single
+manifest need not reproduce the disk order of overlapping wildcards. When comparing the
+Beancount entry walk, use a reference control with literal includes of the targets in manifest
+order at each wildcard's position, without shifting any entry lines. In the
+[tie probe](beancount/includes.md#glob-order), the root's include is at the end, so this
+substitution leaves all entry lines intact. Run the control in both directions. Use tied
+entries or a check sensitive to their walk order; the public lists are sorted separately.
+Do not sort the reference walk to hide a tie difference.

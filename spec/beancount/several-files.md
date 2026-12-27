@@ -2,9 +2,11 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), hledger 1.52.4, 2026-11-14.
 
-Status: **built**. This note replaces the earlier rule of one ledger per Beancount file. The merge order of the two
-ledgers and the sums are ours: no reference tool loads a Beancount file and a journal together, so there is nothing to
-compare them with. Inside the Beancount ledger the reference is the one that `include` builds, as below.
+Status: **built for flat manifests**. This note replaces the earlier rule of one ledger per Beancount file.
+[Includes in a supplied set](../includes.md#beancount-includes) describe the target for Beancount directives;
+they change how files are discovered, not the public list order below. The merge order of the two ledgers
+and the sums are ours: no reference tool loads a Beancount file and a journal together. Inside the
+Beancount ledger the reference is the one that `include` builds, as below.
 
 ## Rule
 
@@ -21,18 +23,20 @@ With both formats the two ledgers merge as below. `format()` stays one file at a
 
 ### What the reference does with several files
 
-The reference reads several files only through `include`. A set of Beancount files is therefore what a root that
-includes them reads. The first Beancount file of the manifest stands for the **root**, and the others for the included files in
-the order given. The harness builds that root: the text of the first file, then an `include` line for each other file
+The reference reads several files only through `include`. To compare a flat manifest, the first Beancount
+file stands for the **root**, and the others for its included files in the order given. The harness builds
+that root: the text of the first file, then an `include` line for each other file
 (`harness/README.md`, "Several ledgers"). What `bean-check` and `bean-query` print for it (`show-several-files.sh`) is
 what we match.
 
 **The walk.** The reference sorts the entries of all the files together by date, then by directive kind (`open` first,
 then `balance`, then the rest, and `close` and `document` last), then by **line number alone**; the file is not in the
-key, so entries of two files on one date and one line stay in the order the files were loaded. Each check walks the entries
-in that order, whichever file an entry is in. The checks themselves run one after another (pads, balances, `open` and
-`close`, accounts used, currencies, duplicate assertions, duplicate commodities), and their findings come in that
-sequence, so findings of different checks are not in walk order:
+key, so entries of two files tied on date, kind and line stay in the order the files were loaded. The
+[explicit include controls](includes.md#glob-order) reverse a tie by swapping two includes without changing
+any entry. The supplied-set target uses discovery order for that tie, with manifest order within each
+wildcard. Each check walks the entries in that order, whichever file an entry is in. The checks themselves
+run one after another (pads, balances, `open` and `close`, accounts used, currencies, duplicate assertions,
+duplicate commodities), so findings from different checks are not in walk order:
 
 - A `balance` sees the postings of both files that are dated before it, and none of its own day
   (`bal-a`, `bal-b`); `bal-wrong-b` expects 100, the first file's sum alone, and fails on the second file's line.

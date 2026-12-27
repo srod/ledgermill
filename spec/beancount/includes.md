@@ -7,6 +7,7 @@ not how a caller-supplied file set chooses a root or resolves a glob.
 ## Run the probes
 
 The original `.bean` journals are in [probes/includes](probes/includes/), outside the flat corpus.
+The script creates the component, escape and self-match journals in a temporary directory.
 From the repository root, run:
 
 ```sh
@@ -118,7 +119,7 @@ includes `activity.bean`, the check exits 1. It reports `Ambiguous matches` at
 `controls/activity.bean:12`. There is no booked sale row. This tests that option and plugin,
 not every option a file can set.
 
-### Globs, repeats, and cycles
+### Glob order
 
 In [`wildcard`](probes/includes/wildcard/), `parts/*.bean` matches two files with transactions
 on the same date and header line. The script copies the fixtures into fresh directories
@@ -133,6 +134,48 @@ loading main. These are the observed orders:
 Both checks exit 0. The query follows directory order in these runs, not lexical order or
 necessarily creation order. The directory's order can differ on another filesystem.
 
+In each copy the script replaces the wildcard at the end of `main.bean` with two literal
+includes, in the order the files were created. Nothing else in the journals changes.
+Both checks exit 0; the transactions still share date `2034-05-03` and line 1:
+
+| Explicit includes | Query order |
+| --- | --- |
+| `parts/z.bean`, `parts/a.bean` | `Z match`, `A match` |
+| `parts/a.bean`, `parts/z.bean` | `A match`, `Z match` |
+
+This controls the tie independently of directory order. The supplied set uses
+[manifest order within each wildcard](../includes.md#beancount-includes), not disk enumeration.
+
+### Glob components
+
+The script's `globs` function makes journals with one transaction each on the same date
+and line. It rewrites the include for each run. These are the query's file sets, omitting
+the common `parts/` prefix and `.bean` suffix. This table makes no claim about row order.
+
+| Include path | `bean-check` exit | Files in the query |
+| --- | --- | --- |
+| `parts/*.bean` | 0 | `a`, `b`, `c`, `aa`, `[tag]`, `[open` |
+| `parts/*/*.bean` | 0 | `shelf1/a`, `shelf1/b`, `shelf2/a`, `shelf3/a` |
+| `parts/**/*.bean` | 0 | Both preceding sets, plus `shelf1/deep/a` |
+| `parts/**.bean` | 0 | Same as `parts/*.bean` |
+| `parts/shelf[1-2]/[!b].bean` | 0 | `shelf1/a`, `shelf2/a` |
+| `parts/[a].bean` | 0 | `a` |
+| `parts/?.bean` | 0 | `a`, `b`, `c` |
+| `parts/.*.bean` | 0 | `.a` |
+| `parts/.*/?.bean` | 0 | `.shelf/a` |
+| `parts/[.]a.bean` | 1 | None; `<load>:0: File glob "parts/[.]a.bean" does not match any files` |
+| `parts/[[]tag].bean` | 0 | `[tag]` |
+| `parts/[open.bean` | 0 | `[open` |
+
+A whole `**/` descends zero or more levels; the single-star directory component
+consumes exactly one level. Both leave out `.shelf/a`. Neither matches `.a` without a
+literal leading dot in the file component. `[.]` does not count as that leading dot.
+The bracket probes distinguish a singleton, a range, a negation, and a literal bracket.
+These are file-match probes, not a rule for what the reference does with a directory
+as a final match.
+
+### Repeats and cycles
+
 The following checks all exit 1 and still return the listed transactions on query. The
 include errors report `<load>:0`, not the source line of the include directive.
 
@@ -144,13 +187,16 @@ include errors report `<load>:0`, not the source line of the include directive.
 | [Shared target](probes/includes/shared/) | `Duplicate filename parsed: "shared/bolt.bean"` | Shared bolt once, Left branch, Right branch |
 | [Cycle below a root](probes/includes/rooted-cycle/) | `Duplicate filename parsed: "rooted-cycle/first.bean"` | First link, Second link |
 | [Cycle with no graph root](probes/includes/rootless-cycle/) | `Duplicate filename parsed: "rootless-cycle/main.bean"` | Peer link |
+| Self-match, either `include "main.bean"` or `include "*.bean"` with no other file | `Duplicate filename parsed: "main.bean"` | `Main only` once at `main.bean:4` |
 
 The repeats case names `ticket.bean` twice and `./ticket.bean` once. The shared case reaches
 one target from two branches under different directories. A path already loaded in these
 probes is not read again, even when its first visit was on another branch. Both cycles
 produce the same duplicate-filename diagnostic as non-cycle repeats. In the rootless graph,
 main and peer include one another. The CLI still starts at the explicitly supplied main;
-this does not test automatic entry-point selection.
+this does not test automatic entry-point selection. The self-match cases both treat main as
+already loaded; the reference does not silently skip a wildcard's own file as the
+[supplied set](../includes.md#beancount-includes) does.
 
 ### Directive spellings
 
@@ -171,6 +217,23 @@ appears at `spellings/room receipt.bean:3`. These are the check results and quer
 | `include` with no argument | Exit 1, `syntax error, unexpected EOL, expecting STRING` at `no-path-main.bean:2` | Absent |
 | `include bean:"room receipt.bean"` | Exit 1, `syntax error, unexpected KEY, expecting STRING` at `prefix-main.bean:1` | Absent |
 | Two leading spaces and `include "room receipt.bean"` | Exit 1, `syntax error, unexpected INDENT` at `indented-main.bean:1` | Present despite the syntax error |
+
+The `escaped_paths` function adds another set of journals. All six checks exit 0; the
+query names the following files, each at line 1:
+
+| Directive | File names from the query |
+| --- | --- |
+| `include "quote\"; room.bean" ; comment` | `quote"; room.bean` |
+| `include "back\\slash.bean"` | `back\slash.bean` |
+| `include "plain\q.bean"` | `plainq.bean`, not `plain\q.bean` (both exist) |
+| `include "room\treceipt.bean"` | `room` followed by a tab and `receipt.bean` |
+| `include "star\*.bean"` | `starfish.bean`, `star*.bean` |
+| `include "star[*].bean"` | Only `star*.bean` |
+
+The path string is decoded before matching. In these cases `\q` drops the backslash,
+`\t` produces a tab, and `\*` leaves a `*` that is still active as a wildcard. A
+semicolon inside the quoted target is part of the name, not the start of the comment.
+The backslash filename was tested on macOS, where backslash is not a path separator.
 
 ### Disk access is not a supplied-file rule
 
