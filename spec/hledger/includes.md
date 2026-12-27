@@ -151,7 +151,8 @@ Probes: [lines](probes/includes/lines/) and the `bytes` section.
 ## Wildcards
 
 Measured with the `wildcard forms`, `one-character classes`, `hidden names`, `sorting`, `bare
-stars`, `more classes, numbers and dots` and `wildcard cycle and parse error` sections. A target is matched against files only; a directory is never a match.
+stars`, `more classes, numbers and dots`, `directories after two stars` and `wildcard cycle and
+parse error` sections. A target is matched against files only; a directory is never a match.
 
 | Form | Result |
 | --- | --- |
@@ -175,6 +176,12 @@ stars`, `more classes, numbers and dots` and `wildcard cycle and parse error` se
   `<>`) is an invalid pattern.
 - **`..` after a wildcard** is taken in the directories the wildcard matched: `d/*/../b.journal`
   reads `d/b.journal` when `d` has a directory, and `p/*/../a` finds nothing when `p` has none.
+- **Directories after `**/`.** Only real subdirectories are searched, but their directory pattern
+  is matched against the end of their absolute path. With two or more components after `**/`, the
+  names of the starting directory and its parents therefore count: in a folder `after`,
+  `**/after/x/b.journal` and `**/*/x/b.journal` read `x/b.journal`, and `**/?/x/b.journal` does
+  not. With one component this cannot happen.
+- **Three stars** are an invalid pattern inside brackets too.
 - **A second `**`.** When a directory component that is not `**` stands between two of them,
   dot files below are matched (`**/*/**.journal`, `**/e/**.journal`), which one `**` never does.
 - **A cycle** that a pattern closes is reported before any of its matches is read, even a match

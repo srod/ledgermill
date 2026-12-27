@@ -500,6 +500,7 @@ fn two_stars_cover_any_number_of_directories() {
     reads("d/**/*.journal", &names, &["d/b.journal", "d/e/f.journal"]);
     reads("**/f.journal", &names, &["d/e/f.journal"]);
     reads("d/**/e/*.journal", &names, &["d/e/f.journal"]);
+    reads("**/*/f.journal", &names, &["d/e/f.journal"]);
 }
 
 #[test]
@@ -599,6 +600,8 @@ fn a_pattern_hledger_rejects_is_a_parse_error() {
         "<1/2>",
         "***",
         "d/***.journal",
+        "[***]",
+        "[a***",
         "*[/",
         "[[:bogus:]]*",
     ] {
@@ -640,6 +643,9 @@ fn a_wildcard_form_of_unusual_behaviour_is_refused() {
         "**/../a.journal",
         "**/**/*.journal",
         "**/a/**.journal",
+        "**/*/x/a.journal",
+        "**/d/e/a.journal",
+        "d/**/?/x/*",
     ] {
         let ledger = set(&[
             ("main.journal", &format!("include {target}\n")),

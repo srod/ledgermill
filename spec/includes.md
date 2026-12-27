@@ -84,6 +84,8 @@ Refused with `unsupported-syntax`, because hledger's behaviour is unusual or not
 - `..` after a wildcard (hledger needs a matching directory to climb out of);
 - `**` in any other position: alone, at the end, or joined to other characters;
 - a second `**` in one pattern (hledger can then match dot files);
+- two or more directory components after `**/` (hledger's matches can then depend on the names of
+  folders above the set, which the set does not hold);
 - a wildcard component that starts with a dot and names a directory (hledger also matches `..`);
 - `**` together with a component that starts with a dot;
 - `**` when a supplied hledger file under its starting directory has a dot directory in the rest of

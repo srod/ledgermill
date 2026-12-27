@@ -258,7 +258,16 @@ impl<'a> Search<'a> {
             .iter()
             .filter(|s| matches!(s, Segment::AnyDirs))
             .count();
+        // hledger matches the directories after `**/` against the end of their absolute path.
+        // With two or more, names above the set then count, which are not known here.
+        let directories_after_deep = segments
+            .iter()
+            .skip_while(|s| !matches!(s, Segment::AnyDirs))
+            .skip(1)
+            .count()
+            .saturating_sub(1);
         if climbs_after_wildcard
+            || directories_after_deep > 1
             || directories(path).any(|c| dot_name(c) && glob::is_pattern(c))
             || deep > 1
             || (deep == 1 && path.split('/').any(dot_name))

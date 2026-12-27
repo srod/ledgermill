@@ -195,8 +195,8 @@ fn a_wildcard_does_not_backtrack_without_end() {
     let ledger = load(&[file("main.journal", &target), file(&name, "")]);
     assert_eq!(refusals(&ledger), ["include-limit"]);
     // The same for `**/`, over deep paths.
-    let target = format!("include **/{}b\n", "a/".repeat(10_000));
-    let name = format!("{}c", "a/".repeat(20_000));
+    let target = format!("include **/*{}b/c\n", "a".repeat(20_000));
+    let name = format!("{}c", format!("{}/", "a".repeat(30_000)).repeat(4));
     let ledger = load(&[file("main.journal", &target), file(&name, "")]);
     assert_eq!(refusals(&ledger), ["include-limit"]);
 }

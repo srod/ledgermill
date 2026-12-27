@@ -303,6 +303,14 @@ printf '\n== more classes, numbers and dots ==\n'
 targets "$odd" 'p/[[:digit:]]' 'p/[[:alpha:]]' 'p/[[:bogus:]]' 'p/[!-a]' 'p/[x/]*' 'p/x<a-b>' 'p/x<1>' \
   'p/x<->' 'p/*/../a' 'd/*/../b.j' '**.j' '**/**/*.j' '**/*/**.j' '**/e/**.j'
 
+# Two directories after `**/` can reach into the name of the starting directory (`after`); three
+# stars are invalid inside brackets too.
+after="$tmp/after"
+plant "$after" b.j x/b.j 1/x/b.j d/x/b.j d/e/x/b.j x/y/b.j
+printf '\n== directories after two stars ==\n'
+targets "$after" '*/x/b.j' '**/x/b.j' '**/*/x/b.j' '**/?/x/b.j' '**/after/x/b.j' '**/after/b.j' \
+  '**/x*/x/b.j' 'q/[***]'
+
 # A cycle is found before the matches that sort ahead of it are read.
 printf '\n== wildcard cycle and parse error ==\n'
 mkdir -p "$tmp/first/sub"

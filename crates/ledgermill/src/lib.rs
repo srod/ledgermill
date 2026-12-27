@@ -181,7 +181,7 @@ impl From<Loaded<Beancount>> for Ledger {
 /// path taken from the including file, and each file is read once. A wildcard matches the files
 /// given, read in the order of their paths. Refused as `unsupported-syntax` (construct
 /// `include`): numeric ranges `<n-m>`, classes of one character, classes that name `/`, a POSIX
-/// class or a negation followed by `-`, `**` other than one `**/` or last `**.EXT`, a dot
+/// class or a negation followed by `-`, `**` other than one `**/` or last `**.EXT`, two directories after `**/`, a dot
 /// wildcard naming a directory, `..` after a wildcard, and `**` next to dot names. A set that
 /// makes wildcards match more than a budget allows gets `include-limit`. Reading starts from
 /// the files no other includes, in the order given (spec/includes.md). With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,

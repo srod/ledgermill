@@ -45,6 +45,10 @@ pub(crate) enum Component<'a> {
 /// The components of `target`. An error that the reference tool would also report wins over a
 /// form that is only refused here.
 pub(crate) fn parse(target: &str) -> Parsed<Vec<Component<'_>>> {
+    // Also inside brackets.
+    if target.contains("***") {
+        return invalid("A pattern cannot hold three stars in a row.");
+    }
     let mut parser = Parser {
         rest: target,
         tokens: Vec::new(),
@@ -107,12 +111,7 @@ impl<'a> Parser<'a> {
             let token = match c {
                 '/' => return Ok(Some(self.rest)),
                 '?' => Token::Any,
-                '*' => {
-                    if self.rest.starts_with("**") {
-                        return invalid("A pattern cannot hold three stars in a row.");
-                    }
-                    Token::Star
-                }
+                '*' => Token::Star,
                 '[' => self.class()?,
                 '<' => self.number_range()?,
                 _ => Token::Char(c),

@@ -89,7 +89,7 @@ arithmetic: 28 significant digits, `holdings` strings in plain digits, `value` s
 refused), and all the hledger files together are one. An hledger `include`, of a literal path or a wildcard, is read
 from the files given, never from disk, and each file counts once; a missing, outside or cyclic target is a finding.
 Some unusual wildcard forms are refused, among them numeric ranges `<1-9>`, classes of one character such as `[a]`,
-POSIX classes, `**` other than one `**/` or final `**.EXT`, and `..` after a wildcard
+POSIX classes, `**` other than one `**/` or final `**.EXT`, two directory components after `**/`, and `..` after a wildcard
 ([includes](spec/includes.md#hledger-wildcards)). With both, `transactions()`, `postings()` and `prices()` are merged by date, then by the
 position of the item's file in the list; `check()` lists the findings by the position of their file; `atCost()` and
 `value()` are answered per ledger and line up with `transactions()`; `holdings()` adds the rows of one account and commodity
