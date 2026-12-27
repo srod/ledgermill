@@ -1,0 +1,188 @@
+# Including Beancount files
+
+Reference: `bean-check` from Beancount 3.2.3 and `bean-query` from beanquery 0.2.0.
+Observed on macOS arm64 with APFS on 2026-12-27. The rules below describe these reference runs,
+not how a caller-supplied file set chooses a root or resolves a glob.
+
+## Run the probes
+
+The original `.bean` journals are in [probes/includes](probes/includes/), outside the flat corpus.
+From the repository root, run:
+
+```sh
+spec/beancount/show-includes.sh
+```
+
+The script needs `bean-check`, `bean-query`, and `timeout`. It runs each tool's `--version`
+and the commands below through [run-ref.sh](run-ref.sh), with a five-second hard limit per
+invocation. `REF` is the absolute path to that wrapper. Each check or query runs in the main
+journal's directory and takes only that journal as input. No included journal is passed
+separately.
+
+```sh
+"$REF" bean-check "$MAIN"
+"$REF" bean-query -f csv "$MAIN" \
+  "SELECT date, filename, lineno, narration, tags FROM entries WHERE type = 'transaction'"
+```
+
+The account-name and booking cases use these queries in place of the transaction query:
+
+```sh
+"$REF" bean-query -f csv "$MAIN" 'SELECT filename, lineno, account, narration FROM postings'
+"$REF" bean-query -f csv "$MAIN" \
+  "SELECT filename, lineno, number, cost_number FROM postings WHERE narration = 'Sell compass' AND account = 'Assets:Compass'"
+```
+
+The script prints the check status, diagnostic lines without the indented entry excerpts,
+and the CSV rows in query order. It shortens paths relative to the probe directory. A CSV
+header with no rows means the query found no matching entries. Some rejected journals still
+return rows, so use `bean-check` for the acceptance verdict.
+
+## Rule and output
+
+### Order and original locations
+
+A relative include resolves from the directory of the file that contains it. In
+[`order`](probes/includes/order/), main includes `branch/z-first.bean` and `a-sibling.bean` in
+that order. The first child includes `./deep/middle.bean`, a path that exists only relative to
+the child. The check exits 0. The transaction query gives these rows, with paths relative to
+`order/`:
+
+| Date | Header | Narration |
+| --- | --- | --- |
+| 2034-05-07 | `branch/deep/middle.bean:9` | Nested earlier date |
+| 2034-05-08 | `a-sibling.bean:1` | Sibling earlier line |
+| 2034-05-08 | `main.bean:5` | Main before includes |
+| 2034-05-08 | `branch/z-first.bean:5` | First child tie |
+| 2034-05-08 | `a-sibling.bean:5` | Sibling tie |
+| 2034-05-08 | `branch/deep/middle.bean:5` | Nested tie |
+| 2034-05-08 | `main.bean:11` | Main after includes |
+
+Transaction rows keep their own header locations. They sort by date, then by header line,
+regardless of the source file. On the shared date and line, main comes first, then its two
+children in include order, then the grandchild. That matches breadth-first discovery for this
+tree. The grandchild does not appear immediately after its parent, and the sibling does not
+sort ahead of the first child by filename.
+
+[`findings/main.bean`](probes/includes/findings/main.bean) and
+[`findings/parse/main.bean`](probes/includes/findings/parse/main.bean) each exit 1. The check
+points at the original included file in both cases:
+
+```text
+findings/child.bean:5: Balance failed for 'Assets:Box': expected 8 EUR != accumulated 5 EUR (3 too little)
+findings/parse/child.bean:2: Invalid token: 'nonsense'
+```
+
+The failing balance sees 2 EUR from main and 3 EUR from the child. Both transactions remain
+in the query. The separate parse probe has no transaction rows.
+
+### Directive scope
+
+Dated directives apply across files. In [`scope/main.bean`](probes/includes/scope/main.bean),
+main opens `Assets:Jar` and the child opens `Equity:Counters`. Both files transact on both
+accounts. The child's balance sees main's earlier 2 EUR, and main's later balance sees
+12 EUR across both files. The check exits 0.
+
+The active `pushtag` in main does not tag the included transactions. The child can push a
+local tag. After the include, main still has its own tag. The query shows:
+
+| Header | Tag |
+| --- | --- |
+| `scope/main.bean:4` | `main` |
+| `scope/child.bean:4` | none |
+| `scope/child.bean:8` | `child` |
+| `scope/main.bean:9` | `main` |
+
+Some options affect parsing within their own file. In
+[`scope/names-main.bean`](probes/includes/scope/names-main.bean), main changes `name_assets`
+to `Holdings` and the child changes `name_expenses` to `Outlays`. The child still parses
+`Assets:ChildJar`. Main still parses `Expenses:Receipts` after the include. The check exits 0
+and the query returns these postings:
+
+```text
+scope/names-child.bean,6,Assets:ChildJar,Child account names
+scope/names-child.bean,7,Outlays:Supplies,Child account names
+scope/names-main.bean,7,Holdings:Jar,Main account names
+scope/names-main.bean,8,Expenses:Receipts,Main account names
+```
+
+Ledger-wide settings in the tested pair come from the root. Both
+[`controls`](probes/includes/controls/) mains reach the same `activity.bean`. When main sets
+`booking_method` to `FIFO` and enables `auto_accounts`, the check exits 0. The sale posting
+is `controls/activity.bean,10,-1,10`: it uses the first 10 EUR lot. The transaction using
+unopened `Expenses:Repairs` passes validation.
+
+When only the included `settings.bean` sets the option and plugin, even though it also
+includes `activity.bean`, the check exits 1. It reports `Ambiguous matches` at
+`controls/activity.bean:9` and `Invalid reference to unknown account 'Expenses:Repairs'` at
+`controls/activity.bean:12`. There is no booked sale row. This tests that option and plugin,
+not every option a file can set.
+
+### Globs, repeats, and cycles
+
+In [`wildcard`](probes/includes/wildcard/), `parts/*.bean` matches two files with transactions
+on the same date and header line. The script copies the fixtures into fresh directories
+in opposite creation orders. It prints each directory's enumeration with `ls -1f` before
+loading main. These are the observed orders:
+
+| Creation order | Directory order | Query order |
+| --- | --- | --- |
+| `z.bean`, `a.bean` | `z.bean`, `a.bean` | `Z match`, `A match` |
+| `a.bean`, `z.bean` | `z.bean`, `a.bean` | `Z match`, `A match` |
+
+Both checks exit 0. The query follows directory order in these runs, not lexical order or
+necessarily creation order. The directory's order can differ on another filesystem.
+
+The following checks all exit 1 and still return the listed transactions on query. The
+include errors report `<load>:0`, not the source line of the include directive.
+
+| Probe | Check output after `<load>:0:` | Query rows |
+| --- | --- | --- |
+| [Empty glob](probes/includes/empty-glob/) | `File glob "absent-*.bean" does not match any files` | Main's transaction |
+| [Missing literal](probes/includes/missing/) | `File glob "absent.bean" does not match any files` | Main's transaction |
+| [Repeated target](probes/includes/repeats/) | `Duplicate filename parsed: "repeats/ticket.bean"` twice | One ticket |
+| [Shared target](probes/includes/shared/) | `Duplicate filename parsed: "shared/bolt.bean"` | Shared bolt once, Left branch, Right branch |
+| [Cycle below a root](probes/includes/rooted-cycle/) | `Duplicate filename parsed: "rooted-cycle/first.bean"` | First link, Second link |
+| [Cycle with no graph root](probes/includes/rootless-cycle/) | `Duplicate filename parsed: "rootless-cycle/main.bean"` | Peer link |
+
+The repeats case names `ticket.bean` twice and `./ticket.bean` once. The shared case reaches
+one target from two branches under different directories. A path already loaded in these
+probes is not read again, even when its first visit was on another branch. Both cycles
+produce the same duplicate-filename diagnostic as non-cycle repeats. In the rootless graph,
+main and peer include one another. The CLI still starts at the explicitly supplied main;
+this does not test automatic entry-point selection.
+
+### Directive spellings
+
+The [spellings probes](probes/includes/spellings/) point at a real file named
+`room receipt.bean`, except for the explicit missing case. When loaded, its transaction
+appears at `spellings/room receipt.bean:3`. These are the check results and query rows:
+
+| Spelling | `bean-check` | Target transaction |
+| --- | --- | --- |
+| `include "room receipt.bean"` | Exit 0 | Present |
+| `include` followed by a tab and `"room receipt.bean"` | Exit 0 | Present |
+| `include "room receipt.bean" ; comment` | Exit 0 | Present |
+| `!include "room receipt.bean"` | Exit 0 | Absent |
+| `!include "missing room.bean"` | Exit 0, no missing-target error | Absent |
+| `include room receipt.bean` | Exit 1, invalid tokens at `unquoted-main.bean:1` | Absent |
+| `include 'room receipt.bean'` | Exit 1, invalid tokens at `single-main.bean:1` | Absent |
+| `Include "room receipt.bean"` | Exit 1, invalid token at `uppercase-main.bean:1` | Absent |
+| `include` with no argument | Exit 1, `syntax error, unexpected EOL, expecting STRING` at `no-path-main.bean:2` | Absent |
+| `include bean:"room receipt.bean"` | Exit 1, `syntax error, unexpected KEY, expecting STRING` at `prefix-main.bean:1` | Absent |
+| Two leading spaces and `include "room receipt.bean"` | Exit 1, `syntax error, unexpected INDENT` at `indented-main.bean:1` | Present despite the syntax error |
+
+### Disk access is not a supplied-file rule
+
+In [`out-of-set`](probes/includes/out-of-set/), only `supplied/main.bean` represents a file
+supplied by the caller. Its `include "../outside/receipt.bean"` points to a real file next
+to the supplied directory. The raw reference reads it. The check exits 0, and the query
+returns both `Supplied parcel` at `out-of-set/supplied/main.bean:4` and `Outside parcel` at
+`out-of-set/outside/receipt.bean:1`.
+
+The script then copies the same main into a fresh directory without the outside file.
+`bean-check` exits 1 with `<load>:0: File glob "../outside/receipt.bean" does not match any files`.
+The query returns only `Supplied parcel`.
+
+The [supplied-set rules](../includes.md#differences-to-assert-separately) require an error
+on the directive in both cases.

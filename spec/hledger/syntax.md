@@ -3,8 +3,8 @@
 Reference: hledger 1.52.4 (`hledger --version`: `hledger 1.52.4, mac-aarch64`), 2026-10-22.
 
 Status: **built**. ledgermill does what the table says; this is the published list of what it reads,
-ignores and refuses. The harness agrees with hledger on every probe of `probes/` (a `.journal` and a rule
-pair alike).
+ignores and refuses. The harness agrees with hledger on the flat corpus and rule pairs.
+The [include trees](includes.md) are separate reference probes, not part of that comparison.
 
 Every construct of the hledger journal format and what ledgermill does with it, with the probe that
 shows what hledger does. The list of constructs comes from the format's documentation (the directives,
@@ -13,7 +13,9 @@ the behaviour comes from running hledger.
 
 ## Rule
 
-Three classes, as for Beancount ([syntax](../beancount/syntax.md)).
+Three classes, as for Beancount ([syntax](../beancount/syntax.md)). One known discrepancy
+falls outside this table: ledgermill reports `parse-error` for `!include` even when
+[hledger loads the target](includes.md#directive-spellings).
 
 - **supported**: read, and the result is what hledger gives, errors included: `check()` reports what
   hledger rejects, with the file and line of its first error ([check-vs-print](check-vs-print.md): that
@@ -28,7 +30,7 @@ Three classes, as for Beancount ([syntax](../beancount/syntax.md)).
   not returned as transactions. It is never used for what hledger rejects: that is a `parse-error` (or
   another finding) on the line hledger blames.
 
-Probes are under `probes/` (run by the harness), or `probes/refused/` for the unsupported ones (not run by
+The harness runs the top-level journals in `probes/`. See `probes/refused/` for the unsupported ones (not run by
 the harness: hledger accepts them, ledgermill reports an error; the Rust test `hledger_refused_probes.rs`
 checks that each gives an `unsupported-syntax` error). `rule-*` probes belong to
 [rules-ignored](rules-ignored.md). A probe name is a file of `probes/` without its `.journal`; `refused/NAME` is in `probes/refused/`
@@ -89,7 +91,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | periodic rule `~` with its postings | ignored (warning) | `rule-periodic-basic`, `rule-periodic-headers`, `rule-periodic-description`, `rule-periodic-postings` |
 | `include` (a file that exists; a missing one is an error) | unsupported | `refused/include` |
 | a timeclock, timedot or CSV file (read by hledger by its extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv` |
-| a timeclock line (`i`, `o`) in a journal, `!include`, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `!include`, `x`) |
+| a timeclock line (`i`, `o`) in a journal, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `x`) |
 
 "supported" for a line that hledger rejects means that ledgermill rejects it too, with a `parse-error` on
 the line hledger names (the whole file, for a rejected file, gives no transaction).
@@ -182,13 +184,13 @@ err:1:1	x
 
 ## Notes on the edges
 
-Every journal of the corpus (`harness/journals/`, `probes/`) and every rule pair agrees with hledger: no
-SKIP on the hledger side. What is left to know:
+The flat corpus and rule pairs have no SKIP on the hledger side. What is left to know:
 
 - A timeclock, timedot or CSV file is refused by its extension (`timeclock`, `timedot`, `csv`), on line 1,
   with no transaction; hledger reads it. A CSV file needs its rules file too, which ledgermill does not read.
-- `!include` is a `parse-error` at the same line as hledger's error. `include` is `unsupported-syntax`
-  (`include`), also for a file that does not exist, where hledger errors on that line: same line, same verdict.
+- The `x.journal` in the directive table was missing. hledger accepts both `include` and `!include`
+  with an existing target. ledgermill currently reports `unsupported-syntax` for `include` and
+  `parse-error` for `!include`, regardless of the target.
 - The rules `=` and `~` are read in full and left out, with an `ignored-syntax` warning. A period expression
   the notes cannot settle (a range sign glued after a date) is `unsupported-syntax` (`period-expression`).
   See [rules-ignored](rules-ignored.md).

@@ -1,0 +1,5 @@
+2034-05-01 open Assets:Tickets
+2034-05-01 open Equity:Tickets
+include "ticket.bean"
+include "ticket.bean"
+include "./ticket.bean"

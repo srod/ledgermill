@@ -1,0 +1,7 @@
+include "./deep/middle.bean"
+
+
+
+2034-05-08 * "First child tie"
+  Assets:Till  3 EUR
+  Equity:Float

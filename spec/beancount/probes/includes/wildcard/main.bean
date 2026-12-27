@@ -1,0 +1,3 @@
+2034-05-01 open Assets:Drawer
+2034-05-01 open Equity:Drawer
+include "parts/*.bean"

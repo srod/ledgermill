@@ -1,0 +1,9 @@
+; Child parse error
+
+2026-04-08 Valid child receipt
+    assets:cash  1 EUR
+    equity:float
+
+2026-04-32 Invalid day
+    assets:cash  1 EUR
+    equity:float

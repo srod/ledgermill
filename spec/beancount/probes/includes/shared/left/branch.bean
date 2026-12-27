@@ -1,0 +1,5 @@
+include "../bolt.bean"
+
+2034-05-03 * "Left branch"
+  Assets:Bolts  2 EUR
+  Equity:Bolts

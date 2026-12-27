@@ -1,0 +1,5 @@
+2026-04-08 Before child assertion
+    assets:cash  1 EUR
+    equity:float
+
+include child.journal

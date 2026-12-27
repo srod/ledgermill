@@ -1,0 +1,7 @@
+option "name_expenses" "Outlays"
+2034-05-01 open Outlays:Supplies
+2034-05-01 open Assets:ChildJar
+
+2034-05-02 * "Child account names"
+  Assets:ChildJar  1 EUR
+  Outlays:Supplies

@@ -1,0 +1,9 @@
+2026-04-08 Before glob
+    assets:cash  1 EUR
+    equity:float
+
+include parts/*.journal
+
+2026-04-08 After glob
+    assets:cash  1 EUR
+    equity:float

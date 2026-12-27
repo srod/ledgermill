@@ -1,0 +1,14 @@
+2034-05-01 open Assets:Compass
+2034-05-01 open Assets:Reserve EUR
+2034-05-02 * "First compass"
+  Assets:Compass   1 ITEM {10 EUR}
+  Assets:Reserve
+2034-05-03 * "Second compass"
+  Assets:Compass   1 ITEM {14 EUR}
+  Assets:Reserve
+2034-05-04 * "Sell compass"
+  Assets:Compass  -1 ITEM {}
+  Assets:Reserve
+2034-05-05 * "Plugin should open these"
+  Expenses:Repairs   4 EUR
+  Assets:Reserve

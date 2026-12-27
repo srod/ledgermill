@@ -11,6 +11,10 @@ Each note has:
 - **Reference**: the tool and version;
 - **Output**: the part of the output that shows the rule.
 
+[Includes in a supplied file set](includes.md) separates planned loader behaviour from the
+reference tools' results. The `probes/includes/` trees use a main file per case, not the flat
+corpus runners. Run `spec/hledger/show-includes.sh` and `spec/beancount/show-includes.sh`.
+
 ## Layout
 
 - `hledger/` – notes on hledger. The commands use `hledger/show.sh`, which runs
@@ -82,6 +86,7 @@ Each note has:
 | [inferred-prices](hledger/inferred-prices.md) | the price given when two commodities do not balance |
 | [conversion](hledger/conversion.md) | conversion accounts, `type:` tags, pairs that balance by quantity |
 | [ordering](hledger/ordering.md) | output order, several files |
+| [includes](hledger/includes.md) | include order, scope, paths, spellings and findings on disk |
 | [assertion-syntax](hledger/assertion-syntax.md) | `=`, `==`, `=*`, `==*`: spacing, the asserted amount, what is a parse error |
 | [assertions](hledger/assertions.md) | what an assertion compares: commodities, sub-accounts, exactness, costs |
 | [assertion-order](hledger/assertion-order.md) | the order of the running balances: dates, posting dates, files |
@@ -133,6 +138,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [root-names](beancount/root-names.md) | `option "name_assets"` and the other four: which account names are roots, the option read in place, bad values, two roots with one name, several files; `Ledger::roots()` |
 | [refused](beancount/refused.md) | what ledgermill refuses, and what the reference says |
 | [several-files](beancount/several-files.md) | several Beancount files, or hledger and Beancount, in one `load`: the Beancount files are one ledger (root, options, order of the walk), the merge order, summed holdings |
+| [includes](beancount/includes.md) | include order, root settings, paths, spellings and findings on disk |
 | [price-table](beancount/price-table.md) | the `prices` table: the `price` directives by date, the numbers as parsed |
 | [convert-rates](beancount/convert-rates.md) | `convert()`: the latest price of a pair on or before the date, inverse prices, zero, no chain |
 | [convert-positions](beancount/convert-positions.md) | `convert()` of a position: the units' rate, else the cost currency as a bridge; `@` and a cost are no rates |
@@ -142,8 +148,8 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 
 ## ledgermill findings
 
-`parse-error` (error): hledger rejects this line too. ledgermill drops the transaction it belongs
-to.
+`parse-error` (error): ledgermill cannot parse the line and drops the transaction it belongs
+to. hledger rejects it too, except for the `!include` difference below.
 
 `unsupported-syntax` (error): the line uses something ledgermill does not read yet.
 `details.construct` names it: `include`, `date-without-year`, `control-character`,
@@ -164,8 +170,8 @@ many postings is refused; hledger has no such limit and a small journal must not
 than 65,536 bits, and `value-without-commodity` when asked in the empty commodity. `at_cost()` and `holdings()`
 return `cost-conversion-postings` as their error, on the transaction's line, when a transaction with conversion
 postings has several priced postings or an assignment, so that which postings `--cost` drops is not known
-([cost](hledger/cost.md)). `!include` is a
-`parse-error`, as in hledger. [hledger/syntax.md](hledger/syntax.md) is the published list of
+([cost](hledger/cost.md)). ledgermill reports `parse-error` for `!include`.
+[hledger reads it](hledger/includes.md#directive-spellings) when the target exists. [hledger/syntax.md](hledger/syntax.md) is the published list of
 every construct and its class.
 
 When a posting line, of a transaction or of a rule, cannot be read as a posting, its `parse-error` or

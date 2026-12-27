@@ -1,0 +1,7 @@
+2034-05-01 open Assets:Box
+2034-05-01 open Equity:Count
+
+2034-05-02 * "Main contribution"
+  Assets:Box  2 EUR
+  Equity:Count
+include "child.bean"
