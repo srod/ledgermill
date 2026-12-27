@@ -252,12 +252,16 @@ impl<'a> Search<'a> {
         if names_directory(path) {
             return Err(Failure::NotFound);
         }
-        // hledger lets a directory component such as `.*` match `..`, and what it does with
-        // dot names near `**` depends on the depth.
-        let deep = segments.iter().any(|s| matches!(s, Segment::AnyDirs));
+        // hledger lets a directory component such as `.*` match `..`, what it does with dot
+        // names near `**` depends on the depth, and after a second `**` it matches dot files.
+        let deep = segments
+            .iter()
+            .filter(|s| matches!(s, Segment::AnyDirs))
+            .count();
         if climbs_after_wildcard
             || directories(path).any(|c| dot_name(c) && glob::is_pattern(c))
-            || (deep && path.split('/').any(dot_name))
+            || deep > 1
+            || (deep == 1 && path.split('/').any(dot_name))
         {
             return Err(REFUSED);
         }

@@ -494,7 +494,7 @@ fn two_stars_cover_any_number_of_directories() {
         "d/e/f.journal",
         "d/.h.journal",
     ];
-    for target in ["**.journal", "**/*.journal", "**/**/*.journal"] {
+    for target in ["**.journal", "**/*.journal"] {
         reads(target, &names, &below);
     }
     reads("d/**/*.journal", &names, &["d/b.journal", "d/e/f.journal"]);
@@ -638,6 +638,8 @@ fn a_wildcard_form_of_unusual_behaviour_is_refused() {
         "**/.*.journal",
         "*/../a.journal",
         "**/../a.journal",
+        "**/**/*.journal",
+        "**/a/**.journal",
     ] {
         let ledger = set(&[
             ("main.journal", &format!("include {target}\n")),
@@ -746,6 +748,13 @@ fn a_matched_file_that_is_open_closes_a_cycle_before_any_match_is_read() {
         ("b.journal", "include *.journal\n"),
     ]);
     assert_eq!(found(&ledger), ["b.journal:1 include-cycle *.journal"]);
+    // One directive is one finding, however many open files it matches.
+    let ledger = set(&[
+        ("a.journal", "include b.journal\n"),
+        ("b.journal", "include c.journal\n"),
+        ("c.journal", "include *.journal\n"),
+    ]);
+    assert_eq!(found(&ledger), ["c.journal:1 include-cycle *.journal"]);
 }
 
 #[test]

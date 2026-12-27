@@ -295,3 +295,18 @@ printf '\n== wildcard matching a finished sibling ==\n'
 plant "$tmp/again" d.journal e.journal
 printf 'include e.journal\ninclude [de].journal\n' >"$tmp/again/both.journal"
 targets "$tmp/again" both.journal
+
+# Forms found while comparing random patterns.
+odd="$tmp/odd"
+plant "$odd" p/a p/1 p/: 'p/]' 'p/[' p/- p/! p/x1 p/x d/b.j d/.x.j d/e/c.j d/e/.y.j d/e/f/g.j d/e/f/.z.j
+printf '\n== more classes, numbers and dots ==\n'
+targets "$odd" 'p/[[:digit:]]' 'p/[[:alpha:]]' 'p/[[:bogus:]]' 'p/[!-a]' 'p/[x/]*' 'p/x<a-b>' 'p/x<1>' \
+  'p/x<->' 'p/*/../a' 'd/*/../b.j' '**.j' '**/**/*.j' '**/*/**.j' '**/e/**.j'
+
+# A cycle is found before the matches that sort ahead of it are read.
+printf '\n== wildcard cycle and parse error ==\n'
+mkdir -p "$tmp/first/sub"
+printf 'include sub/inc.journal\n' >"$tmp/first/top.journal"
+printf 'include ../*.journal\n' >"$tmp/first/sub/inc.journal"
+printf 'not a journal\n' >"$tmp/first/a.journal"
+targets "$tmp/first" top.journal

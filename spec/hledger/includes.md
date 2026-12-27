@@ -150,8 +150,8 @@ Probes: [lines](probes/includes/lines/) and the `bytes` section.
 
 ## Wildcards
 
-Measured with the `wildcard forms`, `one-character classes`, `hidden names`, `sorting` and `bare
-stars` sections. A target is matched against files only; a directory is never a match.
+Measured with the `wildcard forms`, `one-character classes`, `hidden names`, `sorting`, `bare
+stars`, `more classes, numbers and dots` and `wildcard cycle and parse error` sections. A target is matched against files only; a directory is never a match.
 
 | Form | Result |
 | --- | --- |
@@ -167,6 +167,18 @@ stars` sections. A target is matched against files only; a directory is never a 
 | `**`, `*`, `d/**` | A bare trailing `**` is not recursive: direct files only, like `*` |
 | `**/` alone | No match |
 
+- **Classes.** `[x-x]` is a range and matches `x`. `[[:digit:]]`, `[[:alpha:]]` and the like are
+  POSIX classes, and an unknown name (`[[:bogus:]]`) is an invalid pattern. A negation mark
+  followed by `-` does not negate: `[!-a]` is the range from `!` to `a`. A class that names `/`
+  is accepted; no match was seen.
+- **Angle brackets.** Anything between `<` and `>` that is not a numeric range (`<a-b>`, `<1>`,
+  `<>`) is an invalid pattern.
+- **`..` after a wildcard** is taken in the directories the wildcard matched: `d/*/../b.journal`
+  reads `d/b.journal` when `d` has a directory, and `p/*/../a` finds nothing when `p` has none.
+- **A second `**`.** When a directory component that is not `**` stands between two of them,
+  dot files below are matched (`**/*/**.journal`, `**/e/**.journal`), which one `**` never does.
+- **A cycle** that a pattern closes is reported before any of its matches is read, even a match
+  that sorts ahead of it and cannot be parsed.
 - **One-character class.** A pattern whose only special part is a class listing one character
   (`[x].journal`, `[xx].journal`, `[[]k].journal`) does not match the file the class describes.
   `[k].journal` reads a file of that literal name if there is one and otherwise finds nothing,

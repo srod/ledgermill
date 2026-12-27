@@ -565,13 +565,10 @@ impl<'a> TreeParser<'_, 'a> {
         let path = || include::written(rest).to_string();
         let diagnostic = match resolved {
             Ok(mut targets) => {
-                let mut cycles = 0;
-                targets.retain(|t| {
-                    let open = t.refused.is_none() && self.load.read[t.file] == Read::Open;
-                    cycles += usize::from(open);
-                    !open
-                });
-                for _ in 0..cycles {
+                let named = targets.len();
+                targets.retain(|t| t.refused.is_some() || self.load.read[t.file] != Read::Open);
+                // One finding per directive, however many open files it names.
+                if targets.len() < named {
                     self.refuse(line_no, None, Diagnostic::IncludeCycle { path: path() });
                 }
                 return targets;
