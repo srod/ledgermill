@@ -247,9 +247,9 @@ fn nothing_but(findings: Vec<Finding>, roots: AccountRoots) -> Loaded {
     }
 }
 
-/// Read, book and report Beancount files as one ledger, in the order given. The first file is the
-/// root: its `booking_method` and `plugin` lines apply to all, those of the others are ignored, as
-/// the reference does for an included file (spec/beancount/several-files.md).
+/// Read, book and report the Beancount manifest as one ledger. The first start supplies
+/// the booking method and plugins. Discovery order breaks ties in the ledger walk, not in
+/// the public transaction or posting lists (spec/includes.md).
 pub(crate) fn load(files: &[&SourceFile]) -> Loaded {
     load_for(files, false)
 }

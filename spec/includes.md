@@ -1,9 +1,7 @@
 # Includes in a supplied file set
 
-**Shipped for hledger, not for Beancount.** The loader reads hledger `include` and `!include`,
-literal and wildcard, as written here, and the harness compares them with hledger
-([include trees](../harness/README.md#include-trees)). It still refuses every Beancount include
-(`unsupported-syntax`, construct `include`): what this note says about them is the target. The
+The loader resolves literal and wildcard includes within the supplied set. The harness
+compares [include trees](../harness/README.md#include-trees) with the reference tools. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
 
@@ -136,8 +134,9 @@ Parse a top-level `include` with one double-quoted string and an optional `;` co
 `!include` is ignored, not a way to make an include optional. Decode the string before resolving
 or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the name;
 `\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
-turn off glob matching: use a character class such as `[*]` to match a literal `*`. Keep the
-spelling inside the quotes in `details.path`, not the decoded or resolved path. Malformed
+turn off glob matching: use a character class such as `[*]` to match a literal `*`. A quoted path
+can span lines. Keep the spelling inside the quotes in `details.path`, not the decoded or resolved
+path, and report resolution errors on the opening line. Malformed
 directives are parse errors in their own file; an indented `include` is not accepted just
 because the disk reference recovers and loads its target. See the
 [spelling probes](beancount/includes.md#directive-spellings).
@@ -157,7 +156,13 @@ grouped by directory or depth. Keep include directives in source order. The matc
 that directive's slots in the breadth-first file discovery walk. The first visit to a file
 sets its position in that walk. Among entries tied on date, directive kind and source line,
 booking and validation use this discovery order. The public transaction and posting lists
-still use their [existing order](beancount/several-files.md#our-order).
+still use their [existing order](beancount/several-files.md#our-order). Other starts are discovered
+as if they were included at the end of the first start. The first start supplies ledger-wide
+options and plugins; every file still uses its own account names when parsed.
+
+One load shares a search budget of 4 MiB plus 16 per input byte (names and contents), charged for
+path bytes and matching work. Going past it gives `unsupported-syntax`, construct `include-limit`,
+on the directive. `format()` stays single-file and returns a Beancount file with an include unchanged.
 
 The shared set rules still apply. In particular, skip a wildcard's own file without a
 finding, even when it is the only match. A literal self-include or an edge to another file

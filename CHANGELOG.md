@@ -12,8 +12,11 @@ All notable changes to ledgermill are written here. The format follows
   the hledger files of a set are one ledger, each file counted once, and the files no other includes are where reading
   starts. Wildcard matches are read in the order of their paths. New findings `include-not-found`,
   `include-outside-set` and `include-cycle`. A few unusual wildcard forms are refused (numeric ranges, one-character
-  and POSIX classes, some uses of `**` and of dot names, `..` after a wildcard), as are Beancount includes. See
-  `spec/includes.md`.
+  and POSIX classes, some uses of `**` and of dot names, `..` after a wildcard). See `spec/includes.md`.
+- Beancount: `load` resolves literal and wildcard includes within the supplied Beancount files, never on disk.
+  Wildcards match in manifest order. The first file that no other file includes supplies ledger-wide settings.
+  Booking, checks and price and holdings ties follow discovery order; public transaction and posting order is unchanged.
+  The single-file formatter leaves Beancount files with includes unchanged.
 
 ### Fixed
 
