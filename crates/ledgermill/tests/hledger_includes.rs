@@ -87,6 +87,23 @@ fn descriptions(ledger: &Ledger) -> Vec<&str> {
         .collect()
 }
 
+#[test]
+fn the_commodity_mark_of_a_child_does_not_read_the_numbers_written_without_a_commodity() {
+    let ledger = set(&[
+        (
+            "main.journal",
+            "D 1,000.00 EUR\ninclude marks.journal\n2026-01-01 bare\n    a  1,000\n    b\n\
+             2026-01-02 written\n    a  1,000 EUR\n    b\n",
+        ),
+        ("marks.journal", "commodity 1.000,00 EUR\n"),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(
+        first_postings(&ledger),
+        ["bare | a EUR 1000", "written | a EUR 1.000"]
+    );
+}
+
 // ───────────── mixed sets, format, bounds ─────────────
 
 #[test]

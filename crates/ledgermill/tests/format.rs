@@ -110,9 +110,10 @@ fn formatting_twice_gives_the_same_text() {
 #[test]
 fn default_commodity_with_different_mark_than_commodity_directive_still_aligns() {
     // `D` has a point and `commodity` a comma. With a comma alone in `D`'s number the journal
-    // would be refused at the `D` line, and `format` would never reach the postings.
-    let input = "commodity EUR 1,00\nD 1,000.00 EUR\n\n2026-01-01 t\n  assets:a  1,5e2\n  assets:longaccount  -150\n";
-    let want = "commodity EUR 1,00\nD 1,000.00 EUR\n\n2026-01-01 t\n    assets:a           1,5e2\n    assets:longaccount  -150\n";
+    // would be refused at the `D` line, and `format` would never reach the postings. A number
+    // written without a commodity is read by `D`'s mark: `1,5` is 15.
+    let input = "commodity EUR 1,00\nD 1,000.00 EUR\n\n2026-01-01 t\n  assets:a  1,5\n  assets:longaccount  -15\n";
+    let want = "commodity EUR 1,00\nD 1,000.00 EUR\n\n2026-01-01 t\n    assets:a            1,5\n    assets:longaccount  -15\n";
     assert!(
         load(&[SourceFile {
             name: "a.journal".into(),

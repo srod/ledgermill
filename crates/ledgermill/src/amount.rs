@@ -26,8 +26,9 @@ pub(crate) struct Styles {
 }
 
 impl Styles {
-    /// What decides a lone `.`/`,` in an amount of `commodity`: a `decimal-mark` directive, else
-    /// a `commodity` directive for that commodity, else a `D` directive.
+    /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
+    /// written, whatever `D` then gives it): a `decimal-mark` directive, else a `commodity`
+    /// directive for that commodity, else a `D` directive.
     fn mark_for(&self, commodity: &str) -> Option<Mark> {
         self.decimal_mark
             .or_else(|| self.commodity_marks.get(commodity).copied())
@@ -111,12 +112,14 @@ pub(crate) fn read_amount(
         }
     };
     let named = symbol.is_some();
+    // Read before `D`'s commodity is given: its `commodity` mark does not read a bare number.
+    let mark = styles.mark_for(symbol.as_deref().unwrap_or(""));
     let commodity = match (symbol, &styles.default_commodity, default) {
         (Some(symbol), _, _) => symbol,
         (None, Some((symbol, _)), Default::Apply) => symbol.to_string(),
         (None, _, _) => String::new(),
     };
-    let number = raw.settle(styles.mark_for(&commodity), styles.shape_only)?;
+    let number = raw.settle(mark, styles.shape_only)?;
     // Exact as written; rounding to ten places happens only when a quantity is reported.
     let value = number.value;
     let quantity = if negative { value.negated() } else { value };

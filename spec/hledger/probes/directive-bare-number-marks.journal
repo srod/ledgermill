@@ -1,0 +1,16 @@
+D 1,000.00 EUR
+commodity 1.000,00 EUR
+
+2026-01-01 a bare number is read with D's mark, not its commodity's
+  a  1,000
+  b
+
+2026-01-02 with the commodity written, its own mark decides
+  a  1,000 EUR
+  b
+
+commodity 1.000,00 ""
+
+2026-01-03 a commodity directive for no commodity comes before D
+  a  1,000
+  b
