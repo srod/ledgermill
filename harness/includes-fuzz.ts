@@ -316,7 +316,8 @@ export function treeGenerator(seed: number) {
         }
         put(from, { kind: "include", keyword: "include", written: relative(from.name, to.name), targets: [to] });
       } else if (invalid === "self include") {
-        const file = pick(all);
+        // One of several starts would be no start any longer, and read after them: another order, not this difference.
+        const file = pick(starts.length > 1 ? children : all);
         const item: Item = { kind: "include", keyword: "include", written: relative(file.name, file.name), targets: [] };
         put(file, item);
         selfOf = { file, item };
@@ -333,14 +334,20 @@ export function treeGenerator(seed: number) {
     const replaced = new Map<Item, string>();
     let balances: { jar: Jar; account: string; order: number }[] = [];
     let order = 0;
-    // Every time the subtree reads a file, not only the first: after X, Y, X it is X's mark that holds.
-    const declarations = (file: GenFile, above = new Set<GenFile>()): string[] => {
+    // Every time the subtree reads a file, not only the first: after X, Y, X it is X's mark that holds. Each declaration
+    // goes inside the `apply account` blocks of the subtree that are open at it, which name a conversion account.
+    const declarations = (file: GenFile, above = new Set<GenFile>(), outer: string[] = []): string[] => {
       if (above.has(file)) return [];
       above.add(file);
+      const blocks = [...outer];
       const lines = file.items.flatMap((i) => {
-        if (i.kind === "declaration") return i.lines;
+        if (i.kind === "apply") {
+          if (i.name === null) blocks.pop();
+          else blocks.push(i.name);
+        }
+        if (i.kind === "declaration") return [...blocks.map((b) => `apply account ${b}`), ...i.lines, ...blocks.map(() => "end apply account")];
         if (i.kind !== "include") return [];
-        return [...i.targets].sort((a, b) => byCodePoint(a.name, b.name)).flatMap((t) => declarations(t, above));
+        return [...i.targets].sort((a, b) => byCodePoint(a.name, b.name)).flatMap((t) => declarations(t, above, blocks));
       });
       above.delete(file);
       return lines;
