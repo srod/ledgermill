@@ -539,7 +539,7 @@ fn remaining_includes(text: &str, starts: &[usize]) -> Vec<ParseIssue> {
         return Vec::new();
     }
     let keyword = parser::lex_with_source(Default::default(), "include");
-    parser::lex_with_source(Default::default(), text)
+    let mut issues: Vec<_> = parser::lex_with_source(Default::default(), text)
         .into_iter()
         .filter(|(token, span)| {
             text.get(span.start..span.end) == Some("include")
@@ -550,7 +550,9 @@ fn remaining_includes(text: &str, starts: &[usize]) -> Vec<ParseIssue> {
             reason: "include must be a top-level directive with one quoted path".into(),
             kind: IssueKind::Syntax,
         })
-        .collect()
+        .collect();
+    issues.dedup_by_key(|issue| issue.line);
+    issues
 }
 
 /// Read one file after its recognised includes have been resolved.

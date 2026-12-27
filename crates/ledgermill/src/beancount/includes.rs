@@ -7,12 +7,13 @@ use crate::diagnostic::Diagnostic;
 use crate::include::{Failure, climb, directory, expansion_budget, names_directory, normalise};
 use crate::model::{Finding, SourceFile};
 use crate::problem::{Problem, Unsupported};
-use foldhash::HashMap;
+use foldhash::{HashMap, HashSet};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 
 pub(super) struct Directive<'a> {
     pub line: u32,
+    pub last_line: u32,
     written: &'a str,
     path: Cow<'a, str>,
 }
@@ -20,7 +21,12 @@ pub(super) struct Directive<'a> {
 impl<'a> Directive<'a> {
     pub(super) fn read(line: u32, rest: &'a str) -> Option<Self> {
         let (written, after) = string_at(rest.trim_start_matches([' ', '\t']).strip_prefix('"')?)?;
-        if !super::text::nothing_more(after) {
+        let tail = after.split('\n').next().unwrap_or_default();
+        let after = tail
+            .strip_suffix('\r')
+            .unwrap_or(tail)
+            .trim_start_matches([' ', '\t']);
+        if !after.is_empty() && !after.starts_with(';') {
             return None;
         }
         let path = if written.contains('\\') {
@@ -44,8 +50,10 @@ impl<'a> Directive<'a> {
         } else {
             Cow::Borrowed(written)
         };
+        let continued = written.bytes().filter(|&b| b == b'\n').count();
         Some(Self {
             line,
+            last_line: line.saturating_add(u32::try_from(continued).unwrap_or(u32::MAX)),
             written,
             path,
         })
@@ -228,12 +236,16 @@ pub(super) fn discovery_order(
         edges.push(children);
     }
     let starts: Vec<_> = (0..files.len()).filter(|&i| !incoming[i]).collect();
-    if let Some((from, edge)) = first_cycle(&edges, &starts) {
-        let diagnostic = Diagnostic::IncludeCycle {
-            path: edge.directive.written.to_string(),
-        };
-        findings.push(diagnostic.at(&files[from].name, edge.directive.line, None));
-    }
+    findings.extend(
+        cycles(&edges, &starts)
+            .into_iter()
+            .map(|(from, directive)| {
+                Diagnostic::IncludeCycle {
+                    path: directive.written.to_string(),
+                }
+                .at(&files[from].name, directive.line, None)
+            }),
+    );
     if !findings.is_empty() {
         return Err(Rejected {
             root: starts.first().copied(),
@@ -272,7 +284,9 @@ enum Visit {
     Done,
 }
 
-fn first_cycle<'a>(edges: &'a [Vec<Edge<'_>>], starts: &[usize]) -> Option<(usize, &'a Edge<'a>)> {
+fn cycles<'a>(edges: &[Vec<Edge<'a>>], starts: &[usize]) -> Vec<(usize, &'a Directive<'a>)> {
+    let mut found = Vec::new();
+    let mut reported = HashSet::default();
     let mut state = vec![Visit::Unseen; edges.len()];
     let mut stack = Vec::new();
     for root in starts.iter().copied().chain(0..edges.len()) {
@@ -288,7 +302,11 @@ fn first_cycle<'a>(edges: &'a [Vec<Edge<'_>>], starts: &[usize]) -> Option<(usiz
             };
             stack.push((from, next + 1));
             match state[edge.to] {
-                Visit::Open => return Some((from, edge)),
+                Visit::Open => {
+                    if reported.insert((from, edge.directive.line)) {
+                        found.push((from, edge.directive));
+                    }
+                }
                 Visit::Unseen => {
                     state[edge.to] = Visit::Open;
                     stack.push((edge.to, 0));
@@ -297,5 +315,5 @@ fn first_cycle<'a>(edges: &'a [Vec<Edge<'_>>], starts: &[usize]) -> Option<(usiz
             }
         }
     }
-    None
+    found
 }

@@ -288,7 +288,7 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
         let refuse = |diagnostic| Refusal { line, diagnostic };
         let unsupported = |construct| refuse(Diagnostic::unsupported(construct));
         if !was_in_string && starts_with_keyword(raw, "include") {
-            if let Some(include) = raw
+            if let Some(include) = from_line
                 .strip_prefix("include")
                 .and_then(|rest| Directive::read(line, rest))
             {
@@ -1290,8 +1290,19 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
         } else {
             ("", body)
         };
-        // A comment line (or an option set again later, or an accepted single-line plugin which
-        // `prescan` already read) becomes a `;` comment of the same length.
+        let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        if includes
+            .peek()
+            .is_some_and(|i| (i.line..=i.last_line).contains(&number))
+        {
+            includes.next_if(|i| i.last_line == number);
+            out.push_str(bom);
+            out.push(';');
+            out.push_str(end);
+            continue;
+        }
+        // A comment line (or a superseded option or an accepted single-line plugin) becomes
+        // a `;` comment.
         let was_in_string = in_string;
         let accepted_plugin = !was_in_string
             && starts_with_keyword(body, "plugin")
@@ -1299,17 +1310,13 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
                 plugin_line(body),
                 PluginLine::Named { module, config: false } if plugins::named(module).is_some()
             );
-        let accepted_include = includes
-            .next_if(|i| usize::try_from(i.line).ok() == Some(index + 1))
-            .is_some();
-        if accepted_include
-            || (!was_in_string
-                && (is_margin_comment(body)
+        if !was_in_string
+            && (is_margin_comment(body)
                 || (is_comment_at_margin(body) && body.contains("include"))
                 // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
                 || (end.starts_with('\r') && matches!(body, "*" | "#"))
                 || superseded.contains(&index)
-                || accepted_plugin))
+                || accepted_plugin)
         {
             out.push_str(bom);
             out.push(';');
@@ -1343,7 +1350,6 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
         let indented = line.starts_with([' ', '\t']);
         // Arithmetic is cut out first: what is left is plain numbers.
         if Expressions::wants(&line) {
-            let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
             let replaced = if indented || (!was_in_string && is_amount_header(&line)) {
                 expressions.line(number, &line, was_in_string, |left| {
                     operator_left(left, indented)
@@ -1376,7 +1382,7 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
         }
         if !was_in_string && let Some(at) = negative_tolerance_at(&line) {
             line.to_mut().replace_range(at..=at, " ");
-            negative_tolerance.insert(u32::try_from(index + 1).unwrap_or(u32::MAX));
+            negative_tolerance.insert(number);
         }
         out.push_str(bom);
         out.push_str(&line);

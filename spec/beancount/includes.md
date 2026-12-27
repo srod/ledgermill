@@ -65,6 +65,17 @@ children in include order, then the grandchild. That matches breadth-first disco
 tree. The grandchild does not appear immediately after its parent, and the sibling does not
 sort ahead of the first child by filename.
 
+Two controls use the journals written by the public Rust tests, on the same reference versions:
+
+- `fifo_books_a_siblings_lot_before_a_grandchilds_tied_lot`: `bean-check` exits 0. The posting
+  query above, with narration `Sale`, gives `main.bean:7` at cost 10, not the grandchild's 14.
+  The purchases tie on both date and line, so the sibling's lot is available first for FIFO.
+- `later_starts_are_discovered_after_the_first_roots_direct_includes`: append
+  `include "later.bean"` to `main.bean` in a reference copy. `bean-check` exits 0.
+  `bean-query -f csv "$MAIN" 'SELECT filename, lineno FROM entries WHERE type = "price"'`
+  lists `main.bean`, `first.bean`, `later.bean`, `deep.bean`, `later-leaf.bean`, all on line 2.
+  Run both commands through `run-ref.sh` as above.
+
 [`findings/main.bean`](probes/includes/findings/main.bean) and
 [`findings/parse/main.bean`](probes/includes/findings/parse/main.bean) each exit 1. The check
 points at the original included file in both cases:
@@ -264,6 +275,20 @@ spec/beancount/run-ref.sh bean-check "$tmp/main.bean"
 spec/beancount/run-ref.sh bean-query -f csv "$tmp/main.bean" \
   'SELECT narration FROM entries WHERE type = "transaction"'
 ```
+
+A quoted path containing a physical newline also works. In a temporary directory, using the
+contents of `a_quoted_include_path_can_span_lines_without_shifting_entries`, run:
+
+```sh
+spec/beancount/run-ref.sh bean-check "$tmp/main.bean"
+spec/beancount/run-ref.sh bean-query -f csv "$tmp/main.bean" \
+  'SELECT lineno FROM entries WHERE type = "price"'
+```
+
+The check exits 0 and the query lists lines 1 and 4, from the child and main respectively.
+A bare carriage return *after* the closing quote is not a line ending: on a line containing
+`include "child.bean"`, a bare carriage return, then another `include "child.bean"`, the check
+exits 1 and reports the second `include` as unexpected on that same line.
 
 ### Disk access is not a supplied-file rule
 
