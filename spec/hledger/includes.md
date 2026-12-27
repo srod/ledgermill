@@ -66,8 +66,7 @@ commodity, and alias. It then adds an account prefix that is still active at the
 - **[Glob order](probes/includes/wildcard/).** The script copies `parts/z.journal` before
   `parts/a.journal` into one fresh directory and reverses the creation order in another.
   Both runs give `Before glob`, `A match`, `Z match`, `After glob`, all on one date.
-  This distinguishes name order from creation order for these two names. It does not
-  establish collation for other names or filesystems.
+  This rules out creation order for these names. It does not establish a general sort rule.
 - **[Empty glob](probes/includes/empty-glob/) and [missing literal](probes/includes/missing/).**
   Both report no matches at `main.journal:5:1`. The missing literal is not a different kind
   of reference error.
@@ -109,8 +108,5 @@ supplied file. Its `include ../outside/receipt.journal` points to a real file on
 hledger has no supplied-file boundary. It reads the target and prints `Outside receipt`
 with source `../outside/receipt.journal:1`, after `Supplied receipt` at `main.journal:1`.
 
-That success is not a file-set expectation. The intended in-memory loader resolves targets
-only among the supplied files. It must not read `outside/receipt.journal` in this case, even
-though the file exists on disk. The cycle and glob probes likewise report what a single
-explicit `-f` does against files on disk. They do not select a root or a file order for the
-in-memory loader.
+The [supplied-set rules](../includes.md#differences-to-assert-separately) require an error
+on the directive instead.

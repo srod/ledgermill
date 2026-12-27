@@ -26,7 +26,8 @@ child listed first is still a child. Keep the manifest order of the starts.
   wildcard matches. The first visit supplies its context. A later reference to the same
   file is not an error unless it closes a cycle. Check cycles across the whole graph,
   including components no start reaches. For a rootless component, begin the cycle check
-  at its first manifest file. An empty list of starts does not prove an empty ledger.
+  at its first manifest file. This diagnostic starting point is not a Beancount settings
+  root. A cycle makes the set invalid. Do not treat partial rows as a successful ledger.
 
 ## Expected results
 
@@ -39,7 +40,7 @@ once, even when several directives reach it.
 | hledger `order`, supplied as `branch/deep/part.journal`, `branch/entry.journal`, `main.journal` | Start at main. Return the six rows in the [measured order](hledger/includes.md#order-paths-and-source-locations), including the earlier date first. The child rows on the shared date fall between the parent's rows. |
 | Beancount `controls`, supplied as `activity.bean`, `root-main.bean` | Start at `root-main.bean`. Its FIFO setting books the sale at 10 EUR and its plugin opens the missing account. Supplying the child first must not turn this into the failing child-settings case. |
 | hledger `shared` without `main.journal`, supplied as `receipt.journal`, `right.journal`, `left.journal` | The starts are right then left. Each starts with its own directive scope. Expect `Right branch`, `Shared receipt`, `Left branch`, in that order. |
-| Beancount `controls`, supplied as `activity.bean`, `root-main.bean`, `child-main.bean`, `settings.bean` | The starts are `root-main.bean` then `child-main.bean`. As if the first included the second at its end, they share accounts, lots, checks and prices. The first start supplies FIFO and the plugin. Book one sale at 10 EUR. Reversing the starts gives the two child-settings errors instead. |
+| Beancount `controls`, supplied as `activity.bean`, `root-main.bean`, `child-main.bean`, `settings.bean` | The starts are `root-main.bean` then `child-main.bean`. They share accounts, lots, checks and prices. Only settings declared directly in the first start supply FIFO and the plugin. Book one sale at 10 EUR. Reversing the starts gives the [two child-settings errors](beancount/includes.md#directive-scope) instead. |
 | Mixed set, the two `order` trees interleaved | Keep the two ledgers separate. The six hledger transactions of 2026 precede the seven Beancount transactions of 2034. Keep each source path and line. Do not book across formats. For the existing mixed-format output and valuation rules see [merge order](beancount/several-files.md#merge-order). |
 
 An include does not splice the child's text into the parent and renumber it. Use the
@@ -72,10 +73,20 @@ and diagnostics against the linked notes. Never pass the children as extra comma
 For engine comparisons, keep the original tree and run the reference on its main. Compare
 accepted trees by ordered transactions, postings, balances, holdings, prices and diagnostics,
 including full relative paths and original lines. Strip only the temporary directory prefix.
-Check the reference walk before applying any documented public output ordering. For several
-starts, give hledger only the starts as `-f` inputs. For Beancount append includes of the
-other starts to a copy of the first start, preserving its directory and original line numbers.
-Compare mixed formats separately before checking the merge.
+Check the reference walk before applying any documented public output ordering. Compare
+mixed formats separately before checking the merge.
+
+For several starts, the raw reference still sees every path to a shared target:
+
+- Give hledger only the starts. In `shared`, `hledger --no-conf -f right.journal -f left.journal print -O json`
+  lists right, receipt, left, **receipt again**.
+- For Beancount, copy the tree and append includes of the other starts to the first start.
+  Preserve its directory and original line numbers. In `controls`, append `include "child-main.bean"`
+  to `root-main.bean` and run the [check and sale query](beancount/includes.md#run-the-probes)
+  on that copy of `root-main.bean`. The check reports a duplicate `activity.bean`. In a fresh
+  copy, append `include "root-main.bean"` to `child-main.bean` instead and run on `child-main.bean`.
+  Expect the duplicate **and** the errors at `activity.bean:9` and `activity.bean:12`. Blanking
+  the include in `settings.bean` in these two examples removes only the duplicate error.
 
 For each intentional difference above, assert both the raw reference outcome and the exact
 set result. For example, compare the count-once ledger with a control tree where only the

@@ -16,7 +16,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/hledger-includes.XXXXXXXX")
 trap 'rm -rf "$tmp"' 0
 trap 'exit 1' HUP INT TERM
 
-# Bound both cycle probes even on a reference version that recurses instead of rejecting them.
+# A cycle must not hang the probe run.
 bounded() {
   timeout -s KILL 3 hledger --no-conf "$@"
 }

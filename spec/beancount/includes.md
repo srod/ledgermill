@@ -168,9 +168,9 @@ appears at `spellings/room receipt.bean:3`. These are the check results and quer
 | `include room receipt.bean` | Exit 1, invalid tokens at `unquoted-main.bean:1` | Absent |
 | `include 'room receipt.bean'` | Exit 1, invalid tokens at `single-main.bean:1` | Absent |
 | `Include "room receipt.bean"` | Exit 1, invalid token at `uppercase-main.bean:1` | Absent |
-| `include` with no argument | Exit 1, `unexpected EOL, expecting STRING` at `no-path-main.bean:2` | Absent |
-| `include bean:"room receipt.bean"` | Exit 1, `unexpected KEY, expecting STRING` at `prefix-main.bean:1` | Absent |
-| Two leading spaces and `include "room receipt.bean"` | Exit 1, `unexpected INDENT` at `indented-main.bean:1` | Present despite the syntax error |
+| `include` with no argument | Exit 1, `syntax error, unexpected EOL, expecting STRING` at `no-path-main.bean:2` | Absent |
+| `include bean:"room receipt.bean"` | Exit 1, `syntax error, unexpected KEY, expecting STRING` at `prefix-main.bean:1` | Absent |
+| Two leading spaces and `include "room receipt.bean"` | Exit 1, `syntax error, unexpected INDENT` at `indented-main.bean:1` | Present despite the syntax error |
 
 ### Disk access is not a supplied-file rule
 
@@ -184,6 +184,5 @@ The script then copies the same main into a fresh directory without the outside 
 `bean-check` exits 1 with `<load>:0: File glob "../outside/receipt.bean" does not match any files`.
 The query returns only `Supplied parcel`.
 
-A supplied-file loader must not open the outside file just because the disk reference can.
-Only the main is in the caller's set here. The separate file-set policy decides how to report
-that unresolved target, choose entry points, and order glob matches in memory.
+The [supplied-set rules](../includes.md#differences-to-assert-separately) require an error
+on the directive in both cases.

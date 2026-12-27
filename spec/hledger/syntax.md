@@ -13,7 +13,9 @@ the behaviour comes from running hledger.
 
 ## Rule
 
-Three classes, as for Beancount ([syntax](../beancount/syntax.md)).
+Three classes, as for Beancount ([syntax](../beancount/syntax.md)). One known discrepancy
+falls outside this table: ledgermill reports `parse-error` for `!include` even when
+[hledger loads the target](includes.md#directive-spellings).
 
 - **supported**: read, and the result is what hledger gives, errors included: `check()` reports what
   hledger rejects, with the file and line of its first error ([check-vs-print](check-vs-print.md): that
@@ -89,7 +91,6 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | periodic rule `~` with its postings | ignored (warning) | `rule-periodic-basic`, `rule-periodic-headers`, `rule-periodic-description`, `rule-periodic-postings` |
 | `include` (a file that exists; a missing one is an error) | unsupported | `refused/include` |
 | a timeclock, timedot or CSV file (read by hledger by its extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv` |
-| `!include` with an existing target | not implemented: `parse-error` instead of loading the file | [spellings](includes.md#directive-spellings) |
 | a timeclock line (`i`, `o`) in a journal, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `x`) |
 
 "supported" for a line that hledger rejects means that ledgermill rejects it too, with a `parse-error` on
