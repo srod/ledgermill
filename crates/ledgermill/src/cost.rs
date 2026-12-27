@@ -1,16 +1,18 @@
 //! `Ledger::at_cost`: every cost replaced by an amount in the cost's commodity, and the
 //! conversion postings dropped. See `spec/hledger/cost.md`.
 
+use crate::Ledger;
 use crate::balance::{
     Draft, conversion_exempt, conversion_pairs, pair_fits, priced, within_half_unit,
 };
 use crate::decimal::{DIVISION_PLACES, Decimal};
 use crate::diagnostic::Diagnostic;
+use crate::exact::Exact;
+use crate::kind::{Beancount, Hledger, Kind};
 use crate::model::{Finding, Posting, Transaction};
 use crate::posting::{CostKind, WrittenAmount};
 use crate::problem::Unsupported;
 use crate::valuation::{Term, merge};
-use crate::{Exact, Ledger};
 
 /// Which postings of a transaction the reference tool tags `_conversion-posting`.
 pub(crate) struct Plan {
@@ -78,32 +80,56 @@ impl Ledger {
     /// [`Ledger::transactions`], so result `i` is for transaction `i`. The error is the first
     /// ledger's, ledgers being ordered by the position of their first file.
     pub fn at_cost(&self) -> Result<Vec<Transaction>, Finding> {
-        if !self.parts.is_empty() {
-            return self.ask_parts(Ledger::at_cost);
+        match &self.kind {
+            Kind::Hledger(ledger) => ledger.at_cost(),
+            Kind::Beancount(ledger) => ledger.at_cost(),
+            Kind::Mixed(mixed) => mixed.transactions_of_both(Hledger::at_cost, Beancount::at_cost),
         }
-        if self.beancount {
-            return match self.beancount_refusal() {
-                Some(refusal) => Err(refusal),
-                None => Ok(crate::beancount::at_cost(&self.transactions)),
-            };
+    }
+}
+
+impl Hledger {
+    /// The error for the first transaction `--cost` cannot answer for, if there is one.
+    pub(crate) fn check_costs(&self) -> Result<(), Finding> {
+        let refused = self
+            .lists
+            .transactions
+            .iter()
+            .zip(&self.exact)
+            .find(|(_, exact)| exact.cost_refused);
+        match refused {
+            None => Ok(()),
+            Some((t, _)) => Err(
+                Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
+                    &t.source.file,
+                    t.source.line,
+                    None,
+                ),
+            ),
         }
-        let mut out = Vec::with_capacity(self.transactions.len());
-        for (t, exact) in self.transactions.iter().zip(&self.exact) {
-            if exact.cost_refused {
-                return Err(
-                    Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
-                        &t.source.file,
-                        t.source.line,
-                        None,
-                    ),
-                );
-            }
-            out.push(Transaction {
+    }
+
+    fn at_cost(&self) -> Result<Vec<Transaction>, Finding> {
+        self.check_costs()?;
+        Ok(self
+            .lists
+            .transactions
+            .iter()
+            .zip(&self.exact)
+            .map(|(t, exact)| Transaction {
                 postings: at_cost_postings(t, exact),
                 ..t.clone()
-            });
+            })
+            .collect())
+    }
+}
+
+impl Beancount {
+    fn at_cost(&self) -> Result<Vec<Transaction>, Finding> {
+        match self.refusal() {
+            Some(refusal) => Err(refusal),
+            None => Ok(crate::beancount::at_cost(&self.lists.transactions)),
         }
-        Ok(out)
     }
 }
 

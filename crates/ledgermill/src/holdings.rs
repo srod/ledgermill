@@ -7,6 +7,7 @@ use crate::cost::at_cost_term;
 use crate::date::Date;
 use crate::decimal::{DIVISION_PLACES, Decimal};
 use crate::diagnostic::{Argument, Diagnostic};
+use crate::kind::{Beancount, Hledger, Kind, Mixed};
 use crate::model::{Finding, Holding, HoldingsQuery, PostingKind, Quantity};
 use crate::posting::WrittenAmount;
 use crate::prices::Graph;
@@ -156,19 +157,32 @@ fn sum_rows(rows: &[Holding]) -> Result<Option<Holding>, Finding> {
     }))
 }
 
-impl Ledger {
-    /// The holdings of a set of several ledgers: each ledger's rows, the rows of one account and
-    /// commodity added up (see [`sum_rows`]), the others passed through as they are.
-    fn holdings_of_parts(&self, query: &HoldingsQuery) -> Result<Vec<Holding>, Finding> {
+impl Mixed {
+    /// Each ledger's rows, the rows of one account and commodity added up (see [`sum_rows`]), the
+    /// others passed through as they are.
+    fn holdings(
+        &self,
+        commodity: &str,
+        end: Option<Date>,
+        today: Date,
+    ) -> Result<Vec<Holding>, Finding> {
+        let (hledger, beancount) = self.ask(
+            |ledger| ledger.holdings(commodity, end, today),
+            |ledger| ledger.holdings(commodity, end),
+        )?;
         let mut groups: BTreeMap<(Vec<String>, String), Vec<Holding>> = BTreeMap::new();
-        for part in &self.parts {
-            for row in part.holdings(query)? {
-                let segments = row.account.split(':').map(str::to_string).collect();
-                groups
-                    .entry((segments, row.commodity.clone()))
-                    .or_default()
-                    .push(row);
-            }
+        // In ledger order: the order of the terms of a sum can show in its places.
+        for row in self
+            .first
+            .first_of(hledger, beancount)
+            .into_iter()
+            .flatten()
+        {
+            let segments = row.account.split(':').map(str::to_string).collect();
+            groups
+                .entry((segments, row.commodity.clone()))
+                .or_default()
+                .push(row);
         }
         let mut out = Vec::with_capacity(groups.len());
         for (_, mut rows) in groups {
@@ -180,7 +194,9 @@ impl Ledger {
         }
         Ok(out)
     }
+}
 
+impl Ledger {
     /// The holdings of every account, per commodity, over the real postings of the ledger:
     /// for hledger, what `balance --layout=tidy --real` gives with `-e end`, with `--cost`,
     /// `--value=end,V` and both, for each commodity, as `spec/hledger/holdings.md` says.
@@ -244,9 +260,6 @@ impl Ledger {
     /// `unsupported-syntax` finding of [`Ledger::check`], if any, or `price-both-ways` (a price of zero in a pair
     /// priced both ways).
     pub fn holdings(&self, query: &HoldingsQuery) -> Result<Vec<Holding>, Finding> {
-        if !self.parts.is_empty() {
-            return self.holdings_of_parts(query);
-        }
         let end = match &query.end {
             None => None,
             Some(text) => {
@@ -255,47 +268,56 @@ impl Ledger {
         };
         let today = Date::from_iso(&query.today)
             .ok_or_else(|| invalid_argument(Argument::Today, &query.today))?;
-        if let Some(refusal) = self.beancount_refusal() {
+        let commodity = query.commodity.as_str();
+        match &self.kind {
+            Kind::Hledger(ledger) => ledger.holdings(commodity, end, today),
+            Kind::Beancount(ledger) => ledger.holdings(commodity, end),
+            Kind::Mixed(mixed) => mixed.holdings(commodity, end, today),
+        }
+    }
+}
+
+impl Beancount {
+    fn holdings(&self, commodity: &str, end: Option<Date>) -> Result<Vec<Holding>, Finding> {
+        if let Some(refusal) = self.refusal() {
             return Err(refusal);
         }
-        if query.commodity.is_empty() {
+        if commodity.is_empty() {
             return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
         }
-        if self.beancount {
-            if let Some(refusal) = crate::beancount::both_ways_refusal(&self.price_list) {
-                return Err(refusal);
-            }
-            // `WHERE date <= D` with D the day before `end`; no day before the first one.
-            let through = match end {
-                None => None,
-                Some(end) => match end.previous_day() {
-                    Some(day) => Some(day.to_string()),
-                    None => return Ok(Vec::new()),
-                },
-            };
-            return Ok(crate::beancount::holdings(
-                &self.transactions,
-                &self.price_list,
-                &query.commodity,
-                through.as_deref(),
-            ));
+        if let Some(refusal) = crate::beancount::both_ways_refusal(&self.lists.price_list) {
+            return Err(refusal);
         }
-        if let Some((t, _)) = self
-            .transactions
-            .iter()
-            .zip(&self.exact)
-            .find(|(_, exact)| exact.cost_refused)
-        {
-            return Err(
-                Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
-                    &t.source.file,
-                    t.source.line,
-                    None,
-                ),
-            );
+        // `WHERE date <= D` with D the day before `end`; no day before the first one.
+        let through = match end {
+            None => None,
+            Some(end) => match end.previous_day() {
+                Some(day) => Some(day.to_string()),
+                None => return Ok(Vec::new()),
+            },
+        };
+        Ok(crate::beancount::holdings(
+            &self.lists.transactions,
+            &self.lists.price_list,
+            commodity,
+            through.as_deref(),
+        ))
+    }
+}
+
+impl Hledger {
+    fn holdings(
+        &self,
+        target: &str,
+        end: Option<Date>,
+        today: Date,
+    ) -> Result<Vec<Holding>, Finding> {
+        if target.is_empty() {
+            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
         }
+        self.check_costs()?;
         let mut positions: BTreeMap<(Vec<&str>, &str), Position> = BTreeMap::new();
-        for (t, exact) in self.transactions.iter().zip(&self.exact) {
+        for (t, exact) in self.lists.transactions.iter().zip(&self.exact) {
             for (p, e) in t.postings.iter().zip(&exact.postings) {
                 if p.kind != PostingKind::Regular || end.is_some_and(|end| e.date >= end) {
                     continue;
@@ -330,15 +352,10 @@ impl Ledger {
             if position.units.is_zero() && !cost.any_held() {
                 continue;
             }
-            let value = valued(
-                [(commodity, &position.units)],
-                &query.commodity,
-                &graph,
-                &mut rates,
-            )?;
+            let value = valued([(commodity, &position.units)], target, &graph, &mut rates)?;
             let cost_value = valued(
                 cost.0.iter().map(|(c, sum)| (c.as_str(), sum)),
-                &query.commodity,
+                target,
                 &graph,
                 &mut rates,
             )?;

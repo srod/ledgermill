@@ -1,9 +1,10 @@
 //! `format`: realign the posting lines of an hledger journal (`spec/hledger/format.md`).
 
 use crate::chars::is_blank;
+use crate::kind::{Beancount, Hledger};
 use crate::model::{Finding, SourceFile};
 use crate::parse::{self, PostingLayout};
-use crate::{Ledger, beancount, beancount_ledger, hledger_ledger, load};
+use crate::{Ledger, beancount, load};
 
 /// Posting lines start with this many spaces.
 const INDENT: usize = 4;
@@ -39,12 +40,14 @@ pub fn format(file: &SourceFile) -> String {
             return file.content.clone();
         };
         keep_if_same(file, beancount::realign(file, &lines), || {
-            beancount_ledger(loaded)
+            Beancount::from_loaded(loaded, 0).into()
         })
     } else {
         let mut out = parse::Output::new(file.content.len());
         parse::parse_file(0, file, &mut out);
-        keep_if_same(file, realign(file, &out.layouts), || hledger_ledger(out))
+        keep_if_same(file, realign(file, &out.layouts), || {
+            Hledger::from_parsed(out, 0).into()
+        })
     }
 }
 

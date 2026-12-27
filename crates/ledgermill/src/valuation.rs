@@ -5,27 +5,14 @@
 use crate::Ledger;
 use crate::date::Date;
 use crate::decimal::{DIVISION_PLACES, Decimal, OrdDecimal, ZeroTie};
-use crate::diagnostic::{Argument, Diagnostic, UNSUPPORTED_SYNTAX};
-use crate::model::{Amount, Finding, Posting, Severity, Transaction};
+use crate::diagnostic::{Argument, Diagnostic};
+use crate::kind::{Beancount, Hledger, Kind};
+use crate::model::{Amount, Finding, Posting, Transaction};
 use crate::parse::report_amount;
 use crate::posting::{CostKind, WrittenAmount, WrittenCost};
 use crate::prices::Graph;
 use crate::problem::Unsupported;
 use std::collections::{BTreeMap, HashMap};
-
-impl Ledger {
-    /// A Beancount ledger lists nothing when a construct was refused, so a valuation of it would
-    /// look complete and be empty: the first refusal is the answer instead.
-    pub(crate) fn beancount_refusal(&self) -> Option<Finding> {
-        if !self.beancount {
-            return None;
-        }
-        self.findings
-            .iter()
-            .find(|f| f.code == UNSUPPORTED_SYNTAX && f.severity == Severity::Error)
-            .cloned()
-    }
-}
 
 /// One amount of a posting on its way to the output: the commodity it ends in and its value
 /// at full precision.
@@ -197,9 +184,6 @@ impl Ledger {
     /// transaction `i`. The error is the first ledger's, ledgers being ordered by the position of
     /// their first file.
     pub fn value(&self, date: &str, commodity: &str) -> Result<Vec<Transaction>, Finding> {
-        if !self.parts.is_empty() {
-            return self.ask_parts(|part| part.value(date, commodity));
-        }
         let Some(date) = Date::from_iso(date) else {
             return Err(Diagnostic::InvalidArgument {
                 argument: Argument::Date,
@@ -207,27 +191,26 @@ impl Ledger {
             }
             .unlocated());
         };
-        if let Some(refusal) = self.beancount_refusal() {
-            return Err(refusal);
+        match &self.kind {
+            Kind::Hledger(ledger) => ledger.value(date, commodity),
+            Kind::Beancount(ledger) => ledger.value(date, commodity),
+            Kind::Mixed(mixed) => mixed.transactions_of_both(
+                |ledger| ledger.value(date, commodity),
+                |ledger| ledger.value(date, commodity),
+            ),
         }
+    }
+}
+
+impl Hledger {
+    fn value(&self, date: Date, commodity: &str) -> Result<Vec<Transaction>, Finding> {
         if commodity.is_empty() {
             return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
         }
-        if self.beancount {
-            if let Some(refusal) = crate::beancount::both_ways_refusal(&self.price_list) {
-                return Err(refusal);
-            }
-            return Ok(crate::beancount::value(
-                &self.transactions,
-                &self.price_list,
-                commodity,
-                &date.to_string(),
-            ));
-        }
         let graph = Graph::at(&self.prices, date);
         let mut rates = HashMap::new();
-        let mut out = Vec::with_capacity(self.transactions.len());
-        for (t, exact) in self.transactions.iter().zip(&self.exact) {
+        let mut out = Vec::with_capacity(self.lists.transactions.len());
+        for (t, exact) in self.lists.transactions.iter().zip(&self.exact) {
             let mut postings = Vec::with_capacity(t.postings.len());
             for (p, e) in t.postings.iter().zip(&exact.postings) {
                 postings.push(Posting {
@@ -241,5 +224,25 @@ impl Ledger {
             });
         }
         Ok(out)
+    }
+}
+
+impl Beancount {
+    fn value(&self, date: Date, commodity: &str) -> Result<Vec<Transaction>, Finding> {
+        if let Some(refusal) = self.refusal() {
+            return Err(refusal);
+        }
+        if commodity.is_empty() {
+            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
+        }
+        if let Some(refusal) = crate::beancount::both_ways_refusal(&self.lists.price_list) {
+            return Err(refusal);
+        }
+        Ok(crate::beancount::value(
+            &self.lists.transactions,
+            &self.lists.price_list,
+            commodity,
+            &date.to_string(),
+        ))
     }
 }
