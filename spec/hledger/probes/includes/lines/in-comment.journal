@@ -1,0 +1,6 @@
+comment
+include absent.journal
+end comment
+2026-05-03 parent
+    assets:box  1,000 EUR
+    income:gift

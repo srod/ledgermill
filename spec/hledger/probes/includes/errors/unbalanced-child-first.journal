@@ -1,0 +1,4 @@
+include unbalanced-late.journal
+2026-05-01 unbalanced
+    assets:jar  1 EUR
+    income:gift  -2 EUR

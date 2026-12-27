@@ -1,0 +1,6 @@
+2026-05-02 swap
+    equity:x  -11 USD
+    equity:x  10 EUR
+    assets:dollars  11 USD @@ 10 EUR
+    assets:euros  -10 EUR
+account equity:x  ; type: V
