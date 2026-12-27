@@ -1,0 +1,9 @@
+2026-04-08 Before empty glob
+    assets:cash  1 EUR
+    equity:float
+
+include no-match-*.journal
+
+2026-04-08 After empty glob
+    assets:cash  1 EUR
+    equity:float

@@ -1,0 +1,9 @@
+2026-04-08 Before include
+    assets:cash  1 EUR
+    equity:float
+
+include branch/entry.journal
+
+2026-04-08 After include
+    assets:cash  1 EUR
+    equity:float

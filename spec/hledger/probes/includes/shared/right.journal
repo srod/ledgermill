@@ -1,0 +1,5 @@
+2026-04-08 Right branch
+    assets:cash  1 EUR
+    equity:float
+
+include receipt.journal

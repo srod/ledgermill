@@ -1,0 +1,17 @@
+Y 2031
+decimal-mark .
+D 1.00 EUR
+alias parent:receipt = parent:Till
+apply account parent
+
+4/8 Parent before include
+    receipt  1,250
+    equity:float
+
+include child.journal
+
+4/8 Parent after include
+    receipt  1,250
+    equity:float
+
+end apply account

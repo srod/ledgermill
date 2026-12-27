@@ -1,0 +1,5 @@
+; Child balance assertion
+
+2026-04-08 Receipt with incorrect balance
+    assets:cash  1 EUR = 9 EUR
+    equity:float

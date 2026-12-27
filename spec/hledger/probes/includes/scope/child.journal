@@ -1,0 +1,18 @@
+4/8 Child before directives
+    receipt  1,250
+    equity:float
+
+Y 2032
+decimal-mark ,
+D 1,00 USD
+alias parent:receipt = parent:Drawer
+
+4/8 Child after directives
+    receipt  1,250
+    equity:float
+
+apply account child
+
+4/8 Child under nested account
+    receipt  1,250
+    equity:float

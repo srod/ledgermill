@@ -1,0 +1,11 @@
+; Child of main
+
+2026-04-08 Before nested include
+    assets:cash  1 EUR
+    equity:float
+
+include ./deep/part.journal
+
+2026-04-08 After nested include
+    assets:cash  1 EUR
+    equity:float

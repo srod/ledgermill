@@ -1,0 +1,9 @@
+; Child of branch/entry.journal
+
+2026-04-07 Nested earlier date
+    assets:cash  1 EUR
+    equity:float
+
+2026-04-08 Nested same date
+    assets:cash  1 EUR
+    equity:float
