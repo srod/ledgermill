@@ -68,10 +68,12 @@ impl Ledger {
         }
     }
 
-    /// Transactions in the order the reference tool prints them: by date, then source order.
+    /// Transactions in the order the reference tool prints them: by date, then source order. For
+    /// hledger, source order is the order read: each included file where its directive stands.
     ///
     /// A set of several ledgers (see [`load`]): by date, then the position in `files` of the
-    /// transaction's file, then the order of its own ledger.
+    /// transaction's file, then the order of its own ledger. A file read through an `include`
+    /// takes the position of the file its reading started from.
     pub fn transactions(&self) -> &[Transaction] {
         &self.lists().transactions
     }
@@ -82,8 +84,8 @@ impl Ledger {
     /// the files were read; the postings of a transaction as written; the commodities of a
     /// posting in code point order (spec/hledger/postings-flat.md). A transaction with a line that
     /// was refused, or that was dropped, gives no rows, as in `transactions()`. A set of several
-    /// ledgers: by date, then the position in `files` of the posting's file, then the order of its
-    /// own ledger.
+    /// ledgers: by date, then the position in `files` of the posting's file (of its start, as in
+    /// `transactions()`), then the order of its own ledger.
     pub fn postings(&self) -> &[FlatPosting] {
         &self.postings
     }
@@ -91,7 +93,8 @@ impl Ledger {
     /// The `P` directives of the files, as `hledger prices` lists them (hledger only).
     ///
     /// Sorted by date; directives with the same date stay in the order they were read, which is
-    /// the files as given, each from top to bottom (spec/hledger/prices-list.md). Prices are not
+    /// the starting files as given (see [`load`]), each from top to bottom with its included files
+    /// where their directives stand (spec/hledger/prices-list.md). Prices are not
     /// taken from the transactions. A directive whose rate is followed by a price, a lot or a label
     /// is refused with an `unsupported-syntax` finding (`price-annotation`) and not listed.
     ///
@@ -102,8 +105,8 @@ impl Ledger {
     /// `unsupported-syntax` finding: a Beancount file with a refused construct lists nothing.
     ///
     /// A set of several ledgers (see [`load`]): by date, then the position in `files` of the
-    /// directive's file, then the order of its own ledger. The Beancount ledger's own order is the
-    /// price table's: date, line, file.
+    /// directive's file (of its start, as in `transactions()`), then the order of its own ledger.
+    /// The Beancount ledger's own order is the price table's: date, line, file.
     pub fn prices(&self) -> &[PriceDirective] {
         &self.lists().price_list
     }
@@ -111,15 +114,17 @@ impl Ledger {
     /// Problems found while loading, in the order the reference tool meets them, which is not line
     /// order: the first error is therefore the reference's first error.
     ///
-    /// hledger: file by file, as given (hledger stops at the first file that has an error). In a
-    /// file: what the lines gave (`parse-error`, `unsupported-syntax`), in line order; then the
+    /// hledger: tree by tree, a tree being a starting file and the files it includes (see
+    /// [`load`]; hledger stops at the first error). In a tree: what the lines gave (`parse-error`,
+    /// `unsupported-syntax`, `include-not-found`, `include-outside-set`, `include-cycle`), in the
+    /// order read, each on its own file and line; then the
     /// problems of the transactions without a balance assignment (`unbalanced-transaction`), in
-    /// file order; then the walk over the postings by date, ties by position in the file
+    /// the order read; then the walk over the postings by date, ties in the order read
     /// (spec/hledger/assertion-failures.md): the `assertion-failed` findings of plain postings
     /// and, for a transaction with an assignment, taken as a block at its date, its
     /// `assignment-with-posting-date`, its `assertion-failed` and then its own
-    /// `unbalanced-transaction`. A file with a line that was not read is not walked, as its
-    /// balances would be wrong. A `=` or `~` rule is read and left out, with an `ignored-syntax`
+    /// `unbalanced-transaction`. A tree with a line or a file that was not read is not walked, as
+    /// its balances would be wrong. A `=` or `~` rule is read and left out, with an `ignored-syntax`
     /// warning on its header line (`automated-rule`, `periodic-rule`), in line order with the
     /// errors of that file; it never changes the verdict (spec/hledger/rules-ignored.md).
     ///
@@ -129,7 +134,8 @@ impl Ledger {
     /// (`ignored-syntax`) comes before the errors.
     ///
     /// A set of several ledgers (see [`load`]): each ledger's findings in the order above, stable-sorted
-    /// by the position in `files` of the finding's `file` (a finding whose file is not in the set
+    /// by the position in `files` of the finding's `file`, or of the file its hledger tree started
+    /// from (a finding whose file is not in the set
     /// takes the position of its ledger's first file), so a ledger's own order is kept within a file.
     /// The Beancount ledger's findings stay one block in its own order, placed by the file of its
     /// first finding.
@@ -170,7 +176,10 @@ impl From<Loaded<Beancount>> for Ledger {
 /// files together are one ledger, read in the order given (an `include` is still refused): `open` and
 /// `close`, pads, balance assertions and prices apply across them; the first is the root, and only
 /// its options and `plugin` lines count, for all the files. All the hledger files together are
-/// one ledger. With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
+/// one ledger: an `include` or `!include` of a literal path is read from the files given, never
+/// from disk, the path taken from the including file, and each file is read once. Reading starts
+/// from the files no other includes, in the order given (spec/includes.md). Wildcards are still
+/// refused. With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
 /// ties by the position of the item's file in `files`, then in the order of its own ledger;
 /// `check()` lists each ledger's findings sorted by the position of their file in `files`;
 /// `at_cost`, `value` and `holdings` are answered by each ledger and combined (see their docs).

@@ -1,6 +1,8 @@
 # Includes in a supplied file set
 
-**Target behaviour, not shipped.** The current loader still refuses includes. The
+**Partly shipped.** The loader reads literal hledger `include` and `!include` as written here.
+It still refuses hledger wildcards and every Beancount include (`unsupported-syntax`, construct
+`include`): what this note says about them is the target. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
 
@@ -45,6 +47,11 @@ in any spelling, is `include-cycle`. hledger [skips that line](hledger/includes.
 and reads the rest. A wildcard that matches its own file skips it, as hledger does, and is not
 `include-not-found` when that was the only match.
 
+A target whose path ends in `/`, `.` or `..` names a directory and is `include-not-found`.
+`..` is worked out from the path alone: hledger refuses `gone/../part.journal` when there is no
+`gone` directory, and ledgermill reads `part.journal`. Any target that starts with `~` is
+`include-outside-set` (hledger refuses `~name`).
+
 ## hledger wildcards
 
 Measured behaviour is in [the reference note](hledger/includes.md#wildcards). Targets are matched
@@ -79,7 +86,9 @@ Dot files under `**` are settled: they do not match.
 A target with no prefix, or with `journal:`, is read as a journal whatever its extension, except
 that without the prefix `.csv`, `.tsv`, `.ssv`, `.rules`, `.timeclock` and `.timedot` (any case)
 are refused with `unsupported-syntax`. So are the prefixes `csv:`, `tsv:`, `ssv:`, `rules:`,
-`timeclock:` and `timedot:`. Any other `name:` is part of the file name.
+`timeclock:` and `timedot:`. Any other `name:` is part of the file name. The finding is on the
+directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timeclock` or
+`timedot`, and the named file is not read by itself.
 
 ## hledger scope across files
 

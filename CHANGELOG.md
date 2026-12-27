@@ -6,7 +6,17 @@ All notable changes to ledgermill are written here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hledger: `include` and `!include` of a literal path are read from the files given to `load`. All the hledger files
+  of a set are one ledger, each file counted once, and the files no other includes are where reading starts. New
+  findings `include-not-found`, `include-outside-set` and `include-cycle`. Wildcards are still refused, as are
+  Beancount includes. See `spec/includes.md`.
+
 ### Fixed
+
+- hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.
+  The transaction was called unbalanced.
 
 - `@ledgermill/wasm`: the wasm no longer holds file paths of the machine that built it, such as its user name and
   folder layout. The package is built with Rust 1.101.0; `rust-version` stays 1.88.
