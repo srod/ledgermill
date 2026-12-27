@@ -103,8 +103,9 @@ impl<'a> Iterator for Lines<'a> {
                 }
                 continue;
             }
+            // A directive starts at column 0; most lines are postings, and are not looked into.
             // A carriage return inside a line is the parser's to refuse.
-            if !text.contains('\r') {
+            if !text.starts_with([' ', '\t']) && !text.contains('\r') {
                 let (word, rest) = split_directive(text);
                 match word {
                     "comment" if trim_blank(rest).is_empty() => {

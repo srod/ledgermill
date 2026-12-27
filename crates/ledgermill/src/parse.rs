@@ -459,20 +459,25 @@ impl<'a> TreeParser<'_, 'a> {
 
     /// Reads the current file up to the next file it includes that has to be read, if any.
     fn advance(&mut self, frame: &mut Frame) -> Option<usize> {
-        loop {
+        // Kept out of the frame while lines are read, which is faster.
+        let mut state = std::mem::replace(&mut frame.state, State::Top);
+        let child = 'read: loop {
             for target in frame.matches.by_ref() {
                 if let Some(child) = self.take(frame.include_line, target) {
-                    return Some(child);
+                    break 'read Some(child);
                 }
             }
-            let item = frame.lines.next()?;
-            let state = std::mem::replace(&mut frame.state, State::Top);
+            let Some(item) = frame.lines.next() else {
+                break None;
+            };
             if let Item::Include { line, rest } = item {
                 frame.include_line = line;
                 frame.matches = self.include(line, rest).into_iter();
             }
-            frame.state = self.item(state, item);
-        }
+            state = self.item(state, item);
+        };
+        frame.state = state;
+        child
     }
 
     fn file(&self) -> &'a SourceFile {
