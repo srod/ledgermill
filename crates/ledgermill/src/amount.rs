@@ -7,15 +7,16 @@ use crate::decimal::Decimal;
 use crate::number::{Mark, read_number};
 use crate::problem::{Parsed, invalid};
 use std::collections::HashMap;
+use std::rc::Rc;
 
-/// What a file has declared about numbers so far (`decimal-mark`, `commodity`, `D`). Directives
-/// only affect the lines after them, in their own file.
+/// What has been declared about numbers so far (`decimal-mark`, `commodity`, `D`). Directives
+/// only affect the lines after them; which of them outlast an included file is the parser's rule.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Styles {
     pub decimal_mark: Option<Mark>,
     pub commodity_marks: HashMap<String, Mark>,
     /// `D`: the commodity of amounts written without one, and the mark of its sample amount.
-    pub default_commodity: Option<(String, Option<Mark>)>,
+    pub default_commodity: Option<(Rc<str>, Option<Mark>)>,
     /// The decimal places of `D`'s sample amount: a `P` rate with no commodity is listed with at
     /// least as many.
     pub default_places: u32,
@@ -112,7 +113,7 @@ pub(crate) fn read_amount(
     let named = symbol.is_some();
     let commodity = match (symbol, &styles.default_commodity, default) {
         (Some(symbol), _, _) => symbol,
-        (None, Some((symbol, _)), Default::Apply) => symbol.clone(),
+        (None, Some((symbol, _)), Default::Apply) => symbol.to_string(),
         (None, _, _) => String::new(),
     };
     let number = raw.settle(styles.mark_for(&commodity), styles.shape_only)?;

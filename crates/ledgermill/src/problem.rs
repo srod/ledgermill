@@ -6,6 +6,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsupported {
     Include,
+    /// Reading files again has cost more than the budget of the load allows.
+    IncludeLimit,
     /// A date without a year and no `Y` directive: the reference tool uses the current year.
     DateWithoutYear,
     /// A carriage return inside a line.
@@ -64,6 +66,7 @@ impl Unsupported {
     pub(crate) fn id(self) -> &'static str {
         match self {
             Unsupported::Include => "include",
+            Unsupported::IncludeLimit => "include-limit",
             Unsupported::DateWithoutYear => "date-without-year",
             Unsupported::ControlCharacter => "control-character",
             Unsupported::NumberTooLarge => "number-too-large",
@@ -96,6 +99,9 @@ impl Unsupported {
     pub(crate) fn message(self) -> &'static str {
         match self {
             Unsupported::Include => "Including other files is not supported.",
+            Unsupported::IncludeLimit => {
+                "Including the same files again this often is too much to handle."
+            }
             Unsupported::DateWithoutYear => {
                 "A date without a year needs a Y directive before it to be read here."
             }

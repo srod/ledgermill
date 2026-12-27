@@ -1,0 +1,6 @@
+; A wildcard include reads other files: ledgermill refuses it (include) for now.
+include include-targe*.journal
+
+2026-01-02 after
+    a  1 EUR
+    b

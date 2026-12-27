@@ -44,7 +44,8 @@ pub fn format(file: &SourceFile) -> String {
         })
     } else {
         let mut out = parse::Output::new(file.content.len());
-        parse::parse_file(0, file, &mut out);
+        // A set of one: what it includes is not there, as when the result is loaded again.
+        parse::parse_files(&[file], &mut out);
         keep_if_same(file, realign(file, &out.layouts), || {
             Hledger::from_parsed(out, 0).into()
         })

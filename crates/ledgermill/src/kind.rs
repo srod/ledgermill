@@ -10,6 +10,7 @@ use crate::model::{
     AccountRoots, Finding, FlatPosting, PriceDirective, Quantity, Severity, SourceFile, Transaction,
 };
 use crate::{beancount, parse, prices};
+use foldhash::HashMap;
 
 #[derive(Debug)]
 pub(crate) enum Kind {
@@ -89,22 +90,28 @@ pub(crate) struct Loaded<L> {
     pub ledger: L,
     pub postings: Vec<FlatPosting>,
     pub first_file: usize,
+    /// For each file read through an `include`, the name of the file its tree starts from,
+    /// whose place in the set its items take. Empty for Beancount.
+    pub starts: HashMap<String, String>,
 }
 
 impl Hledger {
     pub fn load(files: &[&SourceFile], first_file: usize) -> Loaded<Hledger> {
         let mut out = parse::Output::new(files.iter().map(|f| f.content.len()).sum());
-        for (index, file) in files.iter().enumerate() {
-            parse::parse_file(index, file, &mut out);
-        }
-        Hledger::from_parsed(out, first_file)
+        let children = parse::parse_files(files, &mut out);
+        let mut loaded = Hledger::from_parsed(out, first_file);
+        loaded.starts = children
+            .into_iter()
+            .map(|(file, start)| (files[file].name.clone(), files[start].name.clone()))
+            .collect();
+        loaded
     }
 
     /// The ledger of parsed hledger files.
     pub fn from_parsed(mut out: parse::Output, first_file: usize) -> Loaded<Hledger> {
-        // The sort is stable: same date keeps file order, then line order. Findings stay in the
-        // order they were made in, which is hledger's: file by file; in each file what the lines
-        // gave, the problems of plain transactions, then the walk's.
+        // The sort is stable: same date keeps the order read. Findings stay in the order they
+        // were made in, which is hledger's: tree by tree; in each what the lines gave, the
+        // problems of plain transactions, then the walk's.
         out.transactions.sort_by_key(|(_, _, _, date)| *date);
         let count = out.transactions.len();
         let row_count = out
@@ -147,6 +154,7 @@ impl Hledger {
             },
             postings,
             first_file,
+            starts: HashMap::default(),
         }
     }
 }
@@ -169,6 +177,7 @@ impl Beancount {
             },
             postings: loaded.postings,
             first_file,
+            starts: HashMap::default(),
         }
     }
 
@@ -191,7 +200,7 @@ impl Mixed {
         hledger: Loaded<Hledger>,
         beancount: Loaded<Beancount>,
     ) -> (Mixed, Vec<FlatPosting>) {
-        let positions = file_positions(files);
+        let positions = file_positions(files, &hledger.starts);
         let first = if beancount.first_file < hledger.first_file {
             Format::Beancount
         } else {
@@ -268,12 +277,21 @@ impl Mixed {
     }
 }
 
-/// Position in `files` of the first file with each name.
-fn file_positions(files: &[SourceFile]) -> foldhash::HashMap<&str, usize> {
-    let mut positions = foldhash::HashMap::default();
+/// Where each name stands in the mix: the position in `files` of the first file with that name,
+/// or, for a file read through an `include`, that of the start of its tree.
+fn file_positions<'a>(
+    files: &'a [SourceFile],
+    starts: &'a HashMap<String, String>,
+) -> HashMap<&'a str, usize> {
+    let mut positions = HashMap::default();
     for (at, file) in files.iter().enumerate() {
         positions.entry(file.name.as_str()).or_insert(at);
     }
+    let children: Vec<(&str, usize)> = starts
+        .iter()
+        .filter_map(|(file, start)| Some((file.as_str(), *positions.get(start.as_str())?)))
+        .collect();
+    positions.extend(children);
     positions
 }
 
@@ -281,7 +299,7 @@ fn file_positions(files: &[SourceFile]) -> foldhash::HashMap<&str, usize> {
 /// Each side is `(position of the ledger's first file, its items)`, and `key` gives the
 /// `(date, file)` of an item. The sort is stable, so the rest of the order is each ledger's own.
 fn merged_order<T>(
-    positions: &foldhash::HashMap<&str, usize>,
+    positions: &HashMap<&str, usize>,
     first: Format,
     hledger: (usize, &[T]),
     beancount: (usize, &[T]),
@@ -327,7 +345,7 @@ fn interleave<T>(order: &[(Format, usize)], hledger: Vec<T>, beancount: Vec<T>) 
 /// The findings of both ledgers, each given as `(position of its first file, its findings)`,
 /// sorted by the position of their file.
 fn merged_findings(
-    positions: &foldhash::HashMap<&str, usize>,
+    positions: &HashMap<&str, usize>,
     first: Format,
     hledger: (usize, &[Finding]),
     beancount: (usize, &[Finding]),
