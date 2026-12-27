@@ -5,9 +5,7 @@
 /// accepts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsupported {
-    Include,
-    /// An hledger wildcard of a form whose matches ledgermill does not work out; on the wire the
-    /// same construct as `Include`.
+    /// An hledger wildcard of a form whose matches ledgermill does not work out.
     IncludePattern,
     /// Matching wildcards, or reading files again, has cost more than the budget of the load
     /// allows.
@@ -69,7 +67,7 @@ pub(crate) enum Unsupported {
 impl Unsupported {
     pub(crate) fn id(self) -> &'static str {
         match self {
-            Unsupported::Include | Unsupported::IncludePattern => "include",
+            Unsupported::IncludePattern => "include",
             Unsupported::IncludeLimit => "include-limit",
             Unsupported::DateWithoutYear => "date-without-year",
             Unsupported::ControlCharacter => "control-character",
@@ -102,7 +100,6 @@ impl Unsupported {
 
     pub(crate) fn message(self) -> &'static str {
         match self {
-            Unsupported::Include => "Including other files is not supported.",
             Unsupported::IncludePattern => "This form of wildcard is not supported.",
             Unsupported::IncludeLimit => "These includes are too much work to handle.",
             Unsupported::DateWithoutYear => {

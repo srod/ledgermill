@@ -1,8 +1,8 @@
 //! Reading the raw text around the parser: line numbers, and the lines that are refused before
-//! the parser sees them (it would read the filesystem for `include`, and a few number
-//! expressions would make it panic).
+//! the parser sees them. Includes are resolved separately from the disk-aware parser.
 
 use super::expr::{self, Expressions};
+use super::includes::Directive;
 use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
 use crate::diagnostic::{BookingReason, Diagnostic};
@@ -255,7 +255,8 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
 
 /// What `prescan` found: the lines to refuse, the plugins asked for (one entry per `plugin` line, in
 /// line order) and what the `name_*` options did.
-pub(super) struct Prescan {
+pub(super) struct Prescan<'a> {
+    pub includes: Vec<Directive<'a>>,
     pub refusals: Vec<Refusal>,
     pub plugins: Vec<Plugin>,
     /// The names of the account roots, line by line.
@@ -265,7 +266,8 @@ pub(super) struct Prescan {
 }
 
 /// Lines to refuse, found without the parser.
-pub(super) fn prescan(text: &str) -> Prescan {
+pub(super) fn prescan(text: &str) -> Prescan<'_> {
+    let mut includes = Vec::new();
     let mut out = Vec::new();
     let mut asked: Vec<Plugin> = Vec::new();
     let mut roots = Roots::new();
@@ -286,7 +288,12 @@ pub(super) fn prescan(text: &str) -> Prescan {
         let refuse = |diagnostic| Refusal { line, diagnostic };
         let unsupported = |construct| refuse(Diagnostic::unsupported(construct));
         if !was_in_string && starts_with_keyword(raw, "include") {
-            out.push(unsupported(Unsupported::Include));
+            if let Some(include) = raw
+                .strip_prefix("include")
+                .and_then(|rest| Directive::read(line, rest))
+            {
+                includes.push(include);
+            }
         } else if !was_in_string && starts_with_keyword(raw, "plugin") {
             // Any configuration string makes the reference fail to apply the plugin.
             match plugin_line(from_line) {
@@ -350,6 +357,7 @@ pub(super) fn prescan(text: &str) -> Prescan {
         }
     }
     Prescan {
+        includes,
         refusals: out,
         plugins: asked,
         roots,
@@ -1256,7 +1264,8 @@ fn superseded_options(text: &str) -> HashSet<usize> {
 /// capital-letter flags get the parser's quote (`P` becomes `'P`), and `{{ total }}` becomes
 /// `{# total}`. Both are accepted by the reference tool (spec/beancount/header-flags.md,
 /// spec/beancount/lots-costs.md).
-pub(super) fn normalize(text: &str) -> Normalized {
+pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
+    let mut includes = includes.iter().peekable();
     let mut out = String::with_capacity(text.len() + 16);
     let mut expressions = Expressions::default();
     let mut negative_tolerance = HashSet::new();
@@ -1290,12 +1299,17 @@ pub(super) fn normalize(text: &str) -> Normalized {
                 plugin_line(body),
                 PluginLine::Named { module, config: false } if plugins::named(module).is_some()
             );
-        if !was_in_string
-            && (is_margin_comment(body)
+        let accepted_include = includes
+            .next_if(|i| usize::try_from(i.line).ok() == Some(index + 1))
+            .is_some();
+        if accepted_include
+            || (!was_in_string
+                && (is_margin_comment(body)
+                || (is_comment_at_margin(body) && body.contains("include"))
                 // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
                 || (end.starts_with('\r') && matches!(body, "*" | "#"))
                 || superseded.contains(&index)
-                || accepted_plugin)
+                || accepted_plugin))
         {
             out.push_str(bom);
             out.push(';');

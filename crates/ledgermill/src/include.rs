@@ -100,7 +100,7 @@ struct Place {
 
 /// `path` without empty and `.` components, `..` taking back the component before it. A `..`
 /// with nothing to take back stays in a relative path.
-fn normalise(path: &str) -> String {
+pub(crate) fn normalise(path: &str) -> String {
     let absolute = path.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
@@ -374,8 +374,23 @@ fn dot_name(name: &str) -> bool {
     name.starts_with('.') && !matches!(name, "." | "..")
 }
 
+/// The components of the directory `file` is in.
+pub(crate) fn directory(file: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = file.split('/').filter(|p| !p.is_empty()).collect();
+    parts.pop();
+    parts
+}
+
+/// Takes a `..`, unless that leaves the set.
+pub(crate) fn climb(parts: &mut Vec<&str>) -> Result<(), Failure> {
+    match parts.pop() {
+        Some(dir) if dir != ".." => Ok(()),
+        _ => Err(Failure::OutsideSet),
+    }
+}
+
 /// A path that ends in `/`, `.` or `..` names a directory.
-fn names_directory(path: &str) -> bool {
+pub(crate) fn names_directory(path: &str) -> bool {
     matches!(path.rsplit('/').next(), Some("" | "." | ".."))
 }
 

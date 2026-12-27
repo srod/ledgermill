@@ -17,6 +17,7 @@ mod check_commodity;
 mod expr;
 mod figure;
 mod implicit_prices;
+mod includes;
 mod lima;
 mod noduplicates;
 mod plain;
@@ -218,14 +219,14 @@ fn flatten<'a>(
 /// The refusal of a ledger whose repeated `plugin` lines would report too many errors: what was
 /// found so far stays, with the refusal, in the order of a refused set.
 fn too_many(
-    files: &[&SourceFile],
+    manifest: &[&SourceFile],
+    root_name: &str,
     mut findings: Vec<Finding>,
     construct: Unsupported,
     roots: AccountRoots,
 ) -> Loaded {
-    let root_name = files.first().map_or("", |f| f.name.as_str());
     findings.push(Diagnostic::unsupported(construct).at(root_name, 0, None));
-    let ranks = ranks(files);
+    let ranks = ranks(manifest);
     findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
     nothing_but(findings, roots)
 }
@@ -254,47 +255,67 @@ pub(crate) fn load_with_amount_lines(file: &SourceFile) -> Loaded {
     load_for(&[file], true)
 }
 
-fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
-    let mut findings = Vec::new();
-
-    // Lines refused before the parser runs: it would look for included files on disk, and a
-    // few numbers would stop it. A refusal in any file refuses the ledger: what the other files
-    // would give next to it is not the answer.
-    let mut root_plugins: Vec<Plugin> = Vec::new();
-    let mut root_names = AccountRoots::default();
-    // Each file is read with its own names for the roots, and the ledger's are the root file's.
-    let mut file_roots = Vec::with_capacity(files.len());
-    for (at, file) in files.iter().enumerate() {
-        let prescan = text::prescan(&file.content);
-        if at == 0 {
-            root_plugins = prescan.plugins.clone();
-            root_names = prescan.roots.finished();
+fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
+    let mut scans: Vec<_> = manifest
+        .iter()
+        .map(|file| text::prescan(&file.content))
+        .collect();
+    let has_includes = scans.iter().any(|scan| !scan.includes.is_empty());
+    let (discovery, root_at, mut findings) = if has_includes {
+        match includes::discovery_order(manifest, &scans) {
+            Ok(order) => {
+                let root = order.first().copied();
+                (Some(order), root, Vec::new())
+            }
+            Err(invalid) => (None, invalid.root, invalid.findings),
         }
-        file_roots.push((prescan.roots, prescan.bad_root_names));
+    } else {
+        (None, Some(0), Vec::new())
+    };
+    let walk_files = discovery.as_ref().map(|order| {
+        order
+            .iter()
+            .map(|&index| manifest[index])
+            .collect::<Vec<_>>()
+    });
+    let files = walk_files.as_deref().unwrap_or(manifest);
+    let scan_at = |index| discovery.as_ref().map_or(index, |order| order[index]);
+    let include_failure = !findings.is_empty();
+    // A refusal in any file refuses the ledger: what the other files would give next to it is
+    // not the answer.
+    for (file, scan) in manifest.iter().zip(&mut scans) {
         findings.extend(
-            prescan
-                .refusals
-                .into_iter()
+            scan.refusals
+                .drain(..)
                 .map(|r| r.diagnostic.at(&file.name, r.line, None)),
         );
     }
+    let root = root_at.and_then(|index| scans.get(index));
+    let root_name = files.first().map_or("", |file| file.name.as_str());
+    let root_names = root.map_or_else(AccountRoots::default, |scan| scan.roots.finished());
     if !findings.is_empty() {
+        if include_failure {
+            let ranks = ranks(manifest);
+            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+        }
         return nothing_but(findings, root_names);
     }
+    let root_plugins = root.map_or(&[][..], |scan| scan.plugins.as_slice());
     let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
-    let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
-    let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
-    let sale_runs = plugins::lines_of(&root_plugins, Plugin::SellGains);
-    let commodity_runs = plugins::lines_of(&root_plugins, Plugin::CheckCommodity);
+    let implicit_runs = plugins::lines_of(root_plugins, Plugin::ImplicitPrices);
+    let duplicate_runs = plugins::lines_of(root_plugins, Plugin::NoDuplicates);
+    let sale_runs = plugins::lines_of(root_plugins, Plugin::SellGains);
+    let commodity_runs = plugins::lines_of(root_plugins, Plugin::CheckCommodity);
 
     let mut reads = Vec::with_capacity(files.len());
-    for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
-        match lima::read(&file.content, bad_names, duplicate_runs > 0) {
+    for (index, file) in files.iter().enumerate() {
+        let scan = &scans[scan_at(index)];
+        match lima::read(&file.content, scan, duplicate_runs > 0) {
             Ok(read) => reads.push(read),
             Err(issues) => findings.extend(
                 issues
                     .into_iter()
-                    .map(|i| parse_finding(&file.name, i, roots)),
+                    .map(|i| parse_finding(&file.name, i, &scan.roots)),
             ),
         }
     }
@@ -306,8 +327,8 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // prices on units left out are reported first, as the reference reports what it cannot read
     // and what it meets as it reads, before it checks anything: in file order within a file.
     let mut negative: HashSet<(usize, u32)> = HashSet::default();
-    for (index, ((file, read), (roots, _))) in files.iter().zip(&reads).zip(&file_roots).enumerate()
-    {
+    for (index, (file, read)) in files.iter().zip(&reads).enumerate() {
+        let roots = &scans[scan_at(index)].roots;
         let mut early: Vec<(u32, Finding)> = read
             .errors
             .iter()
@@ -518,7 +539,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     if refused {
         // A partial answer would look complete, and the later checks would run on it.
         // This finding order is ledgermill's own: the reference is not compared on refused sets.
-        let ranks = ranks(files);
+        let ranks = ranks(manifest);
         findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
         return nothing_but(findings, root_names);
     }
@@ -556,7 +577,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .unwrap_or(0);
         let Some(duplicates) = noduplicates::find(compared, per_run) else {
             let construct = Unsupported::NoDuplicatesLimit;
-            return too_many(files, findings, construct, root_names);
+            return too_many(manifest, root_name, findings, construct, root_names);
         };
         duplicate_findings = duplicates
             .iter()
@@ -576,7 +597,13 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
     }
     if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
-        return too_many(files, findings, Unsupported::SellGainsLimit, root_names);
+        return too_many(
+            manifest,
+            root_name,
+            findings,
+            Unsupported::SellGainsLimit,
+            root_names,
+        );
     }
     let sale_findings: Vec<Finding> = mismatches
         .iter()
@@ -596,7 +623,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         let missing = uses.missing();
         if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
             let construct = Unsupported::CheckCommodityLimit;
-            return too_many(files, findings, construct, root_names);
+            return too_many(manifest, root_name, findings, construct, root_names);
         }
         // No file of the journal holds these, as in the reference.
         commodity_findings = missing
@@ -611,12 +638,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
     }
     let price_findings =
-        match unique_prices::findings_by_line(&root_plugins, &items, implicit.as_ref(), files) {
+        match unique_prices::findings_by_line(root_plugins, &items, implicit.as_ref(), files) {
             Ok(found) => found,
-            Err(construct) => return too_many(files, findings, construct, root_names),
+            Err(construct) => {
+                return too_many(manifest, root_name, findings, construct, root_names);
+            }
         };
     let mut price_lines = price_findings.into_iter();
-    for plugin in &root_plugins {
+    for plugin in root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
@@ -637,14 +666,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         .iter()
         .map(|p| padding_transaction(name_of(p.at), p))
         .collect();
-    let ranks = ranks(files);
+    let ranks = ranks(manifest);
     let implied = match implicit {
         None => Vec::new(),
         Some(run) => match run.repeated(implicit_runs) {
             Some(implied) => implied,
             None => {
                 let construct = Unsupported::ImplicitPricesLimit;
-                return too_many(files, findings, construct, root_names);
+                return too_many(manifest, root_name, findings, construct, root_names);
             }
         },
     };
@@ -652,7 +681,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // finding" without looking through them.
     let amount_lines = reads
         .first()
-        .filter(|_| with_amount_lines)
+        .filter(|_| with_amount_lines && !has_includes)
         .map(amount_lines);
     let prices = listed_prices(files, &reads, &implied);
     // What reading and booking held is not needed any more. The flat rows built next stay in the

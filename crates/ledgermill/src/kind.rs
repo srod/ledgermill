@@ -181,13 +181,21 @@ impl Beancount {
         }
     }
 
-    /// A Beancount ledger lists nothing when a construct was refused, so an answer from it would
-    /// look complete and be empty: the first refusal is the answer instead.
+    /// A refusal or a failed include leaves no Beancount ledger to value.
     pub fn refusal(&self) -> Option<Finding> {
         self.lists
             .findings
             .iter()
-            .find(|f| f.code == UNSUPPORTED_SYNTAX && f.severity == Severity::Error)
+            .find(|f| {
+                f.severity == Severity::Error
+                    && matches!(
+                        f.code.as_str(),
+                        UNSUPPORTED_SYNTAX
+                            | "include-not-found"
+                            | "include-outside-set"
+                            | "include-cycle"
+                    )
+            })
             .cloned()
     }
 }

@@ -28,18 +28,12 @@ fn refused(name: &str, content: &str, line: u32, construct: &str) {
 }
 
 #[test]
-fn other_plugins_include_and_unchecked_options_are_refused() {
+fn other_plugins_and_unchecked_options_are_refused() {
     refused(
         "p.beancount",
         include_str!("../../../spec/beancount/probes/refused/plugin-unknown-module.beancount"),
         1,
         "plugin",
-    );
-    refused(
-        "i.beancount",
-        include_str!("../../../spec/beancount/probes/refused/include.beancount"),
-        1,
-        "include",
     );
     let tolerance =
         include_str!("../../../spec/beancount/probes/refused/option-tolerance.beancount");
