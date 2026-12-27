@@ -152,9 +152,11 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 to. hledger rejects it too.
 
 `unsupported-syntax` (error): the line uses something ledgermill does not read yet.
-`details.construct` names it: `include` (an hledger wildcard, or a Beancount include),
+`details.construct` names it: `include` (an hledger wildcard of a form that is
+[refused](includes.md#hledger-wildcards), or a Beancount include),
 `include-limit` (naming files that were already read has applied their declarations more often than a budget of
-256 KiB plus 16 bytes per input byte allows), `date-without-year`, `control-character`,
+256 KiB plus 16 bytes per input byte allows, or matching the wildcards of the load has looked at more than a budget
+of 4 MiB plus 16 bytes per input byte of paths and pattern steps), `date-without-year`, `control-character`,
 `number-too-large`, `conversion-postings`, `price-annotation` (a `P` line whose rate is followed by a price, a
 lot or a label), `period-expression` (a period expression in a `~` rule
 that the notes cannot settle), `alias-too-large` (a regex alias whose compiled pattern needs more than 64 KiB,

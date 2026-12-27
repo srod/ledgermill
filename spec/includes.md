@@ -1,7 +1,7 @@
 # Includes in a supplied file set
 
-**Partly shipped.** The loader reads literal hledger `include` and `!include` as written here.
-It still refuses hledger wildcards and every Beancount include (`unsupported-syntax`, construct
+**Partly shipped.** The loader reads hledger `include` and `!include`, literal and wildcard, as
+written here. It still refuses every Beancount include (`unsupported-syntax`, construct
 `include`): what this note says about them is the target. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
@@ -59,27 +59,42 @@ against supplied hledger files; a directory is only a prefix of their paths.
 
 Supported:
 
-- `*` and `?` within one component, and classes of two or more listed characters, ranges and
-  negations. None matches a leading dot.
+- `*` and `?` within one component, and classes of two or more listed characters, ranges (`[x-x]`
+  included) and negations. None matches a leading dot.
 - A component written with a leading dot matches dot names, in the last component (`.*.journal`).
 - `**/` as a whole component (zero or more directories), and a last component `**.EXT`, which means
   `**/*.EXT`.
 - `{`, `}` and `\` are ordinary characters.
 - Matches are sorted by the code points of their full normalised path, without Unicode
-  normalisation.
-- An unclosed `[` or `<`, and three stars in a row, are a `parse-error` on the directive.
+  normalisation. `.` and, before the first wildcard, `..` are worked out from the path, as in a
+  literal target; `gone/../*.journal` reads what `*.journal` reads, where hledger finds nothing.
+- An unclosed `[` or `<`, three stars in a row, a `<...>` that is not a numeric range and an
+  unknown POSIX class name such as `[[:bogus:]]` are a `parse-error` on the directive.
+- Every cycle a directive closes is found before the first of its matches is read, as hledger
+  does; the other matches are then read.
+- The matches are read one after another where the directive stands. Each starts with the
+  including file's settings and the commodity marks left so far.
 
 Refused with `unsupported-syntax`, because hledger's behaviour is unusual or not settled:
 
 - a numeric range `<n-m>`;
 - a class listing a single character, when it is not negated;
+- a class that names `/`, a POSIX class such as `[[:digit:]]`, and a negation mark followed by
+  `-` (hledger reads `[!-a]` as a range from `!`);
+- `..` after a wildcard (hledger needs a matching directory to climb out of);
 - `**` in any other position: alone, at the end, or joined to other characters;
+- a second `**` in one pattern (hledger can then match dot files);
 - a wildcard component that starts with a dot and names a directory (hledger also matches `..`);
 - `**` together with a component that starts with a dot;
 - `**` when a supplied hledger file under its starting directory has a dot directory in the rest of
   its path (hledger's answer depends on the depth).
 
 Dot files under `**` are settled: they do not match.
+
+The matching of all the directives of a load shares one budget, 4 MiB plus 16 per input byte,
+of bytes of paths looked at and steps of the matcher. Past it a directive is
+`unsupported-syntax`, construct `include-limit`. A file is looked at only when it lies below the
+directory before a pattern's first wildcard.
 
 ## hledger file types
 

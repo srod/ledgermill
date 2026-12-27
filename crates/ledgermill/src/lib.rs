@@ -177,10 +177,14 @@ impl From<Loaded<Beancount>> for Ledger {
 /// files together are one ledger, read in the order given (an `include` is still refused): `open` and
 /// `close`, pads, balance assertions and prices apply across them; the first is the root, and only
 /// its options and `plugin` lines count, for all the files. All the hledger files together are
-/// one ledger: an `include` or `!include` of a literal path is read from the files given, never
-/// from disk, the path taken from the including file, and each file is read once. Reading starts
-/// from the files no other includes, in the order given (spec/includes.md). Wildcards are still
-/// refused. With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
+/// one ledger: an `include` or `!include` is read from the files given, never from disk, the
+/// path taken from the including file, and each file is read once. A wildcard matches the files
+/// given, read in the order of their paths. Refused as `unsupported-syntax` (construct
+/// `include`): numeric ranges `<n-m>`, classes of one character, classes that name `/`, a POSIX
+/// class or a negation followed by `-`, `**` other than one `**/` or last `**.EXT`, a dot
+/// wildcard naming a directory, `..` after a wildcard, and `**` next to dot names. A set that
+/// makes wildcards match more than a budget allows gets `include-limit`. Reading starts from
+/// the files no other includes, in the order given (spec/includes.md). With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
 /// ties by the position of the item's file in `files`, then in the order of its own ledger;
 /// `check()` lists each ledger's findings sorted by the position of their file in `files`;
 /// `at_cost`, `value` and `holdings` are answered by each ledger and combined (see their docs).

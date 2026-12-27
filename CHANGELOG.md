@@ -8,10 +8,12 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Added
 
-- hledger: `include` and `!include` of a literal path are read from the files given to `load`. All the hledger files
-  of a set are one ledger, each file counted once, and the files no other includes are where reading starts. New
-  findings `include-not-found`, `include-outside-set` and `include-cycle`. Wildcards are still refused, as are
-  Beancount includes. See `spec/includes.md`.
+- hledger: `include` and `!include`, of a literal path or a wildcard, are read from the files given to `load`. All
+  the hledger files of a set are one ledger, each file counted once, and the files no other includes are where reading
+  starts. Wildcard matches are read in the order of their paths. New findings `include-not-found`,
+  `include-outside-set` and `include-cycle`. A few unusual wildcard forms are refused (numeric ranges, one-character
+  and POSIX classes, some uses of `**` and of dot names, `..` after a wildcard), as are Beancount includes. See
+  `spec/includes.md`.
 
 ### Fixed
 

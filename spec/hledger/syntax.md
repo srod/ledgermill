@@ -87,8 +87,8 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | `apply` with nothing, or with an unknown word | supported | `directive-apply-bare`, `directive-apply-unknown` |
 | automated rule `=` with its postings | ignored (warning) | `rule-auto-basic`, `rule-auto-headers`, `rule-auto-postings`, `rule-auto-multiplier` |
 | periodic rule `~` with its postings | ignored (warning) | `rule-periodic-basic`, `rule-periodic-headers`, `rule-periodic-description`, `rule-periodic-postings` |
-| `include`, `!include` of a literal path, read from the supplied files ([includes](../includes.md)) | supported | `probes/includes/` |
-| `include` of a wildcard | unsupported | `refused/include-wildcard` |
+| `include`, `!include` of a literal path or a wildcard, read from the supplied files ([includes](../includes.md)) | supported | `probes/includes/` |
+| `include` of a wildcard form whose matches are unusual or not settled ([the list](../includes.md#hledger-wildcards)) | unsupported | `refused/include-wildcard` |
 | a timeclock, timedot or CSV file (read by hledger by its extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv` |
 | a timeclock line (`i`, `o`) in a journal, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `x`) |
 

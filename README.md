@@ -86,9 +86,11 @@ the latest prices there are, as `convert(position, V)` does, and does not use `t
 arithmetic: 28 significant digits, `holdings` strings in plain digits, `value` strings as `number()` prints them (`1E-7`).
 
 `load` takes any mix of files. All the Beancount files together are one ledger, read in the order given (`include` is
-refused), and all the hledger files together are one. An hledger `include` of a literal path is read from the files
-given, never from disk, and each file counts once; a missing, outside or cyclic target is a finding, and wildcards
-are not supported yet ([includes](spec/includes.md)). With both, `transactions()`, `postings()` and `prices()` are merged by date, then by the
+refused), and all the hledger files together are one. An hledger `include`, of a literal path or a wildcard, is read
+from the files given, never from disk, and each file counts once; a missing, outside or cyclic target is a finding.
+Some unusual wildcard forms are refused, among them numeric ranges `<1-9>`, classes of one character such as `[a]`,
+POSIX classes, `**` other than one `**/` or final `**.EXT`, and `..` after a wildcard
+([includes](spec/includes.md#hledger-wildcards)). With both, `transactions()`, `postings()` and `prices()` are merged by date, then by the
 position of the item's file in the list; `check()` lists the findings by the position of their file; `atCost()` and
 `value()` are answered per ledger and line up with `transactions()`; `holdings()` adds the rows of one account and commodity
 ([several-files](spec/beancount/several-files.md)).
@@ -99,7 +101,7 @@ transactions come with the amounts the assignments filled in. Its first error is
 (file and line), not the first by line. The automated (`=`) and periodic (`~`) rules are read, with the
 errors hledger gives for them, and left out: hledger only applies them with `--auto` and `--forecast`, so
 each one gets an `ignored-syntax` warning and changes nothing. A few things are refused with an
-`unsupported-syntax` error instead (wildcard includes, timeclock, timedot and CSV files, dates with no year and no
+`unsupported-syntax` error instead (some wildcard forms, timeclock, timedot and CSV files, dates with no year and no
 `Y`, and a few more); [spec/hledger/syntax.md](spec/hledger/syntax.md) lists every construct and what
 ledgermill does with it.
 
