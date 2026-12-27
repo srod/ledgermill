@@ -689,7 +689,7 @@ fn settings_a_child_changes_come_back_level_by_level() {
 // ───────────── commodity marks ─────────────
 
 #[test]
-fn a_childs_commodity_mark_stays_after_it() {
+fn a_commodity_mark_declared_in_a_child_stays_after_it() {
     let ledger = probe_set(
         "marks",
         &[
@@ -728,7 +728,7 @@ fn a_childs_commodity_mark_stays_after_it() {
 }
 
 #[test]
-fn a_childs_default_commodity_and_decimal_mark_do_not_stay() {
+fn default_commodity_and_decimal_mark_of_a_child_do_not_stay() {
     let ledger = probe_set(
         "marks",
         &[
