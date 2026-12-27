@@ -17,6 +17,7 @@ mod check_commodity;
 mod expr;
 mod figure;
 mod implicit_prices;
+mod include_glob;
 mod includes;
 mod lima;
 mod noduplicates;

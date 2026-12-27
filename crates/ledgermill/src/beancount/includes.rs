@@ -1,11 +1,15 @@
 //! Resolve Beancount includes against the Beancount part of the supplied manifest.
 
+use super::include_glob::{self, Component};
 use super::text::{Prescan, string_at};
+use crate::alias::charge;
 use crate::diagnostic::Diagnostic;
-use crate::include::{Failure, climb, directory, names_directory, normalise};
+use crate::include::{Failure, climb, directory, expansion_budget, names_directory, normalise};
 use crate::model::{Finding, SourceFile};
+use crate::problem::{Problem, Unsupported};
 use foldhash::HashMap;
 use std::borrow::Cow;
+use std::cell::OnceCell;
 
 pub(super) struct Directive<'a> {
     pub line: u32,
@@ -28,6 +32,8 @@ impl<'a> Directive<'a> {
                         't' => '\t',
                         'n' => '\n',
                         'r' => '\r',
+                        'f' => '\u{c}',
+                        'b' => '\u{8}',
                         escaped => escaped,
                     }
                 } else {
@@ -56,34 +62,119 @@ impl<'a> Directive<'a> {
     }
 }
 
-fn resolve(
-    own: &str,
-    path: &str,
-    paths: &HashMap<&str, usize>,
-    from: usize,
-) -> Result<usize, Failure> {
-    if path.starts_with(['/', '~']) {
-        return Err(Failure::OutsideSet);
-    }
-    let mut parts = directory(own);
-    for component in path.split('/') {
-        match component {
-            "" | "." => {}
-            ".." => climb(&mut parts)?,
-            name => parts.push(name),
+struct Paths<'a> {
+    names: &'a [String],
+    by_name: HashMap<&'a str, usize>,
+    by_prefix: OnceCell<Vec<usize>>,
+}
+
+impl<'a> Paths<'a> {
+    fn new(names: &'a [String]) -> Self {
+        let mut by_name = HashMap::default();
+        for (index, name) in names.iter().enumerate() {
+            by_name.entry(name.as_str()).or_insert(index);
+        }
+        Self {
+            names,
+            by_name,
+            by_prefix: OnceCell::new(),
         }
     }
-    if names_directory(path) {
-        return Err(Failure::NotFound);
+
+    fn resolve(&self, from: usize, path: &str, budget: &mut usize) -> Result<Vec<usize>, Failure> {
+        if path.starts_with(['/', '~']) {
+            return Err(Failure::OutsideSet);
+        }
+        let own = &self.names[from];
+        charge(
+            budget,
+            own.len().saturating_add(path.len()),
+            Unsupported::IncludeLimit,
+        )?;
+        let mut parts = directory(own);
+        let mut given_directory = parts.len();
+        for component in path.split('/') {
+            match component {
+                "" | "." => {}
+                ".." => {
+                    climb(&mut parts)?;
+                    given_directory = given_directory.min(parts.len());
+                }
+                name => parts.push(name),
+            }
+        }
+        if names_directory(path) {
+            return Err(Failure::NotFound);
+        }
+        // A directory already present in the referring filename is literal even if it has `*`.
+        let last = parts.len().saturating_sub(1);
+        let segments: Vec<_> = parts[given_directory..]
+            .iter()
+            .enumerate()
+            .map(|(i, part)| Component::read(part, i + given_directory < last))
+            .collect();
+        let wildcard = segments
+            .iter()
+            .position(|p| !matches!(p, Component::Literal(_)));
+        let end = wildcard.map_or(parts.len(), |at| given_directory + at);
+        let mut prefix = parts[..end].join("/");
+        if own.starts_with('/') {
+            prefix.insert(0, '/');
+        }
+        if let Some(at) = wildcard {
+            if !prefix.is_empty() && !prefix.ends_with('/') {
+                prefix.push('/');
+            }
+            return self.expand(own, &prefix, &segments[at..], budget);
+        }
+        if prefix == *own {
+            return Ok(vec![from]);
+        }
+        self.by_name
+            .get(prefix.as_str())
+            .map(|&to| vec![to])
+            .ok_or(Failure::NotFound)
     }
-    let mut full = parts.join("/");
-    if own.starts_with('/') {
-        full.insert(0, '/');
+
+    fn expand(
+        &self,
+        own: &str,
+        prefix: &str,
+        pattern: &[Component<'_>],
+        budget: &mut usize,
+    ) -> Result<Vec<usize>, Failure> {
+        let sorted = self.by_prefix.get_or_init(|| {
+            let mut sorted: Vec<_> = self.by_name.values().copied().collect();
+            sorted.sort_unstable_by_key(|&index| self.names[index].as_str());
+            sorted
+        });
+        let first = sorted.partition_point(|&index| self.names[index].as_str() < prefix);
+        let mut targets = Vec::new();
+        let mut matched_own = false;
+        for &index in &sorted[first..] {
+            let name = &self.names[index];
+            let Some(remainder) = name.strip_prefix(prefix) else {
+                break;
+            };
+            charge(
+                budget,
+                name.len().saturating_add(1),
+                Unsupported::IncludeLimit,
+            )?;
+            if include_glob::matches(pattern, remainder, budget)? {
+                if name == own {
+                    matched_own = true;
+                } else {
+                    targets.push(index);
+                }
+            }
+        }
+        if targets.is_empty() && !matched_own {
+            return Err(Failure::NotFound);
+        }
+        targets.sort_unstable();
+        Ok(targets)
     }
-    if full == own {
-        return Ok(from);
-    }
-    paths.get(full.as_str()).copied().ok_or(Failure::NotFound)
 }
 
 struct Edge<'a> {
@@ -103,22 +194,35 @@ pub(super) fn discovery_order(
     scans: &[Prescan<'_>],
 ) -> Result<Vec<usize>, Rejected> {
     let names: Vec<_> = files.iter().map(|file| normalise(&file.name)).collect();
-    let mut paths = HashMap::default();
-    for (index, name) in names.iter().enumerate() {
-        paths.entry(name.as_str()).or_insert(index);
-    }
+    let paths = Paths::new(&names);
+    let mut budget = expansion_budget(files.iter().fold(0usize, |total, file| {
+        total
+            .saturating_add(file.name.len())
+            .saturating_add(file.content.len())
+    }));
     let mut findings = Vec::new();
     let mut edges = Vec::with_capacity(files.len());
     let mut incoming = vec![false; files.len()];
     for (from, scan) in scans.iter().enumerate() {
         let mut children = Vec::new();
         for directive in &scan.includes {
-            match resolve(&names[from], &directive.path, &paths, from) {
-                Ok(to) => {
-                    incoming[to] = true;
-                    children.push(Edge { to, directive });
+            match paths.resolve(from, &directive.path, &mut budget) {
+                Ok(targets) => {
+                    for to in targets {
+                        incoming[to] = true;
+                        children.push(Edge { to, directive });
+                    }
                 }
-                Err(failure) => findings.push(directive.failure(files[from], failure)),
+                Err(failure) => {
+                    findings.push(directive.failure(files[from], failure));
+                    if failure == Failure::Problem(Problem::Unsupported(Unsupported::IncludeLimit))
+                    {
+                        return Err(Rejected {
+                            root: None,
+                            findings,
+                        });
+                    }
+                }
             }
         }
         edges.push(children);

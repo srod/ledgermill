@@ -44,6 +44,13 @@ pub(crate) type Resolved = Result<Vec<Target>, Failure>;
 const EXPANSION_FLOOR: usize = 4 * 1024 * 1024;
 const EXPANSION_PER_INPUT_BYTE: usize = 16;
 
+/// The work allowed for include matching, in path bytes and matcher steps.
+pub(crate) fn expansion_budget(input_bytes: usize) -> usize {
+    input_bytes
+        .saturating_mul(EXPANSION_PER_INPUT_BYTE)
+        .saturating_add(EXPANSION_FLOOR)
+}
+
 /// The target of an `include` line: what follows the directive word, without its comment.
 pub(crate) fn written(rest: &str) -> &str {
     trim_blank(rest.split(';').next().unwrap_or(""))
@@ -408,12 +415,7 @@ pub(crate) struct Graph {
 pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
     let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
     let paths = Paths::new(&names);
-    let mut budget = files
-        .iter()
-        .map(|f| f.content.len())
-        .sum::<usize>()
-        .saturating_mul(EXPANSION_PER_INPUT_BYTE)
-        .saturating_add(EXPANSION_FLOOR);
+    let mut budget = expansion_budget(files.iter().map(|f| f.content.len()).sum());
     let mut directives = HashMap::new();
     let count = files.len();
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); count];

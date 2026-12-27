@@ -235,6 +235,36 @@ The path string is decoded before matching. In these cases `\q` drops the backsl
 semicolon inside the quoted target is part of the name, not the start of the comment.
 The backslash filename was tested on macOS, where backslash is not a path separator.
 
+A follow-up on the same reference versions checked the other control escapes. `\n`, `\r`,
+`\f` and `\b` select filenames with a newline, carriage return, form feed and backspace,
+respectively. `\v`, `\a`, `\e`, `\0` and `\x` select the names with the character after the
+backslash literally. The check exits 0 and the query lists `n control`, `r control`,
+`f control`, `b control`, `v letter`, `a letter`, `e letter`, `0 letter`, `x letter`:
+
+```sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+python3 - "$tmp" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+main = '2034-05-01 open Assets:Cash\n2034-05-01 open Equity:Float\n'
+for code, control in zip('nrfbvae0x', '\n\r\f\b\v\a\x1b\0x'):
+    main += f'include "{code}/room\\{code}note.bean"\n'
+    folder = root / code
+    folder.mkdir()
+    for char, label in [(code, 'letter'), (control, 'control')]:
+        if label == 'control' and char in (code, '\0'):
+            continue
+        (folder / f'room{char}note.bean').write_text(
+            f'2034-05-02 * "{code} {label}"\n  Assets:Cash  1 EUR\n  Equity:Float\n')
+(root / 'main.bean').write_text(main)
+PY
+spec/beancount/run-ref.sh bean-check "$tmp/main.bean"
+spec/beancount/run-ref.sh bean-query -f csv "$tmp/main.bean" \
+  'SELECT narration FROM entries WHERE type = "transaction"'
+```
+
 ### Disk access is not a supplied-file rule
 
 In [`out-of-set`](probes/includes/out-of-set/), only `supplied/main.bean` represents a file

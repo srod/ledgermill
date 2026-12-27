@@ -90,3 +90,126 @@ fn comments_strings_and_a_metadata_key_do_not_request_includes() {
     );
     assert_eq!(ledger.postings()[0].line, 9);
 }
+
+#[test]
+fn a_wildcard_uses_manifest_order_for_price_ties() {
+    let a = file("parts/a.bean", "2034-05-03 price ITEM 1 EUR\n");
+    let z = file("parts/z.bean", "2034-05-03 price ITEM 9 EUR\n");
+    let main = file("main.bean", "include \"parts/*.bean\"\n");
+    for (first, last) in [(&z, &a), (&a, &z)] {
+        let ledger = load(&[first.clone(), main.clone(), last.clone()]);
+        assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+        let prices: Vec<_> = ledger.prices().iter().map(|p| p.file.as_str()).collect();
+        assert_eq!(prices, [first.name.as_str(), last.name.as_str()]);
+    }
+}
+
+#[test]
+fn wildcards_match_components_without_feeding_hidden_paths_to_implicit_stars() {
+    let candidates = [
+        "parts/shelf2/a.bean",
+        "parts/.shelf/a.bean",
+        "parts/[open.bean",
+        "parts/a.bean",
+        "parts/.a.bean",
+        "parts/shelf1/deep/a.bean",
+        "parts/shelf1/b.bean",
+        "parts/[tag].bean",
+    ];
+    for (pattern, matched) in [
+        ("parts/**/*.bean", &[0, 2, 3, 5, 6, 7][..]),
+        ("parts/**.bean", &[2, 3, 7]),
+        ("parts/*/*.bean", &[0, 6]),
+        ("parts/shelf[1-2]/[!b].bean", &[0]),
+        ("parts/[a].bean", &[3]),
+        ("parts/?.bean", &[3]),
+        ("parts/.*.bean", &[4]),
+        ("parts/.*/?.bean", &[1]),
+        ("parts/[[]tag].bean", &[7]),
+        ("parts/[open.bean", &[2]),
+    ] {
+        let price = "2034-05-03 price ITEM 1 EUR\n";
+        let mut files = vec![file(
+            "main.bean",
+            &format!("include \"{pattern}\"\ninclude \"marker.bean\"\n"),
+        )];
+        files.extend(candidates.iter().map(|name| file(name, price)));
+        files.push(file("marker.bean", price));
+        let ledger = load(&files);
+        assert!(ledger.check().is_empty(), "{pattern}: {:?}", ledger.check());
+        let before_marker: Vec<_> = ledger
+            .prices()
+            .iter()
+            .map(|p| p.file.as_str())
+            .take_while(|name| *name != "marker.bean")
+            .collect();
+        let expected: Vec<_> = matched.iter().map(|&i| candidates[i]).collect();
+        assert_eq!(before_marker, expected, "{pattern}");
+    }
+    let ledger = load(&[
+        file("main.bean", "include \"parts/[.]a.bean\"\n"),
+        file("parts/.a.bean", ""),
+    ]);
+    assert_eq!(ledger.check()[0].code, "include-not-found");
+}
+
+#[test]
+fn a_wildcard_can_skip_itself_but_a_literal_self_include_is_a_cycle() {
+    let ledger = load(&[file(
+        "main.bean",
+        "2026-01-02 price ITEM 1 EUR\ninclude \"*.bean\"\n",
+    )]);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    assert_eq!(ledger.prices().len(), 1);
+    let ledger = load(&[file(
+        "main.bean",
+        "2026-01-02 price ITEM 1 EUR\ninclude \"gone/.././main.bean\"\n",
+    )]);
+    assert_eq!(
+        (ledger.check()[0].code.as_str(), ledger.check()[0].line),
+        ("include-cycle", 2)
+    );
+    assert!(ledger.prices().is_empty());
+}
+
+#[test]
+fn a_wildcard_with_too_much_matching_work_refuses_the_ledger() {
+    let main = format!(
+        "2026-01-02 price ITEM 1 EUR\ninclude \"*{}b.bean\"\n",
+        "a".repeat(3_072)
+    );
+    let name = format!("{}.bean", "a".repeat(12_000));
+    let ledger = load(&[file("main.bean", &main), file(&name, "")]);
+    assert_eq!(ledger.check().len(), 1);
+    let finding = &ledger.check()[0];
+    assert_eq!(
+        (finding.file.as_str(), finding.line, finding.code.as_str()),
+        ("main.bean", 2, "unsupported-syntax")
+    );
+    assert_eq!(finding.details["construct"], "include-limit");
+    assert!(ledger.prices().is_empty());
+}
+
+#[test]
+fn wildcard_syntax_is_applied_after_unescaping_the_path() {
+    let price = "2034-05-03 price ITEM 1 EUR\n";
+    let ledger = load(&[
+        file("parts/a\u{c}.bean", price),
+        file("parts/star*.bean", price),
+        file("parts/starfish.bean", price),
+        file(
+            "main.bean",
+            "include \"parts/a\\f.bean\"\ninclude \"parts/star\\*.bean\"\ninclude \"parts/star[*].bean\"\n",
+        ),
+    ]);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    let prices: Vec<_> = ledger.prices().iter().map(|p| p.file.as_str()).collect();
+    assert_eq!(
+        prices,
+        [
+            "parts/a\u{c}.bean",
+            "parts/star*.bean",
+            "parts/starfish.bean"
+        ]
+    );
+}
