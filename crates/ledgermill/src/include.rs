@@ -1,27 +1,48 @@
 //! The include graph of the hledger files of a set, worked out before any of them is parsed: which
-//! supplied file a directive names, and the files the reading starts from. See spec/includes.md.
+//! supplied files a directive names, and the files the reading starts from. See spec/includes.md.
 
+use crate::alias::charge;
 use crate::chars::trim_blank;
+use crate::glob::{self, Component, Segment};
 use crate::lines::{Item, Lines};
 use crate::model::SourceFile;
-use crate::problem::Unsupported;
+use crate::problem::{Problem, Unsupported};
 use foldhash::{HashMap, HashMapExt};
+use std::cell::OnceCell;
 
 /// Why a directive does not name a file to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
-    /// Nothing after `include`.
-    NoPath,
-    /// A wildcard, which is not expanded yet.
-    Wildcard,
-    /// A supplied file in a format ledgermill does not read.
-    Format {
-        construct: Unsupported,
-        file: usize,
-    },
+    /// Nothing after `include`, a pattern that is invalid or refused, or one that would take too
+    /// much work to expand.
+    Problem(Problem),
     NotFound,
     OutsideSet,
 }
+
+impl From<Problem> for Failure {
+    fn from(problem: Problem) -> Self {
+        Failure::Problem(problem)
+    }
+}
+
+/// A file a directive names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub file: usize,
+    /// The format it is named in, when ledgermill does not read that one.
+    pub refused: Option<Unsupported>,
+}
+
+/// The files a directive names, in the order they are read. A wildcard that matches only its own
+/// file names none.
+pub(crate) type Resolved = Result<Vec<Target>, Failure>;
+
+/// What the wildcards of a load may take between them, in steps of the matcher and bytes of the
+/// paths looked at: a floor, so that a small journal can name many files, and more for more
+/// input. Each match costs more than one step, so this also bounds the edges of the graph.
+const EXPANSION_FLOOR: usize = 4 * 1024 * 1024;
+const EXPANSION_PER_INPUT_BYTE: usize = 16;
 
 /// The target of an `include` line: what follows the directive word, without its comment.
 pub(crate) fn written(rest: &str) -> &str {
@@ -29,9 +50,12 @@ pub(crate) fn written(rest: &str) -> &str {
 }
 
 /// The supplied files by their normalised paths.
-pub(crate) struct Paths {
+struct Paths {
     names: Vec<String>,
     by_path: HashMap<String, usize>,
+    /// The first file of each path, ordered by the code points of the path; only wildcards need
+    /// it.
+    sorted: OnceCell<Vec<usize>>,
 }
 
 /// `path` without empty and `.` components, `..` taking back the component before it. A `..`
@@ -84,18 +108,31 @@ fn prefix_format(prefix: &str) -> Option<Option<Unsupported>> {
 
 impl Paths {
     /// Of two files with one path, a directive reaches the first.
-    pub(crate) fn new(files: &[&SourceFile]) -> Self {
+    fn new(files: &[&SourceFile]) -> Self {
         let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
         let mut by_path = HashMap::with_capacity(names.len());
         for (index, name) in names.iter().enumerate() {
             by_path.entry(name.clone()).or_insert(index);
         }
-        Self { names, by_path }
+        Self {
+            names,
+            by_path,
+            sorted: OnceCell::new(),
+        }
     }
 
-    /// The file that `target`, written in file `from`, names. A file naming its own path gets
-    /// itself, also when it is a second copy of that path.
-    pub(crate) fn resolve(&self, from: usize, target: &str) -> Result<usize, Failure> {
+    fn sorted(&self) -> &[usize] {
+        self.sorted.get_or_init(|| {
+            let mut sorted: Vec<usize> = self.by_path.values().copied().collect();
+            // Byte order of UTF-8 is code point order.
+            sorted.sort_unstable_by_key(|&file| self.names[file].as_str());
+            sorted
+        })
+    }
+
+    /// The files that `target`, written in file `from`, names. A file naming its own path gets
+    /// itself, also when it is a second copy of that path; a wildcard skips it.
+    fn resolve(&self, from: usize, target: &str, budget: &mut usize) -> Resolved {
         let (format, path) = match target
             .split_once(':')
             .and_then(|(prefix, path)| Some((prefix_format(prefix)?, path)))
@@ -104,29 +141,24 @@ impl Paths {
             None => (None, target),
         };
         if path.is_empty() {
-            return Err(Failure::NoPath);
+            return Err(Problem::Invalid("include needs a file path.").into());
         }
         if path.starts_with(['/', '~']) {
             return Err(Failure::OutsideSet);
         }
-        if path.contains(['*', '?', '[', '<']) {
-            return Err(Failure::Wildcard);
+        if glob::is_pattern(path) {
+            return self.expand(from, path, format, budget);
         }
-        let own = self.names.get(from).map_or("", String::as_str);
-        let mut parts: Vec<&str> = own.split('/').filter(|p| !p.is_empty()).collect();
-        parts.pop();
+        let own = self.own(from);
+        let mut parts = directory(own);
         for part in path.split('/') {
             match part {
                 "" | "." => {}
-                ".." => match parts.pop() {
-                    Some(dir) if dir != ".." => {}
-                    _ => return Err(Failure::OutsideSet),
-                },
+                ".." => climb(&mut parts)?,
                 _ => parts.push(part),
             }
         }
-        // A path that ends in `/`, `.` or `..` names a directory.
-        if matches!(path.rsplit('/').next(), Some("" | "." | "..")) {
+        if names_directory(path) {
             return Err(Failure::NotFound);
         }
         let mut full = parts.join("/");
@@ -138,19 +170,159 @@ impl Paths {
         } else {
             *self.by_path.get(&full).ok_or(Failure::NotFound)?
         };
-        match format.unwrap_or_else(|| refused_extension(path)) {
-            Some(construct) => Err(Failure::Format { construct, file }),
-            None => Ok(file),
+        let refused = format.unwrap_or_else(|| refused_extension(path));
+        Ok(vec![Target { file, refused }])
+    }
+
+    fn own(&self, from: usize) -> &str {
+        self.names.get(from).map_or("", String::as_str)
+    }
+
+    /// [`Paths::resolve`] for a wildcard: the supplied files it matches, in path order.
+    fn expand(
+        &self,
+        from: usize,
+        path: &str,
+        format: Option<Option<Unsupported>>,
+        budget: &mut usize,
+    ) -> Resolved {
+        let own = self.own(from);
+        let Search { base, segments } = Search::new(own, path)?;
+        let deep = segments.iter().any(|s| matches!(s, Segment::AnyDirs));
+        let sorted = self.sorted();
+        let first = sorted.partition_point(|&file| self.names[file] < base);
+        let mut targets = Vec::new();
+        let mut matched_own = false;
+        for &file in &sorted[first..] {
+            let name = &self.names[file];
+            let Some(below) = name.strip_prefix(&base) else {
+                break;
+            };
+            charge(budget, name.len() + 1, Unsupported::IncludeLimit)?;
+            // An absolute path is not below the directory of a relative one.
+            if below.starts_with('/') {
+                continue;
+            }
+            if deep && directories(below).any(dot_name) {
+                return Err(REFUSED);
+            }
+            if !glob::matches(&segments, below, budget)? {
+                continue;
+            }
+            if name == own {
+                matched_own = true;
+            } else {
+                let refused = format.unwrap_or_else(|| refused_extension(name));
+                targets.push(Target { file, refused });
+            }
         }
+        if targets.is_empty() && !matched_own {
+            return Err(Failure::NotFound);
+        }
+        Ok(targets)
     }
 }
 
-/// The files the reading starts from: those no directive names, in the order given, then, for
-/// what none of them reaches, the first file of each cycle that nothing else leads into.
-///
+const REFUSED: Failure = Failure::Problem(Problem::Unsupported(Unsupported::IncludePattern));
+
+/// Where a wildcard looks, and what the paths below have to match.
+struct Search<'a> {
+    /// The directory of every match: empty, or ending in `/`.
+    base: String,
+    segments: Vec<Segment<'a>>,
+}
+
+impl<'a> Search<'a> {
+    /// The search of the pattern `path`, written in the file `own`.
+    fn new(own: &str, path: &'a str) -> Result<Self, Failure> {
+        let components = glob::parse(path)?;
+        let mut parts = directory(own);
+        let mut segments = Vec::new();
+        let mut climbs_after_wildcard = false;
+        for component in components {
+            match component {
+                Component::Literal("" | ".") => {}
+                Component::Literal("..") if segments.is_empty() => climb(&mut parts)?,
+                Component::Literal("..") => climbs_after_wildcard = true,
+                Component::Literal(name) if segments.is_empty() => parts.push(name),
+                Component::Literal(name) => segments.push(Segment::Literal(name)),
+                Component::Wild(wild) => segments.extend(wild),
+            }
+        }
+        if names_directory(path) {
+            return Err(Failure::NotFound);
+        }
+        // hledger lets a directory component such as `.*` match `..`, and what it does with
+        // dot names near `**` depends on the depth.
+        let deep = segments.iter().any(|s| matches!(s, Segment::AnyDirs));
+        if climbs_after_wildcard
+            || directories(path).any(|c| dot_name(c) && glob::is_pattern(c))
+            || (deep && path.split('/').any(dot_name))
+        {
+            return Err(REFUSED);
+        }
+        let mut base = parts.join("/");
+        if own.starts_with('/') {
+            base.insert(0, '/');
+        }
+        if !base.is_empty() && !base.ends_with('/') {
+            base.push('/');
+        }
+        Ok(Self { base, segments })
+    }
+}
+
+/// The components of `path` before the last.
+fn directories(path: &str) -> impl Iterator<Item = &str> {
+    path.rsplit_once('/')
+        .into_iter()
+        .flat_map(|(directories, _)| directories.split('/'))
+}
+
+fn dot_name(name: &str) -> bool {
+    name.starts_with('.') && !matches!(name, "." | "..")
+}
+
+/// The components of the directory `file` is in.
+fn directory(file: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = file.split('/').filter(|p| !p.is_empty()).collect();
+    parts.pop();
+    parts
+}
+
+/// Takes a `..`, unless that leaves the set.
+fn climb(parts: &mut Vec<&str>) -> Result<(), Failure> {
+    match parts.pop() {
+        Some(dir) if dir != ".." => Ok(()),
+        _ => Err(Failure::OutsideSet),
+    }
+}
+
+/// A path that ends in `/`, `.` or `..` names a directory.
+fn names_directory(path: &str) -> bool {
+    matches!(path.rsplit('/').next(), Some("" | "." | ".."))
+}
+
+/// The include graph of the hledger files of a set.
+pub(crate) struct Graph {
+    /// The files the reading starts from: those no directive names, in the order given, then, for
+    /// what none of them reaches, the first file of each cycle that nothing else leads into.
+    pub entries: Vec<usize>,
+    /// What each directive names, by its file and line, for every file that may be read.
+    pub directives: HashMap<(usize, u32), Resolved>,
+}
+
 /// `journal` says which files are journals by their name; a file that is not one is read, and its
 /// directives count, only when a directive names it as a journal.
-pub(crate) fn entries(files: &[&SourceFile], paths: &Paths, journal: &[bool]) -> Vec<usize> {
+pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
+    let paths = Paths::new(files);
+    let mut budget = files
+        .iter()
+        .map(|f| f.content.len())
+        .sum::<usize>()
+        .saturating_mul(EXPANSION_PER_INPUT_BYTE)
+        .saturating_add(EXPANSION_FLOOR);
+    let mut directives = HashMap::new();
     let count = files.len();
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut included = vec![false; count];
@@ -158,21 +330,21 @@ pub(crate) fn entries(files: &[&SourceFile], paths: &Paths, journal: &[bool]) ->
     let mut queued = journal.to_vec();
     while let Some(from) = scan.pop() {
         for item in Lines::new(&files[from].content) {
-            let Item::Include { rest, .. } = item else {
+            let Item::Include { line, rest } = item else {
                 continue;
             };
-            match paths.resolve(from, written(rest)) {
-                Ok(child) => {
-                    included[child] = true;
-                    children[from].push(child);
-                    if !queued[child] {
-                        queued[child] = true;
-                        scan.push(child);
+            let resolved = paths.resolve(from, written(rest), &mut budget);
+            for &Target { file, refused } in resolved.iter().flatten() {
+                included[file] = true;
+                if refused.is_none() {
+                    children[from].push(file);
+                    if !queued[file] {
+                        queued[file] = true;
+                        scan.push(file);
                     }
                 }
-                Err(Failure::Format { file, .. }) => included[file] = true,
-                Err(_) => {}
             }
+            directives.insert((from, line), resolved);
         }
     }
     let mut entries: Vec<usize> = (0..count).filter(|&i| !included[i]).collect();
@@ -192,7 +364,10 @@ pub(crate) fn entries(files: &[&SourceFile], paths: &Paths, journal: &[bool]) ->
     if reached.contains(&false) {
         entries.extend(rootless(&children, &reached));
     }
-    entries
+    Graph {
+        entries,
+        directives,
+    }
 }
 
 /// The first file of each cycle among the files not `reached` that no other of them leads into,

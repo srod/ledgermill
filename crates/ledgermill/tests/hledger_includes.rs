@@ -374,15 +374,402 @@ fn an_include_without_a_path_is_a_parse_error() {
     }
 }
 
+// ───────────── wildcards ─────────────
+
+/// What `include TARGET` in `main.journal` reads, and the findings, when `paths` are supplied too,
+/// each holding one transaction named after its path. They are supplied in reverse order, after
+/// the main file, so the files no directive reaches come after `end`.
+fn included(main: &str, target: &str, paths: &[&str]) -> (Vec<String>, Vec<String>) {
+    let text = format!("include {target}\n{}", entry("end"));
+    let entries: Vec<String> = paths.iter().rev().map(|p| entry(p)).collect();
+    let mut files = vec![file(main, &text)];
+    files.extend(paths.iter().rev().zip(&entries).map(|(p, c)| file(p, c)));
+    let ledger = load(&files);
+    let read = descriptions(&ledger)
+        .into_iter()
+        .take_while(|d| *d != "end")
+        .map(str::to_string)
+        .collect();
+    (read, found(&ledger))
+}
+
+fn reads(target: &str, paths: &[&str], expected: &[&str]) {
+    let (read, findings) = included("main.journal", target, paths);
+    assert_eq!(findings, NONE, "{target}");
+    assert_eq!(read, expected, "{target}");
+}
+
+/// The names of the `wildcard forms` section of spec/hledger/show-includes.sh.
+const NAMES: [&str; 17] = [
+    "p/10.journal",
+    "p/9.journal",
+    "p/B.journal",
+    "p/[k].journal",
+    "p/].journal",
+    "p/a-b.journal",
+    "p/a.journal",
+    "p/ab.journal",
+    "p/z.journal",
+    "p/{a,b}.journal",
+    "p/é.journal",
+    "p/x01.journal",
+    "p/x1.journal",
+    "p/a/x.journal",
+    "p/sub/c.journal",
+    "p/sub/deep/d.journal",
+    "p/n.txt",
+];
+
 #[test]
-fn a_wildcard_is_still_refused() {
-    for target in ["*.journal", "?.journal", "[ab].journal", "<1-2>.journal"] {
+fn a_wildcard_reads_the_matching_files_in_code_point_order() {
+    let direct = [
+        "p/10.journal",
+        "p/9.journal",
+        "p/B.journal",
+        "p/[k].journal",
+        "p/].journal",
+        "p/a-b.journal",
+        "p/a.journal",
+        "p/ab.journal",
+        "p/x01.journal",
+        "p/x1.journal",
+        "p/z.journal",
+        "p/{a,b}.journal",
+        "p/é.journal",
+    ];
+    reads("p/*.journal", &NAMES, &direct);
+    reads("./p//*.journal", &NAMES, &direct);
+    reads("gone/../p/*.journal", &NAMES, &direct);
+    reads("p/*", &NAMES, &{
+        let mut all = direct.to_vec();
+        all.insert(8, "p/n.txt");
+        all
+    });
+    reads(
+        "p/?.journal",
+        &NAMES,
+        &[
+            "p/9.journal",
+            "p/B.journal",
+            "p/].journal",
+            "p/a.journal",
+            "p/z.journal",
+            "p/é.journal",
+        ],
+    );
+    reads("p/[az].journal", &NAMES, &["p/a.journal", "p/z.journal"]);
+    reads("p/[a-c].journal", &NAMES, &["p/a.journal"]);
+    reads("p/[-a].journal", &NAMES, &["p/a.journal"]);
+    reads("p/[]a].journal", &NAMES, &["p/].journal", "p/a.journal"]);
+    for negated in ["p/[!a].journal", "p/[^a].journal"] {
+        reads(
+            negated,
+            &NAMES,
+            &[
+                "p/9.journal",
+                "p/B.journal",
+                "p/].journal",
+                "p/z.journal",
+                "p/é.journal",
+            ],
+        );
+    }
+    reads("p/{a,b}*.journal", &NAMES, &["p/{a,b}.journal"]);
+    reads(
+        "p/*/*.journal",
+        &NAMES,
+        &["p/a/x.journal", "p/sub/c.journal"],
+    );
+    reads("p/*/./c.journal", &NAMES, &["p/sub/c.journal"]);
+    reads("p*/a.journal", &NAMES, &["p/a.journal"]);
+}
+
+#[test]
+fn two_stars_cover_any_number_of_directories() {
+    let below = ["a.journal", "a/x.journal", "d/b.journal", "d/e/f.journal"];
+    let names = [
+        "a.journal",
+        "d/b.journal",
+        "a/x.journal",
+        "d/e/f.journal",
+        "d/.h.journal",
+    ];
+    for target in ["**.journal", "**/*.journal", "**/**/*.journal"] {
+        reads(target, &names, &below);
+    }
+    reads("d/**/*.journal", &names, &["d/b.journal", "d/e/f.journal"]);
+    reads("**/f.journal", &names, &["d/e/f.journal"]);
+    reads("d/**/e/*.journal", &names, &["d/e/f.journal"]);
+}
+
+#[test]
+fn a_dot_name_is_matched_only_by_a_dot() {
+    let names = ["a.journal", ".h.journal", "d/.h2.journal", ".hd/g.journal"];
+    reads("*.journal", &names, &["a.journal"]);
+    reads(".*.journal", &names, &[".h.journal"]);
+    reads(".?.journal", &names, &[".h.journal"]);
+    reads("d/.*.journal", &names, &["d/.h2.journal"]);
+    reads(".hd/*.journal", &names, &[".hd/g.journal"]);
+    for target in ["[!a]h.journal", "?h.journal", "*/g.journal"] {
+        let (_, findings) = included("main.journal", target, &names);
+        assert_eq!(
+            findings,
+            [format!("main.journal:1 include-not-found {target}")]
+        );
+    }
+}
+
+#[test]
+fn a_wildcard_is_taken_from_the_including_file() {
+    for root in ["", "/tmp/set/"] {
+        let paths = [
+            format!("{root}books/y/2.journal"),
+            format!("{root}books/y/1.journal"),
+            format!("{root}other.journal"),
+        ];
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let main = format!("{root}books/main.journal");
+        for (target, expected) in [
+            ("y/*.journal", vec![paths[1], paths[0]]),
+            ("../*.journal", vec![paths[2]]),
+            ("**.journal", vec![paths[1], paths[0]]),
+        ] {
+            let (read, findings) = included(&main, target, &paths);
+            assert_eq!(findings, NONE, "{root}{target}");
+            assert_eq!(read, expected, "{root}{target}");
+        }
+    }
+}
+
+#[test]
+fn a_wildcard_skips_its_own_file_and_needs_another_match() {
+    let part = entry("part");
+    let ledger = set(&[
+        ("main.journal", "include *.journal\n"),
+        ("part.journal", &part),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(descriptions(&ledger), ["part"]);
+    assert_eq!(
+        found(&set(&[("main.journal", "include *.journal\n")])),
+        NONE
+    );
+    for target in [
+        "*.txt",
+        "none/*",
+        "*/",
+        "**/",
+        "*/.",
+        "*/..",
+        "*.beancount",
+        "journal: *.journal",
+    ] {
+        let ledger = set(&[
+            ("main.journal", &format!("include {target}\n")),
+            ("x.beancount", ""),
+        ]);
+        assert_eq!(
+            found(&ledger),
+            [format!("main.journal:1 include-not-found {target}")]
+        );
+    }
+    for target in ["../*.journal", "/*.journal", "~/*", "a/../../*"] {
         let ledger = set(&[("main.journal", &format!("include {target}\n"))]);
         assert_eq!(
             found(&ledger),
-            ["main.journal:1 unsupported-syntax include"]
+            [format!("main.journal:1 include-outside-set {target}")]
         );
     }
+}
+
+#[test]
+fn a_pattern_hledger_rejects_is_a_parse_error() {
+    for target in [
+        "[",
+        "[]",
+        "[!]",
+        "[^]",
+        "[ab",
+        "<",
+        "<1-2",
+        "<>",
+        "<a-b>",
+        "<1>",
+        "<1-2-3>",
+        "<1/2>",
+        "***",
+        "d/***.journal",
+        "*[/",
+        "[[:bogus:]]*",
+    ] {
+        let ledger = set(&[
+            ("main.journal", &format!("include {target}\n")),
+            ("a.journal", ""),
+        ]);
+        assert_eq!(found(&ledger), ["main.journal:1 parse-error"], "{target}");
+    }
+}
+
+#[test]
+fn a_wildcard_form_of_unusual_behaviour_is_refused() {
+    for target in [
+        "<1-10>",
+        "x<->",
+        "x<-5>",
+        "[a].journal",
+        "[aa]*",
+        "[[]k].journal",
+        "[[:digit:]]",
+        "[x[:alpha:]]",
+        "[!-a]",
+        "[^-a]",
+        "[a/]x",
+        "**",
+        "d/**",
+        "**a",
+        "d**/x",
+        "a**",
+        "**.",
+        "**.**",
+        ".*/a.journal",
+        ".?/a.journal",
+        "**/.x",
+        ".d/**/*.journal",
+        "**/.*.journal",
+        "*/../a.journal",
+        "**/../a.journal",
+    ] {
+        let ledger = set(&[
+            ("main.journal", &format!("include {target}\n")),
+            ("a.journal", ""),
+        ]);
+        assert_eq!(
+            found(&ledger),
+            ["main.journal:1 unsupported-syntax include"],
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn two_stars_are_refused_above_a_dot_directory() {
+    for (target, dot) in [
+        ("**/*.journal", ".d/x.journal"),
+        ("**.journal", "a/.d/x.journal"),
+        ("d/**/*.journal", "d/e/.f/x.journal"),
+    ] {
+        let ledger = set(&[
+            ("main.journal", &format!("include {target}\n")),
+            ("d/a.journal", ""),
+            (dot, ""),
+        ]);
+        assert_eq!(
+            found(&ledger),
+            ["main.journal:1 unsupported-syntax include"],
+            "{target}"
+        );
+    }
+    // Outside the starting directory, or in the path leading to it, it changes nothing.
+    let part = entry("part");
+    let ledger = set(&[
+        (".books/main.journal", "include d/**/*.journal\n"),
+        (".books/d/part.journal", &part),
+        (".books/.other/x.journal", ""),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+}
+
+#[test]
+fn matched_files_are_children_read_once_in_the_parents_scope() {
+    // A child listed first is still a child, and a finished file is not read again.
+    let swap = |name: &str| format!("2026-01-01 {name}\n    a  1,000 EUR\n    b\n");
+    let ledger = set(&[
+        ("parts/b.journal", &swap("b")),
+        (
+            "parts/a.journal",
+            &format!("{}commodity 1,000.00 EUR\n", swap("a")),
+        ),
+        (
+            "main.journal",
+            "apply account top\ninclude parts/a.journal\ninclude parts/*.journal\n",
+        ),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(
+        first_postings(&ledger),
+        ["a | top:a EUR 1.000", "b | top:a EUR 1000"]
+    );
+    // Each match starts with the parent's settings, not with those of the match before it.
+    let ledger = set(&[
+        ("main.journal", "include parts/?.journal\n"),
+        (
+            "parts/a.journal",
+            "apply account one\nalias b = c\n2026-01-01 a\n    x  1\n    y\n",
+        ),
+        ("parts/b.journal", "2026-01-01 b\n    b  1\n    y\n"),
+    ]);
+    assert_eq!(first_postings(&ledger), ["a | one:x  1", "b | b  1"]);
+}
+
+#[test]
+fn a_matched_file_already_read_applies_its_marks_again() {
+    let dotted = "commodity 1.000,00 EUR\n";
+    let ledger = set(&[
+        (
+            "main.journal",
+            "include m/*.journal\ncommodity 1,000.00 EUR\ninclude m/*.journal\n\
+             2026-01-01 after\n    a  1.000 EUR\n    b\n",
+        ),
+        ("m/dot.journal", dotted),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(first_postings(&ledger), ["after | a EUR 1000"]);
+}
+
+#[test]
+fn a_matched_file_that_is_open_closes_a_cycle_before_any_match_is_read() {
+    let ledger = set(&[
+        ("top.journal", "include sub/inc.journal\n"),
+        ("sub/inc.journal", "include ../*.journal\n"),
+        ("a.journal", "nonsense\n"),
+    ]);
+    // hledger reports the cycle although the match before it cannot be parsed.
+    assert_eq!(
+        found(&ledger),
+        [
+            "sub/inc.journal:1 include-cycle ../*.journal",
+            "a.journal:1 parse-error"
+        ]
+    );
+    let ledger = set(&[
+        ("a.journal", "include *.journal\n"),
+        ("b.journal", "include *.journal\n"),
+    ]);
+    assert_eq!(found(&ledger), ["b.journal:1 include-cycle *.journal"]);
+}
+
+#[test]
+fn a_matched_file_of_a_format_ledgermill_does_not_read_is_refused_on_the_directive() {
+    let ledger = set(&[
+        ("main.journal", "include parts/*\n"),
+        ("parts/a.csv", "nonsense\n"),
+        ("parts/b.journal", &entry("b")),
+        ("parts/c.timedot", "nonsense\n"),
+    ]);
+    assert_eq!(
+        found(&ledger),
+        [
+            "main.journal:1 unsupported-syntax csv",
+            "main.journal:1 unsupported-syntax timedot"
+        ]
+    );
+    assert_eq!(descriptions(&ledger), ["b"]);
+    let ledger = set(&[
+        ("main.journal", "include journal:parts/*.csv\n"),
+        ("parts/a.csv", &entry("a")),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(descriptions(&ledger), ["a"]);
 }
 
 #[test]
@@ -869,4 +1256,29 @@ fn balances_run_over_the_whole_tree() {
     );
     let wrong = probe_set("balances", &["ties-wrong.journal", "ties-child.journal"]);
     assert_eq!(found(&wrong), ["ties-wrong.journal:2 assertion-failed"]);
+}
+
+#[test]
+fn a_conversion_account_covers_its_subaccounts_and_nothing_beside_them() {
+    // A swap balances only when `equity:x` here is a conversion account.
+    let swap = |account: &str| {
+        format!(
+            "account equity:x  ; type: V\n2026-01-01 swap\n    {account}  -11 USD\n    \
+             {account}  10 EUR\n    a  11 USD @@ 10 EUR\n    b  -10 EUR\n"
+        )
+    };
+    for (account, balances) in [
+        ("equity:x", true),
+        ("equity:x:y", true),
+        ("equity:x:y:z", true),
+        ("equity:x::y", true),
+        ("equity:x:", true),
+        ("equity:xy", false),
+        ("equity", false),
+        ("Equity:x", false),
+        ("top:equity:x", false),
+    ] {
+        let ledger = set(&[("main.journal", &swap(account))]);
+        assert_eq!(found(&ledger).is_empty(), balances, "{account}");
+    }
 }

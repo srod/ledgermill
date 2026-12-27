@@ -15,7 +15,7 @@ use crate::date::{Date, YearSource, parse_date};
 use crate::diagnostic::{Diagnostic, Ignored, issue_finding};
 use crate::exact::{Exact, ExactPosting};
 use crate::flat;
-use crate::include::{self, Failure, Paths};
+use crate::include::{self, Failure, Resolved, Target};
 use crate::lines::{Item, Lines, split_directive};
 use crate::model::{
     Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, Quantity, Source, SourceFile,
@@ -28,7 +28,7 @@ use crate::prices::Price;
 use crate::problem::{Parsed, Problem, Unsupported, invalid};
 use crate::tags::{check_posting_comment, posting_date, tags};
 use crate::walk::{self, Assertion, PostingInfo, Tx};
-use foldhash::{HashSet, HashSetExt};
+use foldhash::{HashMap, HashSet, HashSetExt};
 use regex_lite::Regex;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -304,7 +304,8 @@ const ACCOUNT_TYPES: [&str; 18] = [
 /// What the trees of one load share.
 struct Load<'a> {
     files: &'a [&'a SourceFile],
-    paths: Paths,
+    /// What each `include` names, taken as its line is read.
+    directives: HashMap<(usize, u32), Resolved>,
     out: &'a mut Output,
     read: Vec<Read>,
     /// Per file, what it declared when it was read.
@@ -336,20 +337,25 @@ struct Frame<'a> {
     state: State,
     /// What to give back to the including file; `None` for the start.
     inherited: Option<Inherited>,
+    /// The line of the last `include`, and the files it names that are still to be read.
+    include_line: u32,
+    matches: std::vec::IntoIter<Target>,
 }
 
 /// Reads the hledger files of a set into `out`. Returns, for each file read through an
 /// `include`, `(file, the start its reading came from)`.
 pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize, usize)> {
-    let paths = Paths::new(files);
     let journal: Vec<bool> = files
         .iter()
         .map(|f| other_format(&f.name).is_none())
         .collect();
-    let entries = include::entries(files, &paths, &journal);
+    let include::Graph {
+        entries,
+        directives,
+    } = include::graph(files, &journal);
     let mut load = Load {
         files,
-        paths,
+        directives,
         out,
         read: vec![Read::No; files.len()],
         effects: files.iter().map(|_| Vec::new()).collect(),
@@ -415,19 +421,27 @@ impl<'a> TreeParser<'_, 'a> {
         }
         while let Some(mut frame) = stack.pop() {
             self.current = frame.file;
+            if let Some(target) = frame.matches.next() {
+                let child = self.take(frame.include_line, target);
+                stack.push(frame);
+                if let Some(child) = child {
+                    let inherited = self.inherit();
+                    self.load.children.push((child, self.start));
+                    stack.push(self.open(child, Some(inherited)));
+                }
+                continue;
+            }
             let Some(item) = frame.lines.next() else {
                 self.close(frame, stack.last().map(|parent| parent.file));
                 continue;
             };
             let state = std::mem::replace(&mut frame.state, State::Top);
-            let (state, child) = self.item(state, item);
-            frame.state = state;
-            stack.push(frame);
-            if let Some(child) = child {
-                let inherited = self.inherit();
-                self.load.children.push((child, self.start));
-                stack.push(self.open(child, Some(inherited)));
+            if let Item::Include { line, rest } = item {
+                frame.include_line = line;
+                frame.matches = self.include(line, rest).into_iter();
             }
+            frame.state = self.item(state, item);
+            stack.push(frame);
         }
         self.conclude();
     }
@@ -444,6 +458,8 @@ impl<'a> TreeParser<'_, 'a> {
             lines: Lines::new(&self.file().content),
             state: State::Top,
             inherited,
+            include_line: 0,
+            matches: Vec::new().into_iter(),
         }
     }
 
@@ -481,65 +497,87 @@ impl<'a> TreeParser<'_, 'a> {
         self.st.parents.leave(inherited.parents);
     }
 
-    /// One item of the current file; the second value is a file to read before the next one.
-    fn item(&mut self, state: State, item: Item) -> (State, Option<usize>) {
+    /// One item of the current file.
+    fn item(&mut self, state: State, item: Item) -> State {
         if let Item::Line { line, text } = item {
-            return (self.line(state, line, text), None);
+            return self.line(state, line, text);
         }
         // Everything else is a directive or a comment at column 0, which ends what is open.
         self.finish(state);
         let after_directive = State::InDirective(DirectiveBody::Plain);
         match item {
-            Item::Line { .. } | Item::CommentBlock => (State::Top, None),
-            Item::Include { line, rest } => (after_directive, self.include(line, rest)),
+            Item::Line { .. } | Item::CommentBlock => State::Top,
+            Item::Include { .. } => after_directive,
             Item::EndCommentJunk { line } => {
                 let problem = Problem::Invalid("Unexpected text after end comment.");
                 self.report(line, None, problem, None);
-                (State::Top, None)
+                State::Top
             }
             Item::PlainAlias(alias) => {
                 if let Some((old, new)) = alias {
                     self.st.aliases.push(Alias::Plain { old, new });
                 }
-                (after_directive, None)
+                after_directive
             }
             Item::UnclosedAlias { line } => {
                 self.report(line, None, Problem::Invalid("An alias needs `=`."), None);
-                (after_directive, None)
+                after_directive
             }
             Item::Cut { line } => {
                 let problem = Problem::Invalid("The file ends inside a line.");
                 self.report(line, None, problem, None);
-                (State::Top, None)
+                State::Top
             }
         }
     }
 
-    /// `include PATH`: the file to read now, if there is one.
-    fn include(&mut self, line_no: u32, rest: &str) -> Option<usize> {
-        let target = include::written(rest);
-        let path = || target.to_string();
-        let diagnostic = match self.load.paths.resolve(self.current, target) {
-            Ok(file) => match self.load.read[file] {
-                Read::No => return Some(file),
-                Read::Open => Diagnostic::IncludeCycle { path: path() },
-                Read::Done => {
-                    if let Err(problem) = self.replay(file) {
-                        self.report(line_no, None, problem, None);
-                    }
-                    self.record_include(file);
-                    return None;
+    /// An `include` line of the current file: the files it names that can be read. Like hledger,
+    /// every cycle it closes is found before the first of its files is read.
+    fn include(&mut self, line_no: u32, rest: &str) -> Vec<Target> {
+        // The graph was made from the same lines, so every directive is in it.
+        let Some(resolved) = self.load.directives.remove(&(self.current, line_no)) else {
+            return Vec::new();
+        };
+        let path = || include::written(rest).to_string();
+        let diagnostic = match resolved {
+            Ok(mut targets) => {
+                let mut cycles = 0;
+                targets.retain(|t| {
+                    let open = t.refused.is_none() && self.load.read[t.file] == Read::Open;
+                    cycles += usize::from(open);
+                    !open
+                });
+                for _ in 0..cycles {
+                    self.refuse(line_no, None, Diagnostic::IncludeCycle { path: path() });
                 }
-            },
-            Err(Failure::NoPath) => {
-                Diagnostic::from_problem(Problem::Invalid("include needs a file path."), None)
+                return targets;
             }
-            Err(Failure::Wildcard) => Diagnostic::unsupported(Unsupported::Include),
-            Err(Failure::Format { construct, .. }) => Diagnostic::unsupported(construct),
+            Err(Failure::Problem(problem)) => Diagnostic::from_problem(problem, None),
             Err(Failure::NotFound) => Diagnostic::IncludeNotFound { path: path() },
             Err(Failure::OutsideSet) => Diagnostic::IncludeOutsideSet { path: path() },
         };
         self.refuse(line_no, None, diagnostic);
+        Vec::new()
+    }
+
+    /// The turn of one file an `include` names: it is returned if it has to be read now.
+    fn take(&mut self, line_no: u32, target: Target) -> Option<usize> {
+        let Target { file, refused } = target;
+        if let Some(construct) = refused {
+            self.report(line_no, None, Problem::Unsupported(construct), None);
+            return None;
+        }
+        match self.load.read[file] {
+            Read::No => return Some(file),
+            // Open files were taken out when the directive was read.
+            Read::Open => {}
+            Read::Done => {
+                if let Err(problem) = self.replay(file) {
+                    self.report(line_no, None, problem, None);
+                }
+                self.record_include(file);
+            }
+        }
         None
     }
 

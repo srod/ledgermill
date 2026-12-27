@@ -158,6 +158,77 @@ fn regex_aliases_that_do_too_much_work_for_a_small_journal_are_refused() {
     assert_eq!(findings[0].details["construct"], "alias-too-large");
 }
 
+/// The findings' codes or constructs.
+fn refusals(ledger: &ledgermill::Ledger) -> Vec<String> {
+    ledger
+        .check()
+        .iter()
+        .map(|f| {
+            let construct = f.details.get("construct").and_then(|c| c.as_str());
+            construct.unwrap_or(&f.code).to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn thousands_of_wildcards_over_thousands_of_files_are_refused_at_a_bound() {
+    // 3,000 directives that each match 3,000 files are 9 million matches, from 150 KB.
+    let main = "include **/*.journal\n".repeat(3_000);
+    let names: Vec<String> = (0..3_000).map(|i| format!("d/{i}.journal")).collect();
+    let mut files: Vec<_> = names.iter().map(|n| file(n, "")).collect();
+    files.push(file("main.journal", &main));
+    let found = refusals(&load(&files));
+    assert!(!found.is_empty() && found.iter().all(|c| c == "include-limit"));
+}
+
+#[test]
+fn a_wildcard_does_not_backtrack_without_end() {
+    // Many stars over long names: going back to the last star only, this takes eight steps per
+    // character. Trying every split would take longer than the universe has.
+    let target = format!("include {}b\n", "*a".repeat(30));
+    let name = "a".repeat(5_000);
+    let ledger = load(&[file("main.journal", &target), file(&name, "")]);
+    assert_eq!(refusals(&ledger), ["include-not-found"]);
+    // A long pattern on a long name is work of their product, and that is bounded.
+    let target = format!("include *{}b\n", "a".repeat(20_000));
+    let name = "a".repeat(100_000);
+    let ledger = load(&[file("main.journal", &target), file(&name, "")]);
+    assert_eq!(refusals(&ledger), ["include-limit"]);
+    // The same for `**/`, over deep paths.
+    let target = format!("include **/{}b\n", "a/".repeat(10_000));
+    let name = format!("{}c", "a/".repeat(20_000));
+    let ledger = load(&[file("main.journal", &target), file(&name, "")]);
+    assert_eq!(refusals(&ledger), ["include-limit"]);
+}
+
+#[test]
+fn a_large_set_that_names_its_files_with_wildcards_meets_no_limit() {
+    // Ten years of monthly files and five hundred others, each month naming the accounts.
+    let mut files = Vec::new();
+    let mut main = String::from("include accounts/*.journal\ninclude misc/**/*.journal\n");
+    for year in 2016..2026 {
+        main += &format!("include {year}/*.journal\n");
+        for month in 1..=12 {
+            let content = format!(
+                "include ../accounts/*.journal\n{year}-{month:02}-01 t\n    a  1 EUR\n    b\n"
+            );
+            files.push((format!("{year}/{month:02}.journal"), content));
+        }
+    }
+    for i in 0..30 {
+        let declared = format!("account a{i}\ncommodity 1.000,00 \"C{i}\"\n");
+        files.push((format!("accounts/{i}.journal"), declared));
+    }
+    for i in 0..500 {
+        files.push((format!("misc/{}/{i}.journal", i % 20), String::new()));
+    }
+    files.push(("main.journal".to_string(), main));
+    let files: Vec<_> = files.iter().map(|(n, c)| file(n, c)).collect();
+    let ledger = load(&files);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    assert_eq!(ledger.transactions().len(), 120);
+}
+
 #[test]
 fn plain_aliases_that_do_too_much_work_for_a_small_journal_are_refused() {
     // Plain aliases are no cheaper: each one that does not match still has to look at a 60,000-byte

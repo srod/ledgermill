@@ -140,7 +140,7 @@ fn lines_hledger_rejects_are_parse_errors() {
 #[test]
 fn what_ledgermill_does_not_read_yet_is_refused_at_its_line() {
     let cases: [(&str, Value); 3] = [
-        ("include other*.journal\n", refused(1, "include")),
+        ("include other<1-2>.journal\n", refused(1, "include")),
         (
             include_str!(
                 "../../../spec/hledger/probes/refused/directive-date-without-year.journal"

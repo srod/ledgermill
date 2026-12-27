@@ -64,8 +64,8 @@ fn hledger_refused_constructs() {
         "x.journal",
         &[
             (
-                "include y*.journal\n",
-                r#"{"code":"unsupported-syntax","severity":"error","file":"x.journal","line":1,"details":{"construct":"include"},"message":"Including other files is not supported."}"#,
+                "include y<1-2>.journal\n",
+                r#"{"code":"unsupported-syntax","severity":"error","file":"x.journal","line":1,"details":{"construct":"include"},"message":"This form of wildcard is not supported."}"#,
             ),
             (
                 "01-02 t\n  a  1\n  b\n",

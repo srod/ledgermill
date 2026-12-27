@@ -16,6 +16,7 @@ mod diagnostic;
 mod exact;
 mod flat;
 mod format;
+mod glob;
 mod holdings;
 mod include;
 mod kind;
