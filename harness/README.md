@@ -41,9 +41,9 @@ bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,0
                                   # (--save DIR writes the journals that fail to DIR, with their holdings questions)
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
-bun harness/fuzz.ts --multi [N] [SEED]   # N random sets of 2 to 4 files, Beancount and hledger, several ledgers; CI runs 60
+bun harness/fuzz.ts --multi [N] [SEED]   # N random sets of 2 to 4 files, then N random include trees (see "Include trees"); CI runs 60
 bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
-bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together)
+bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or a tree `--multi --save` wrote
 bun test harness/                 # the harness's own checks
 bun harness/stress.ts [N]         # N (default 100,000) generated transactions per format through every call of the wasm
 bun harness/bench.ts [--runs N] [--against DIR | --against-npm VERSION]   # desktop timing bench, see below
@@ -461,6 +461,37 @@ two `--value` questions and two holdings questions. Same seed, same sets. A FAIL
 them as `multi-SEED-N-I.beancount|journal` (`I` is the position in the list) with `multi-SEED-N.txt` that holds the note and the
 questions; `real.ts` loads them in that order.
 
+## Include trees
+
+An hledger journal's `include`s are read from the files supplied to `load` (`spec/includes.md`). A case can therefore be a
+**tree** (`include-tree.ts`): files with relative paths in directories. Our wasm is given all of them under those paths, in
+the manifest's order; hledger runs on the **start files** only, in a temporary directory that holds the same tree. A child is
+never an extra `-f`. Everything of a flat hledger case is compared, and **paths are compared whole**: only the temporary
+prefix is taken off the reference's paths (and `.` and `..` worked out, which hledger leaves in). A file stands where the
+start of its tree is listed, which orders a tree among Beancount files.
+
+`compare.ts` runs the trees of `spec/hledger/probes/includes/` (`includes.ts`), accepted and rejected, also with every child
+listed before the starts, and sets of them with Beancount files (which include nothing), several starts, and two flat ones.
+
+Where the result differs from hledger's by an approved rule (a file counted once, a literal include of itself, a target
+outside the set), nothing is waived: `differences()` states hledger's raw result and ours exactly. A cycle without a start
+needs no waiver: hledger is given the file we begin at. For a file counted once there is also a **control tree**, in which only
+the later repeated directives are blank, or include a file of just the declarations the repeated file would make again
+(commodity marks, conversion accounts). hledger on the control tree and our result on the set must agree in everything, and
+our answers for the set and the control tree must be the same. A repeat is never dropped from rows after the balances are
+worked out. These have a summary line of their own: `include differences: N pass, N fail`.
+
+`fuzz.ts --multi` writes N trees after its N sets (`includes-fuzz.ts`), from a random stream of their own: the sets of a
+seed are what they were. A tree has nested directories, `..` and `./`, `include` and `!include`, the wildcard forms,
+transactions around each include on the same days, directives in parents and children (`Y`, `D`, `decimal-mark`,
+`commodity`, `alias`, `apply account`, the `end` forms, a conversion account, `P`), assertions and assignments whose
+balance spans files, files shared by several parents and starts, and a shuffled manifest; three in ten hold something wrong
+(a missing target, an empty wildcard, a cycle, an escape, a parse error or a failed assertion in a child, a literal include
+of itself), and four in ten sit next to Beancount files. The reference is always the control tree. The summary counts the
+invalid trees by kind (made and rejected), the trees with each shape, and the share of valid trees hledger accepts.
+`--save DIR` writes a failing tree as `DIR/tree-SEED-N/` (`set/`, `reference/`, `case.json`); `real.ts` takes that directory.
+The functions of `include-tree.ts` know no format.
+
 ## Stress test
 
 `bun harness/stress.ts [N]` generates N transactions (default 100,000) per format with `bigjournal.ts` and runs
@@ -517,6 +548,7 @@ All journals are written by us and safe to publish.
 - `../spec/beancount/probes/`: the Beancount probe journals behind each spec note
   (`probes/refused/` holds those ledgermill refuses; they are not run by `compare.ts`).
 - Sets of several ledgers: the `severalSets` and `appSets` lists in `compare.ts` (see "Several ledgers").
+- Include trees: `parityTrees()` and `differences()` in `includes.ts` (see "Include trees").
 - Multi-file cases: the `pairs`, `fixturePairs` and `specPairs` lists in `compare.ts` (files are loaded
   in the order listed; `specPairs` are probes of `../spec/hledger/probes/`: assertions and assignments, and the
   `rule-file-*` pairs, where a file with a rule is read to its end before the next starts).

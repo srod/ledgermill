@@ -26,6 +26,8 @@
 // the generators above, with the same account and commodity names and overlapping dates, so that days tie and holdings are added. Each
 // set is compared as several ledgers (README, "Several ledgers"). A FAIL prints the files in manifest order; `--save DIR` writes them
 // as `multi-SEED-N-I.beancount|journal` (I is the position in the manifest) with a `multi-SEED-N.txt` that names the questions.
+// Then COUNT hledger include trees, alone or next to Beancount files (includes-fuzz.ts); `--save DIR` writes each as the
+// directory `tree-SEED-N`, which `real.ts` takes.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,6 +50,7 @@ import {
   unexpectedSkips,
 } from "./lib.ts";
 import { bookingFuzzer } from "./booking.ts";
+import { fuzzTrees } from "./includes-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
 import { rng } from "./rng.ts";
 
@@ -1206,15 +1209,31 @@ function multiSet(k: number): { name: string; text: string }[] {
     const m = int(i + 1);
     [files[i], files[m]] = [files[m] as (typeof files)[number], files[i] as (typeof files)[number]];
   }
-  // The Beancount files are one ledger: each opens the same accounts, so most of the files after the first leave their opens to it, but only
-  // those the first one opens too (`Assets:Z` is in some files only). The others keep them, and the duplicate is the reference's first error,
-  // at the same file and line as ours.
+  leaveOpensToFirst(files);
+  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.text }));
+}
+
+/**
+ * The Beancount files are one ledger: each opens the same accounts, so most of the files after the first leave their opens to it, but only
+ * those the first one opens too (`Assets:Z` is in some files only). The others keep them, and the duplicate is the reference's first error,
+ * at the same file and line as ours.
+ */
+function leaveOpensToFirst(files: { ext: string; text: string }[]): void {
   const firstBean = files.findIndex((o) => o.ext === "beancount");
   const opens = (text: string) => text.match(/^2026-01-01 open .*\n/gm) ?? [];
   const rootOpens = new Set(opens(files[firstBean]?.text ?? ""));
   for (const [i, f] of files.entries())
     if (f.ext === "beancount" && i !== firstBean && chance(0.8)) for (const line of opens(f.text)) if (rootOpens.has(line)) f.text = f.text.replace(line, "");
-  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.text }));
+}
+
+/** The Beancount files of one mixed include tree (includes-fuzz.ts), one ledger as in `multiSet`. */
+function beanFiles(n: number): string[] {
+  previousJournal = "";
+  lastGroups = [];
+  declared.clear();
+  const files = Array.from({ length: n }, () => ({ ext: "beancount", text: beanJournal().text }));
+  leaveOpensToFirst(files);
+  return files.map((f) => f.text);
 }
 
 // ───────────── run ─────────────
@@ -1324,3 +1343,11 @@ const unexpected = unexpectedSkips(raw, t.format, t.beanFormat.format, t.cost, t
 for (const [k, n] of Object.entries(unexpected)) console.log(`UNEXPECTED SKIP ${k} (${n}): a refusal not in EXPECTED_SKIPS (lib.ts)`);
 const failures = raw.FAIL + t.format.FAIL + t.beanFormat.format.FAIL + t.cost.FAIL + t.value.FAIL + t.postings.FAIL + t.prices.FAIL + t.holdings.FAIL + b.cost.FAIL + b.value.FAIL + b.prices.FAIL + b.holdings.FAIL;
 if (failures + m.postings.FAIL + m.prices.FAIL + m.cost.FAIL + m.value.FAIL + m.holdings.FAIL > 0 || Object.keys(unexpected).length > 0) process.exitCode = 1;
+// Include trees come after all the sets, from their own generator, so that the sets a seed gives stay the same.
+if (multi) {
+  const questions = () => ({
+    queries: Array.from({ length: 1 + int(2) }, () => randomQuery(MULTI_COMMODITIES)),
+    holdings: [null, randomQuery(MULTI_COMMODITIES).date].map((end) => ({ end, commodity: randomQuery(MULTI_COMMODITIES).commodity })),
+  });
+  await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions });
+}

@@ -1,8 +1,9 @@
 # Includes in a supplied file set
 
-**Partly shipped.** The loader reads hledger `include` and `!include`, literal and wildcard, as
-written here. It still refuses every Beancount include (`unsupported-syntax`, construct
-`include`): what this note says about them is the target. The
+**Shipped for hledger, not for Beancount.** The loader reads hledger `include` and `!include`,
+literal and wildcard, as written here, and the harness compares them with hledger
+([include trees](../harness/README.md#include-trees)). It still refuses every Beancount include
+(`unsupported-syntax`, construct `include`): what this note says about them is the target. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
 

@@ -1,9 +1,11 @@
 // bun test harness/includes.test.ts (needs hledger and the wasm built into pkg/)
 // The harness's own checks of include trees: paths are compared whole, and the control trees and differences can fail.
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blankLines, relativeName, replaceLines, treeCase } from "./include-tree.ts";
+import { blankLines, loadCase, relativeName, replaceLines, saveCase, treeCase } from "./include-tree.ts";
+import { treeGenerator } from "./includes-fuzz.ts";
 import { checkDifference, differences } from "./includes.ts";
 import { compareAll, compareRejection, diffTransactions, firstHledgerError, summarize, type Transaction } from "./lib.ts";
 
@@ -80,6 +82,22 @@ describe("trees on disk", () => {
     expect(existsSync(made.root)).toBe(false);
   });
 
+  test("a saved case is loaded back as it was", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ledgermill-saved-"));
+    const saved = {
+      manifest: [{ name: "a/b.journal", text: "x\n" }],
+      reference: [
+        { name: "a/b.journal", text: "y\n" },
+        { name: "a/.control1.journal", text: "z\n" },
+      ],
+      starts: ["a/b.journal"],
+      startOf: {},
+    };
+    saveCase(dir, saved, "note");
+    expect(loadCase(dir)).toEqual(saved);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("a file stands where the start of its tree is listed", () => {
     const manifest = ["child.journal", "other.journal", "main.journal"].map((name) => ({ name, text: "" }));
     const made = treeCase({ manifest, starts: ["other.journal", "main.journal"], startOf: { "child.journal": "main.journal" } });
@@ -92,6 +110,15 @@ describe("trees on disk", () => {
     expect(blankLines("a\r\nb\r\nc\n", [2])).toBe("a\r\n\r\nc\n");
     expect(replaceLines("a\nb\n", new Map([[1, "include x"]]))).toBe("include x\nb\n");
   });
+});
+
+test("the same seed gives the same trees", () => {
+  const trees = (seed: number) => {
+    const next = treeGenerator(seed);
+    return Array.from({ length: 20 }, next);
+  };
+  expect(trees(7)).toEqual(trees(7));
+  expect(trees(8)).not.toEqual(trees(7));
 });
 
 describe("the approved differences", () => {
