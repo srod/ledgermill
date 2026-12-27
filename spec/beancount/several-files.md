@@ -90,7 +90,23 @@ key** (a line shared by two files in file order), where `transactions()` goes by
 adds the postings by date and then line, whichever file they are in: 10^18 on line 5 of one file and three amounts of
 4e-10 on lines 2-4 of another, on one day, give `1000000000000000000.000000001` (the small ones add up to 1.2e-9 first
 and survive; the big one first, with nine places left, swallows each of them), in either order of the files (`sum-order-a`, `sum-order-b`).
-The units, cost, cost value and market value columns all follow it.
+The units, cost, cost value and market value columns all follow it. On a shared date and line,
+use discovery order, not the manifest order of the public transaction list.
+
+A tie control on Beancount 3.2.3 / beanquery 0.2.0 uses the journals in the Rust test
+`holdings_add_tied_transactions_in_discovery_order_not_public_order`. Write `main.bean`,
+`tiny1.bean`, `tiny2.bean` and `large.bean` with the test contents. The root includes the two tiny
+receipts before the large one; all three transactions are on line 1 of their file. Run:
+
+```sh
+spec/beancount/run-ref.sh bean-check "$tmp/main.bean"
+spec/beancount/run-ref.sh bean-query -f csv "$tmp/main.bean" \
+  "SELECT account, str(sum(units(position))) AS units, str(sum(convert(position, 'EUR'))) AS value WHERE account = 'Assets:Cash' GROUP BY account"
+```
+
+The check exits 0 and the query returns `Assets:Cash` with both sums
+`(1000000000000000000.000000001 EUR)`. In the test manifest the large receipt is listed first,
+so adding in public list order would lose each of the tiny amounts.
 
 `prices()` of the Beancount ledger is the **table's own order**: by date, then line, a line shared by two files in file
 order. That order is not a detail: with two prices of a pair on one day, a valuation takes the later one of the table

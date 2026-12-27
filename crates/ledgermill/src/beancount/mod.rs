@@ -65,6 +65,8 @@ pub(crate) struct Loaded {
     pub findings: Vec<Finding>,
     /// The `price` directives, by date and then line (spec/beancount/price-table.md).
     pub prices: Vec<PriceDirective>,
+    /// A holdings sum uses discovery order for date-and-line ties. Empty when manifest order suffices.
+    pub holding_ranks: HashMap<String, usize>,
 }
 
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
@@ -241,6 +243,7 @@ fn nothing_but(findings: Vec<Finding>, roots: AccountRoots) -> Loaded {
         postings: Vec::new(),
         findings,
         prices: Vec::new(),
+        holding_ranks: HashMap::default(),
     }
 }
 
@@ -709,6 +712,17 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         let (a_rank, b_rank) = (ranks.get(&*a.source.file), ranks.get(&*b.source.file));
         (&a.date, a_rank, a.source.line).cmp(&(&b.date, b_rank, b.source.line))
     });
+    let holding_ranks = if discovery
+        .as_ref()
+        .is_some_and(|order| order.iter().copied().ne(0..manifest.len()))
+    {
+        self::ranks(files)
+            .into_iter()
+            .map(|(name, rank)| (name.to_string(), rank))
+            .collect()
+    } else {
+        HashMap::default()
+    };
     Loaded {
         roots: root_names,
         amount_lines,
@@ -716,6 +730,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         postings,
         findings,
         prices,
+        holding_ranks,
     }
 }
 

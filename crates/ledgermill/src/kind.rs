@@ -53,6 +53,7 @@ pub(crate) struct Hledger {
 pub(crate) struct Beancount {
     pub lists: Lists,
     pub roots: AccountRoots,
+    pub holding_ranks: HashMap<String, usize>,
 }
 
 /// One ledger of each format (spec/beancount/several-files.md): the merged lists, and the two
@@ -174,6 +175,7 @@ impl Beancount {
                     findings: loaded.findings,
                 },
                 roots: loaded.roots,
+                holding_ranks: loaded.holding_ranks,
             },
             postings: loaded.postings,
             first_file,

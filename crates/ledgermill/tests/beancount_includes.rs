@@ -1,6 +1,6 @@
 //! In-memory Beancount includes, through the public loader.
 
-use ledgermill::{SourceFile, load};
+use ledgermill::{HoldingsQuery, SourceFile, load};
 
 fn file(name: &str, content: &str) -> SourceFile {
     SourceFile {
@@ -212,4 +212,43 @@ fn wildcard_syntax_is_applied_after_unescaping_the_path() {
             "parts/starfish.bean"
         ]
     );
+}
+
+#[test]
+fn holdings_add_tied_transactions_in_discovery_order_not_public_order() {
+    let receipt = |name, amount| {
+        file(
+            name,
+            &format!("2034-05-02 * \"Receipt\"\n  Assets:Cash  {amount} EUR\n  Equity:Float\n"),
+        )
+    };
+    let ledger = load(&[
+        receipt("large.bean", "1000000000000000000"),
+        file(
+            "main.bean",
+            concat!(
+                "2034-05-01 open Assets:Cash\n2034-05-01 open Equity:Float\n",
+                "include \"tiny1.bean\"\ninclude \"tiny2.bean\"\ninclude \"large.bean\"\n",
+            ),
+        ),
+        receipt("tiny1.bean", "0.0000000004"),
+        receipt("tiny2.bean", "0.0000000004"),
+    ]);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    assert_eq!(ledger.transactions()[0].source.file, "large.bean");
+    let holdings = ledger.holdings(&HoldingsQuery {
+        commodity: "EUR".into(),
+        end: None,
+        today: "2034-05-31".into(),
+    });
+    let Ok(rows) = holdings else {
+        panic!("{holdings:?}")
+    };
+    let cash = &rows[0];
+    assert_eq!(cash.account, "Assets:Cash");
+    let expected = "1000000000000000000.000000001";
+    assert_eq!(cash.units, expected);
+    for cell in [&cash.cost, &cash.cost_value, &cash.value] {
+        assert_eq!(cell[0].quantity, expected);
+    }
 }

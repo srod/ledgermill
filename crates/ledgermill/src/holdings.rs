@@ -293,6 +293,7 @@ impl Beancount {
         Ok(crate::beancount::holdings(
             &self.lists.transactions,
             &self.lists.price_list,
+            &self.holding_ranks,
             commodity,
             through.as_deref(),
         ))
