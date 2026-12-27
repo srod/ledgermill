@@ -1464,8 +1464,7 @@ impl<'a> TreeParser<'_, 'a> {
                 postings,
             };
             let rows = flat::rows(&transaction, &exact, &lines);
-            out.transactions
-                .push((transaction, exact, rows, tx.date));
+            out.transactions.push((transaction, exact, rows, tx.date));
         }
     }
 }
