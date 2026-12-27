@@ -1,0 +1,4 @@
+2034-05-01 open Assets:Bolts
+2034-05-01 open Equity:Bolts
+include "left/branch.bean"
+include "right/branch.bean"

@@ -1,0 +1,7 @@
+2034-05-01 open Assets:Tray
+2034-05-01 open Equity:Tray
+include "absent-*.bean"
+
+2034-05-02 * "Main survives empty glob"
+  Assets:Tray  2 EUR
+  Equity:Tray

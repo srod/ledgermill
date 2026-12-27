@@ -1,0 +1,13 @@
+2034-05-01 open Assets:Jar EUR
+pushtag #main
+
+2034-05-06 * "Main uses child account"
+  Assets:Jar  2 EUR
+  Equity:Counters
+include "child.bean"
+
+2034-05-08 * "Main after child"
+  Assets:Jar  3 EUR
+  Equity:Counters
+poptag #main
+2034-05-09 balance Assets:Jar  12 EUR

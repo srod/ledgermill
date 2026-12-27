@@ -1,0 +1,11 @@
+2034-05-01 open Equity:Counters EUR
+2034-05-07 balance Assets:Jar  2 EUR
+
+2034-05-07 * "Child before own tag"
+  Assets:Jar  3 EUR
+  Equity:Counters
+pushtag #child
+2034-05-07 * "Child with own tag"
+  Assets:Jar  4 EUR
+  Equity:Counters
+poptag #child

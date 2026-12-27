@@ -1,0 +1,11 @@
+; Align the transaction header with the other files.
+
+
+
+2034-05-08 * "Nested tie"
+  Assets:Till  4 EUR
+  Equity:Float
+
+2034-05-07 * "Nested earlier date"
+  Assets:Till  5 EUR
+  Equity:Float

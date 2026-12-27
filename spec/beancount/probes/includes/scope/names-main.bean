@@ -1,0 +1,8 @@
+option "name_assets" "Holdings"
+2034-05-01 open Holdings:Jar
+include "names-child.bean"
+2034-05-01 open Expenses:Receipts
+
+2034-05-02 * "Main account names"
+  Holdings:Jar  3 EUR
+  Expenses:Receipts

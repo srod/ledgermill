@@ -1,0 +1,7 @@
+2034-05-01 open Assets:Parcel
+2034-05-01 open Equity:Parcel
+
+2034-05-02 * "Supplied parcel"
+  Assets:Parcel  2 EUR
+  Equity:Parcel
+include "../outside/receipt.bean"

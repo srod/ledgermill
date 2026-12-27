@@ -1,0 +1,7 @@
+2034-05-08 * "Sibling earlier line"
+  Assets:Till  6 EUR
+  Equity:Float
+
+2034-05-08 * "Sibling tie"
+  Assets:Till  7 EUR
+  Equity:Float

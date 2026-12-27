@@ -1,0 +1,13 @@
+2034-05-01 open Assets:Till
+2034-05-01 open Equity:Float
+
+; The same date and source line occur in every file.
+2034-05-08 * "Main before includes"
+  Assets:Till  1 EUR
+  Equity:Float
+include "branch/z-first.bean"
+include "a-sibling.bean"
+
+2034-05-08 * "Main after includes"
+  Assets:Till  2 EUR
+  Equity:Float
