@@ -260,10 +260,14 @@ pub(crate) fn load_with_amount_lines(file: &SourceFile) -> Loaded {
 }
 
 fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
-    let mut scans: Vec<_> = manifest
-        .iter()
-        .map(|file| text::prescan(&file.content))
-        .collect();
+    let includes::Scanned {
+        files: supplied,
+        mut scans,
+    } = match includes::scan_manifest(manifest) {
+        Ok(scanned) => scanned,
+        Err(conflict) => return nothing_but(vec![conflict], AccountRoots::default()),
+    };
+    let manifest = supplied.as_ref();
     let has_includes = scans.iter().any(|scan| !scan.includes.is_empty());
     let (discovery, root_at, mut findings) = if has_includes {
         match includes::discovery_order(manifest, &scans) {

@@ -1,7 +1,7 @@
 //! Resolve Beancount includes against the Beancount part of the supplied manifest.
 
 use super::include_glob::{self, Component};
-use super::text::{Prescan, string_at};
+use super::text::{Prescan, prescan, string_at};
 use crate::alias::charge;
 use crate::diagnostic::Diagnostic;
 use crate::include::{Failure, climb, directory, expansion_budget, names_directory, normalise};
@@ -70,6 +70,69 @@ impl<'a> Directive<'a> {
     }
 }
 
+pub(super) struct Scanned<'a, 'b> {
+    pub files: Cow<'b, [&'a SourceFile]>,
+    pub scans: Vec<Prescan<'a>>,
+}
+
+/// A flat set still reads every supplied file. Inspect each conflicting copy for includes before
+/// deciding whether the path conflict matters. Identical copies can wait for that decision.
+pub(super) fn scan_manifest<'a, 'b>(
+    files: &'b [&'a SourceFile],
+) -> Result<Scanned<'a, 'b>, Finding> {
+    if files.len() < 2 {
+        return Ok(Scanned {
+            files: Cow::Borrowed(files),
+            scans: files.iter().map(|file| prescan(&file.content)).collect(),
+        });
+    }
+
+    let mut by_path: HashMap<_, usize> = HashMap::default();
+    let mut conflict = None;
+    let scans: Vec<_> = files
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            let first = *by_path.entry(normalise(&file.name)).or_insert(index);
+            if first != index {
+                let first = files[first];
+                if first.content == file.content {
+                    return None;
+                }
+                conflict.get_or_insert((first, *file));
+            }
+            Some(prescan(&file.content))
+        })
+        .collect();
+    if scans.iter().flatten().any(|scan| !scan.includes.is_empty()) {
+        if let Some((first, file)) = conflict {
+            return Err(Diagnostic::IncludeConflict {
+                path: first.name.clone(),
+            }
+            .at(&file.name, 0, None));
+        }
+        let (files, scans) = files
+            .iter()
+            .copied()
+            .zip(scans)
+            .filter_map(|(file, scan)| scan.map(|scan| (file, scan)))
+            .unzip();
+        return Ok(Scanned {
+            files: Cow::Owned(files),
+            scans,
+        });
+    }
+
+    Ok(Scanned {
+        files: Cow::Borrowed(files),
+        scans: files
+            .iter()
+            .zip(scans)
+            .map(|(file, scan)| scan.unwrap_or_else(|| prescan(&file.content)))
+            .collect(),
+    })
+}
+
 struct Paths<'a> {
     names: &'a [String],
     by_name: HashMap<&'a str, usize>,
@@ -78,10 +141,11 @@ struct Paths<'a> {
 
 impl<'a> Paths<'a> {
     fn new(names: &'a [String]) -> Self {
-        let mut by_name = HashMap::default();
-        for (index, name) in names.iter().enumerate() {
-            by_name.entry(name.as_str()).or_insert(index);
-        }
+        let by_name = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.as_str(), index))
+            .collect();
         Self {
             names,
             by_name,
@@ -134,9 +198,6 @@ impl<'a> Paths<'a> {
                 prefix.push('/');
             }
             return self.expand(own, &prefix, &segments[at..], budget);
-        }
-        if prefix == *own {
-            return Ok(vec![from]);
         }
         self.by_name
             .get(prefix.as_str())
@@ -195,8 +256,8 @@ pub(super) struct Rejected {
     pub findings: Vec<Finding>,
 }
 
-/// The discovery order for booking and checking, not the presentation order. With several starts,
-/// the later starts behave like includes appended to the first start.
+/// The discovery order for booking and checking, not the presentation order. Each normalised path
+/// occurs once. With several starts, the later starts behave like includes appended to the first.
 pub(super) fn discovery_order(
     files: &[&SourceFile],
     scans: &[Prescan<'_>],

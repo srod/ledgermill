@@ -37,14 +37,16 @@ child listed first is still a child. Keep the manifest order of the starts.
 
 ## Findings
 
-An include failure is a finding with severity error on the directive's own file and line.
-`details.path` holds the target as written.
+An include directive that fails produces an error on its own file and line.
+`details.path` holds the target as written. A manifest conflict instead names the conflicting
+Beancount file at line 0, with the first supplied spelling in `details.path`.
 
 | Code | When |
 | --- | --- |
 | `include-not-found` | A literal target that is not a supplied file of the same format, or a wildcard with no match |
 | `include-outside-set` | An absolute target, `~`, or a path that climbs above the set root |
 | `include-cycle` | The edge that closes a cycle |
+| `include-conflict` | A later Beancount input has the same normalised path as an earlier one but different contents, in a set with Beancount includes |
 
 One difference from hledger is deliberate here: a file that includes itself by its literal name,
 in any spelling, is `include-cycle`. hledger [skips that line](hledger/includes.md#repeats-and-cycles)
@@ -141,6 +143,13 @@ directives are parse errors in their own file; an indented `include` is not acce
 because the disk reference recovers and loads its target. See the
 [spelling probes](beancount/includes.md#directive-spellings).
 
+If any supplied Beancount file contains an include directive, compare supplied Beancount
+paths after normalisation. Files with the same normalised path and identical contents count
+once. Keep the first supplied spelling and position. Later copies cannot add directives or
+entries, or become starts. If the contents differ, report the first conflicting copy as
+`include-conflict`. Return no Beancount transactions, postings or prices. `at_cost()`,
+`value()` and `holdings()` return the finding. Flat Beancount sets and hledger sets are unchanged.
+
 Use Beancount's component matching, not the hledger rules above. `/` separates components.
 Within a file or directory component, `*` can match any number of characters and `?` matches
 one. A bracket class also matches one character. It can list characters, use ranges or
@@ -171,8 +180,8 @@ check for files already seen: a repeat on another branch is not a cycle.
 
 ## Expected results
 
-These cases use paths relative to the named probe directory. A manifest lists each file
-once, even when several directives reach it.
+These cases use paths relative to the named probe directory. Each manifest below lists each
+file once, even when several directives reach it.
 
 | Input | Expected result |
 | --- | --- |
@@ -203,8 +212,12 @@ manifest index before booking or checking them.
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
 | Beancount self-match, with only `main.bean` supplied | Literal and wildcard each report a duplicate filename. | Literal: `include-cycle` on `main.bean:3`. Wildcard: no finding, main is a start, and its transaction is read once. |
 
-Only an include failure belongs on the referring line. A bad date, parse error or failed
-balance in a child stays on the child's own line, as in the two `findings` directories.
+A bad date, parse error or failed balance in a child stays on the child's own line, as in the
+two `findings` directories.
+
+Test duplicate supplied paths against the in-memory loader, not the disk reference. A disk
+file cannot have two different contents at the same path in one load. Run
+`cargo test -p ledgermill --test beancount_includes` for the supplied-set cases.
 
 ## How to compare
 

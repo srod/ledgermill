@@ -16,6 +16,8 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount: `load` resolves literal and wildcard includes within the supplied Beancount files, never on disk.
   Wildcards match in manifest order. The first file that no other file includes supplies ledger-wide settings.
   Booking, checks and price and holdings ties follow discovery order; public transaction and posting order is unchanged.
+  Identical inputs with the same normalised path count once, using the first supplied path and position.
+  Conflicting contents produce `include-conflict` and refuse the Beancount ledger. Flat sets are unchanged.
   The single-file formatter leaves Beancount files with includes unchanged.
 
 ### Fixed

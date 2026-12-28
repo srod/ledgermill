@@ -4,7 +4,9 @@
 //! mix inside a mix, cannot be built. `at_cost`, `value` and `holdings` of each are in the module
 //! of the question.
 
-use crate::diagnostic::UNSUPPORTED_SYNTAX;
+use crate::diagnostic::{
+    INCLUDE_CONFLICT, INCLUDE_CYCLE, INCLUDE_NOT_FOUND, INCLUDE_OUTSIDE_SET, UNSUPPORTED_SYNTAX,
+};
 use crate::exact::Exact;
 use crate::model::{
     AccountRoots, Finding, FlatPosting, PriceDirective, Quantity, Severity, SourceFile, Transaction,
@@ -193,9 +195,10 @@ impl Beancount {
                     && matches!(
                         f.code.as_str(),
                         UNSUPPORTED_SYNTAX
-                            | "include-not-found"
-                            | "include-outside-set"
-                            | "include-cycle"
+                            | INCLUDE_NOT_FOUND
+                            | INCLUDE_OUTSIDE_SET
+                            | INCLUDE_CYCLE
+                            | INCLUDE_CONFLICT
                     )
             })
             .cloned()

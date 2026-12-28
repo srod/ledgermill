@@ -252,6 +252,10 @@ All the `.beancount` and `.bean` files of a `load` are one ledger, and so are al
 both merges their lists ([several-files](beancount/several-files.md)). Beancount `include` is resolved
 within the [supplied set](includes.md#beancount-includes). A failed include prevents a Beancount valuation.
 
+`include-conflict` (error): a Beancount set with includes supplies different contents for
+one normalised path. The finding is on the first conflicting copy, at line 0. `details.path`
+is the first supplied spelling. The Beancount ledger is refused.
+
 `unsupported-syntax` (error): `details.construct` is one of
 
 - `include-limit`: include resolution exceeds the [work budget](includes.md#beancount-includes);

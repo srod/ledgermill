@@ -130,8 +130,9 @@ impl Ledger {
     /// warning on its header line (`automated-rule`, `periodic-rule`), in line order with the
     /// errors of that file; it never changes the verdict (spec/hledger/rules-ignored.md).
     ///
-    /// Beancount: include failures are reported on the referring line. Otherwise findings are in
-    /// the order `bean-check` prints them, which is not line order: by step (parsing,
+    /// Beancount: include failures are reported on the referring line, except `include-conflict`,
+    /// which names the conflicting file at line 0. Otherwise findings are in the order
+    /// `bean-check` prints them, which is not line order: by step (parsing,
     /// booking, pads, balance assertions, then the validations), and within a step by date, with a
     /// `balance` before the rest of its day (spec/beancount/check-order.md). A warning
     /// (`ignored-syntax`) comes before the errors.
@@ -181,7 +182,9 @@ impl From<Loaded<Beancount>> for Ledger {
 ///
 /// Beancount resolves `include` breadth-first, with wildcard matches in manifest order.
 /// Only the first start supplies ledger-wide options and plugins. Each file retains its own
-/// source locations and account names. `!include` is ignored in Beancount.
+/// source locations and account names. In a Beancount set with includes, identical copies with
+/// one normalised path keep their first supplied name and position. Different contents at that
+/// path cause `include-conflict`. `!include` is ignored in Beancount.
 ///
 /// hledger resolves `include` and `!include` where written, with wildcard matches in path order.
 /// Refused as `unsupported-syntax` (construct

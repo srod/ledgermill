@@ -1,6 +1,6 @@
 //! In-memory Beancount includes, through the public loader.
 
-use ledgermill::{HoldingsQuery, SourceFile, load};
+use ledgermill::{HoldingsQuery, Severity, SourceFile, load};
 
 macro_rules! probe {
     ($path:literal) => {
@@ -169,6 +169,120 @@ fn a_wildcard_uses_manifest_order_for_price_ties() {
 }
 
 #[test]
+fn identical_manifest_paths_count_once_in_first_supplied_order() {
+    let activity = concat!(
+        "2034-05-04 * \"Ticket sale\"\n",
+        "  Assets:Cash  9 EUR\n",
+        "  Income:Tickets\n",
+    );
+    let branch = "2034-05-03 price ITEM 9 EUR\ninclude \"../activity.bean\"\n";
+    let ledger = load(&[
+        file("./parts/z.bean", branch),
+        file("parts/z.bean", branch),
+        file("./activity.bean", activity),
+        file("activity.bean", activity),
+        file(
+            "main.bean",
+            concat!(
+                "plugin \"beancount.plugins.auto_accounts\"\n",
+                "include \"parts/*.bean\"\n",
+                "include \"parts/z.bean\"\n",
+            ),
+        ),
+        file("parts/a.bean", "2034-05-03 price ITEM 1 EUR\n"),
+        file("./parts/a.bean", "2034-05-03 price ITEM 1 EUR\n"),
+    ]);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    let price_files: Vec<_> = ledger.prices().iter().map(|p| p.file.as_str()).collect();
+    assert_eq!(price_files, ["./parts/z.bean", "parts/a.bean"]);
+    assert_eq!(ledger.transactions().len(), 1);
+    assert_eq!(ledger.transactions()[0].source.file, "./activity.bean");
+    assert_eq!(ledger.postings().len(), 2);
+    assert!(
+        ledger
+            .postings()
+            .iter()
+            .all(|p| p.file == "./activity.bean")
+    );
+}
+
+#[test]
+fn conflicting_manifest_paths_refuse_the_whole_include_set() {
+    let activity = concat!(
+        "2034-05-01 open Assets:Cash\n2034-05-01 open Income:Tickets\n",
+        "2034-05-02 * \"Ticket sale\"\n  Assets:Cash  9 EUR\n  Income:Tickets\n",
+        "2034-05-03 price ITEM 9 EUR\n",
+    );
+    let include = "include \"activity.bean\"\n";
+    for (first, later) in [(include, ""), ("", include)] {
+        let ledger = load(&[
+            file("gone/.././main.bean", first),
+            file("activity.bean", activity),
+            file("main.bean", later),
+        ]);
+        assert_eq!(ledger.check().len(), 1);
+        let finding = &ledger.check()[0];
+        assert_eq!(finding.severity, Severity::Error);
+        assert_eq!(finding.code, "include-conflict");
+        assert_eq!((finding.file.as_str(), finding.line), ("main.bean", 0));
+        assert_eq!(finding.details["path"], "gone/.././main.bean");
+        assert!(ledger.transactions().is_empty());
+        assert!(ledger.postings().is_empty());
+        assert!(ledger.prices().is_empty());
+        assert_eq!(ledger.at_cost().as_ref(), Err(finding));
+        assert_eq!(ledger.value("2034-05-31", "EUR").as_ref(), Err(finding));
+        let holdings = ledger.holdings(&HoldingsQuery {
+            commodity: "EUR".into(),
+            end: None,
+            today: "2034-05-31".into(),
+        });
+        assert_eq!(holdings.as_ref(), Err(finding));
+    }
+}
+
+#[test]
+fn identical_manifest_paths_report_each_include_and_refusal_once() {
+    let content = "include \"missing.bean\"\nplugin \"example.unsupported\"\n";
+    let ledger = load(&[file("./main.bean", content), file("main.bean", content)]);
+    let findings: Vec<_> = ledger
+        .check()
+        .iter()
+        .map(|f| (f.file.as_str(), f.line, f.code.as_str()))
+        .collect();
+    assert_eq!(
+        findings,
+        [
+            ("./main.bean", 1, "include-not-found"),
+            ("./main.bean", 2, "unsupported-syntax"),
+        ]
+    );
+}
+
+#[test]
+fn flat_manifests_keep_files_that_share_a_normalised_path() {
+    let first = "2034-05-03 price ITEM 9 EUR\n; include \"ignored.bean\"\n";
+    let ledger = load(&[
+        file("./prices.bean", first),
+        file("prices.bean", first),
+        file("folder/../prices.bean", "2034-05-03 price ITEM 1 EUR\n"),
+    ]);
+    assert!(ledger.check().is_empty(), "{:?}", ledger.check());
+    let prices: Vec<_> = ledger
+        .prices()
+        .iter()
+        .map(|p| (p.file.as_str(), p.rate.quantity.as_str()))
+        .collect();
+    assert_eq!(
+        prices,
+        [
+            ("./prices.bean", "9"),
+            ("prices.bean", "9"),
+            ("folder/../prices.bean", "1")
+        ]
+    );
+}
+
+#[test]
 fn wildcards_match_components_without_feeding_hidden_paths_to_implicit_stars() {
     let candidates = [
         "parts/shelf2/a.bean",
@@ -219,19 +333,18 @@ fn wildcards_match_components_without_feeding_hidden_paths_to_implicit_stars() {
 
 #[test]
 fn a_wildcard_can_skip_itself_but_a_literal_self_include_is_a_cycle() {
-    let ledger = load(&[file(
-        "main.bean",
-        "2026-01-02 price ITEM 1 EUR\ninclude \"*.bean\"\n",
-    )]);
+    let wildcard = "2026-01-02 price ITEM 1 EUR\ninclude \"*.bean\"\n";
+    let ledger = load(&[file("./main.bean", wildcard), file("main.bean", wildcard)]);
     assert!(ledger.check().is_empty(), "{:?}", ledger.check());
     assert_eq!(ledger.prices().len(), 1);
-    let ledger = load(&[file(
-        "main.bean",
-        "2026-01-02 price ITEM 1 EUR\ninclude \"gone/.././main.bean\"\n",
-    )]);
+    assert_eq!(ledger.prices()[0].file, "./main.bean");
+    let literal = "2026-01-02 price ITEM 1 EUR\ninclude \"gone/.././main.bean\"\n";
+    let ledger = load(&[file("./main.bean", literal), file("main.bean", literal)]);
+    assert_eq!(ledger.check().len(), 1);
+    let finding = &ledger.check()[0];
     assert_eq!(
-        (ledger.check()[0].code.as_str(), ledger.check()[0].line),
-        ("include-cycle", 2)
+        (finding.code.as_str(), finding.file.as_str(), finding.line),
+        ("include-cycle", "./main.bean", 2)
     );
     assert!(ledger.prices().is_empty());
 }
