@@ -371,7 +371,7 @@ struct Frame<'a> {
 pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize, usize)> {
     let journal: Vec<bool> = files
         .iter()
-        .map(|f| other_format(&f.name).is_none())
+        .map(|f| include::refused_extension(&f.name).is_none())
         .collect();
     let include::Graph {
         entries,
@@ -402,17 +402,6 @@ pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize
     load.children
 }
 
-/// The kind of a file that is not a journal, by its extension, however it is capitalised.
-fn other_format(name: &str) -> Option<Unsupported> {
-    let (_, extension) = name.rsplit_once('.')?;
-    match extension.to_ascii_lowercase().as_str() {
-        "timeclock" => Some(Unsupported::Timeclock),
-        "timedot" => Some(Unsupported::Timedot),
-        "csv" | "tsv" | "ssv" => Some(Unsupported::Csv),
-        _ => None,
-    }
-}
-
 /// Join comment lines the way the reference tool reports them, then trim.
 fn join_comment(lines: &[String]) -> String {
     trim_blank(&lines.join("\n")).to_string()
@@ -437,7 +426,7 @@ impl<'a> TreeParser<'_, 'a> {
         let mut stack = Vec::new();
         // The reference tool reads these by their extension; ledgermill reads journals. A file
         // an `include` names as a journal is read as one.
-        if let Some(kind) = other_format(&self.file().name) {
+        if let Some(kind) = include::refused_extension(&self.file().name) {
             self.load.read[self.start] = Read::Done;
             self.report(1, None, Problem::Unsupported(kind), None);
         } else {

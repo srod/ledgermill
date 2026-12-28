@@ -131,8 +131,8 @@ pub(crate) fn normalise(path: &str) -> String {
     }
 }
 
-/// The extensions hledger does not read as a journal, unless a `journal:` prefix says so.
-fn refused_extension(path: &str) -> Option<Unsupported> {
+/// The formats ledgermill refuses by extension, unless an include overrides the format.
+pub(crate) fn refused_extension(path: &str) -> Option<Unsupported> {
     let (_, extension) = path.rsplit_once('.')?;
     match extension.to_ascii_lowercase().as_str() {
         "timeclock" => Some(Unsupported::Timeclock),
