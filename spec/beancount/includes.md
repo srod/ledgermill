@@ -344,6 +344,26 @@ for case in missing cycle; do
 done
 ```
 
+The whole `!include` line is skipped whatever follows the keyword, as is any other line that
+starts with `!` and another character. `!include missing.bean`, `! This includes a coffee` and
+`! This contains a coffee`, each on line 1 before a `price` directive, exit 0. A path does not
+carry the skip to the next line: with `!include "a` on line 1 and `b.bean"` on line 2, the check
+exits 1 with `Invalid token` on line 2. To repeat:
+
+```sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+price='2032-02-02 price AAA 4 EUR'
+printf '!include missing.bean\n%s\n' "$price" >"$tmp/unquoted.bean"
+printf '! This includes a coffee\n%s\n' "$price" >"$tmp/includes.bean"
+printf '! This contains a coffee\n%s\n' "$price" >"$tmp/contains.bean"
+printf '!include "a\nb.bean"\n%s\n' "$price" >"$tmp/two-lines.bean"
+for case in unquoted includes contains two-lines; do
+  echo "$case"
+  spec/beancount/run-ref.sh bean-check "$tmp/$case.bean" && echo "exit 0"
+done
+```
+
 ### Disk access is not a supplied-file rule
 
 In [`out-of-set`](probes/includes/out-of-set/), only `supplied/main.bean` represents a file

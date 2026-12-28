@@ -870,3 +870,30 @@ fn an_incomplete_ledger_is_neither_booked_nor_checked() {
     )]);
     assert_eq!(found(&ledger), [("main.bean", 1, "include-not-found")]);
 }
+
+#[test]
+fn a_margin_note_that_mentions_include_is_not_an_ignored_include() {
+    for note in [
+        "! This includes a coffee",
+        "! This contains a coffee",
+        "& include \"child.bean\"",
+        "!includes \"child.bean\"",
+    ] {
+        let ledger = load(&[file("main.bean", &format!("{note}\n"))]);
+        assert_eq!(found(&ledger), [("main.bean", 1, "parse-error")], "{note}");
+    }
+}
+
+#[test]
+fn a_whole_bang_include_line_is_ignored_unless_a_bom_starts_it() {
+    for line in ["!include missing.bean", "!include\t\"a.bean\" extra ; note"] {
+        let ledger = load(&[file(
+            "main.bean",
+            &format!("{line}\n2032-02-02 price AAA 4 EUR\n"),
+        )]);
+        assert!(ledger.check().is_empty(), "{line}: {:?}", ledger.check());
+        assert_eq!(ledger.prices().len(), 1, "{line}");
+    }
+    let ledger = load(&[file("main.bean", "\u{feff}!include \"missing.bean\"\n")]);
+    assert_eq!(found(&ledger), [("main.bean", 1, "parse-error")]);
+}

@@ -1315,7 +1315,8 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
             );
         if !was_in_string
             && (is_margin_comment(body)
-                || (is_comment_at_margin(body) && body.contains("include"))
+                // The parser does not skip a `!` note, and would read this one's `include`.
+                || starts_with_keyword(body, "!include")
                 // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
                 || (end.starts_with('\r') && matches!(body, "*" | "#"))
                 || superseded.contains(&index)

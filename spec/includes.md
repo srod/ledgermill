@@ -133,17 +133,19 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
 ## Beancount includes
 
 Parse a top-level `include` with one double-quoted string and an optional `;` comment.
-`!include` is ignored, not a way to make an include optional. Decode the string before resolving
-or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the name;
-`\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
+`!include` is ignored, not a way to make an include optional: a line at the margin that starts
+with `!include` and then a blank, a quote or nothing is skipped whole. ledgermill skips no other
+`!` note: `! This includes a coffee` is a parse error here, although
+[the reference accepts it](beancount/includes.md#directive-spellings). Decode the string before
+resolving or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the
+name; `\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
 turn off glob matching: use a character class such as `[*]` to match a literal `*`. A quoted path
 can span lines. Keep the spelling inside the quotes in `details.path`, not the decoded or resolved
-path, and report resolution errors on the opening line. Malformed
-directives are parse errors in their own file; an indented `include` is not accepted just
-because the disk reference recovers and loads its target. A line that starts with a byte-order
-mark, and a path with an odd number of backslashes before a line feed, are malformed: they ask
-for no file and are a parse error. See the
-[spelling probes](beancount/includes.md#directive-spellings).
+path, and report resolution errors on the opening line. Malformed directives are parse errors in
+their own file; an indented `include` is not accepted just because the disk reference recovers
+and loads its target. A line that starts with a byte-order mark, and a path with an odd number of
+backslashes before a line feed, are malformed: they ask for no file and are a parse error. See
+the [spelling probes](beancount/includes.md#directive-spellings).
 
 If any supplied Beancount file contains an include directive, compare supplied Beancount
 paths after normalisation. Files with the same normalised path and identical contents count
