@@ -202,6 +202,18 @@ fn a_wildcard_does_not_backtrack_without_end() {
 }
 
 #[test]
+fn an_include_costs_its_target_not_the_path_of_its_own_file() {
+    // 20,000 directives in a file whose path has 500,000 components: working that path out
+    // again for each of them takes many minutes.
+    let deep = "x/".repeat(500_000);
+    let name = format!("{deep}m.journal");
+    let other = format!("{deep}n.journal");
+    let main = "include n.journal\ninclude gone/../../x/./n.journal\n".repeat(10_000);
+    let ledger = load(&[file(&name, &main), file(&other, "")]);
+    assert!(ledger.check().is_empty());
+}
+
+#[test]
 fn a_large_set_that_names_its_files_with_wildcards_meets_no_limit() {
     // Ten years of monthly files and five hundred others, each month naming the accounts.
     let mut files = Vec::new();

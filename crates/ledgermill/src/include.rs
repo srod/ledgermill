@@ -49,13 +49,53 @@ pub(crate) fn written(rest: &str) -> &str {
     trim_blank(rest.split(';').next().unwrap_or(""))
 }
 
-/// The supplied files by their normalised paths.
-struct Paths {
-    names: Vec<String>,
-    by_path: HashMap<String, usize>,
+/// The supplied files by their normalised paths, which are also kept as a tree of components:
+/// a directive is then resolved in the length of its target, whatever the length of the path of
+/// its own file.
+struct Paths<'a> {
+    names: &'a [String],
+    /// The relative root, the absolute root, then what the paths go through.
+    nodes: Vec<Node>,
+    children: HashMap<(usize, &'a str), usize>,
+    /// Per file, its node and that of its directory.
+    places: Vec<(usize, usize)>,
     /// The first file of each path, ordered by the code points of the path; only wildcards need
     /// it.
     sorted: OnceCell<Vec<usize>>,
+}
+
+const RELATIVE: usize = 0;
+const ABSOLUTE: usize = 1;
+
+/// A directory or a file of the set.
+struct Node {
+    /// Where `..` leads; `None` when that leaves the set.
+    parent: Option<usize>,
+    /// The first file with this path.
+    file: Option<usize>,
+    /// A file below this directory, whose name therefore starts with its path.
+    below: Option<usize>,
+    /// The length of the path as a directory, its `/` included.
+    len: usize,
+}
+
+impl Node {
+    fn new(parent: Option<usize>, len: usize) -> Self {
+        Self {
+            parent,
+            file: None,
+            below: None,
+            len,
+        }
+    }
+}
+
+/// Where a path has got to in the tree.
+#[derive(Clone, Copy)]
+struct Place {
+    node: usize,
+    /// The components taken below `node` that no supplied path has, which `..` can take back.
+    missing: usize,
 }
 
 /// `path` without empty and `.` components, `..` taking back the component before it. A `..`
@@ -106,24 +146,79 @@ fn prefix_format(prefix: &str) -> Option<Option<Unsupported>> {
     }
 }
 
-impl Paths {
-    /// Of two files with one path, a directive reaches the first.
-    fn new(files: &[&SourceFile]) -> Self {
-        let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
-        let mut by_path = HashMap::with_capacity(names.len());
-        for (index, name) in names.iter().enumerate() {
-            by_path.entry(name.clone()).or_insert(index);
+impl<'a> Paths<'a> {
+    /// `names` are normalised. Of two files with one path, a directive reaches the first.
+    fn new(names: &'a [String]) -> Self {
+        let mut nodes = vec![Node::new(None, 0), Node::new(None, 1)];
+        let mut children = HashMap::new();
+        let mut places = Vec::with_capacity(names.len());
+        for (file, name) in names.iter().enumerate() {
+            let mut at = if name.starts_with('/') {
+                ABSOLUTE
+            } else {
+                RELATIVE
+            };
+            let mut directory = at;
+            for part in name.split('/').filter(|p| !p.is_empty()) {
+                directory = at;
+                nodes[at].below.get_or_insert(file);
+                at = *children.entry((at, part)).or_insert_with(|| {
+                    // A `..` kept in a supplied path already leads out of the set.
+                    let parent = (part != "..").then_some(at);
+                    nodes.push(Node::new(parent, nodes[at].len + part.len() + 1));
+                    nodes.len() - 1
+                });
+            }
+            nodes[at].file.get_or_insert(file);
+            places.push((at, directory));
         }
         Self {
             names,
-            by_path,
+            nodes,
+            children,
+            places,
             sorted: OnceCell::new(),
+        }
+    }
+
+    /// The directory that `file` is in.
+    fn directory(&self, file: usize) -> Place {
+        Place {
+            node: self.places[file].1,
+            missing: 0,
+        }
+    }
+
+    /// Takes one component of a target.
+    fn step(&self, place: &mut Place, part: &str) -> Result<(), Failure> {
+        match part {
+            "" | "." => {}
+            ".." if place.missing > 0 => place.missing -= 1,
+            ".." => place.node = self.nodes[place.node].parent.ok_or(Failure::OutsideSet)?,
+            _ => match self.children.get(&(place.node, part)) {
+                Some(&child) if place.missing == 0 => place.node = child,
+                _ => place.missing += 1,
+            },
+        }
+        Ok(())
+    }
+
+    /// The path of a directory that has files below it: empty, or ending in `/`.
+    fn base(&self, place: Place) -> Option<&'a str> {
+        if place.missing > 0 {
+            return None;
+        }
+        let node = &self.nodes[place.node];
+        match place.node {
+            RELATIVE => Some(""),
+            ABSOLUTE => Some("/"),
+            _ => node.below.map(|file| &self.names[file][..node.len]),
         }
     }
 
     fn sorted(&self) -> &[usize] {
         self.sorted.get_or_init(|| {
-            let mut sorted: Vec<usize> = self.by_path.values().copied().collect();
+            let mut sorted: Vec<usize> = self.nodes.iter().filter_map(|n| n.file).collect();
             // Byte order of UTF-8 is code point order.
             sorted.sort_unstable_by_key(|&file| self.names[file].as_str());
             sorted
@@ -149,33 +244,20 @@ impl Paths {
         if glob::is_pattern(path) {
             return self.expand(from, path, format, budget);
         }
-        let own = self.own(from);
-        let mut parts = directory(own);
+        let mut place = self.directory(from);
         for part in path.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => climb(&mut parts)?,
-                _ => parts.push(part),
-            }
+            self.step(&mut place, part)?;
         }
-        if names_directory(path) {
+        if names_directory(path) || place.missing > 0 {
             return Err(Failure::NotFound);
         }
-        let mut full = parts.join("/");
-        if own.starts_with('/') {
-            full.insert(0, '/');
-        }
-        let file = if full == own {
+        let file = if place.node == self.places[from].0 {
             from
         } else {
-            *self.by_path.get(&full).ok_or(Failure::NotFound)?
+            self.nodes[place.node].file.ok_or(Failure::NotFound)?
         };
         let refused = format.unwrap_or_else(|| refused_extension(path));
         Ok(vec![Target { file, refused }])
-    }
-
-    fn own(&self, from: usize) -> &str {
-        self.names.get(from).map_or("", String::as_str)
     }
 
     /// [`Paths::resolve`] for a wildcard: the supplied files it matches, in path order.
@@ -186,16 +268,17 @@ impl Paths {
         format: Option<Option<Unsupported>>,
         budget: &mut usize,
     ) -> Resolved {
-        let own = self.own(from);
-        let Search { base, segments } = Search::new(own, path)?;
+        let Search { base, segments } = Search::new(self, from, path)?;
+        // Finding where the directory's files start compares its path.
+        charge(budget, base.len(), Unsupported::IncludeLimit)?;
         let deep = segments.iter().any(|s| matches!(s, Segment::AnyDirs));
         let sorted = self.sorted();
-        let first = sorted.partition_point(|&file| self.names[file] < base);
+        let first = sorted.partition_point(|&file| self.names[file].as_str() < base);
         let mut targets = Vec::new();
         let mut matched_own = false;
         for &file in &sorted[first..] {
             let name = &self.names[file];
-            let Some(below) = name.strip_prefix(&base) else {
+            let Some(below) = name.strip_prefix(base) else {
                 break;
             };
             charge(budget, name.len() + 1, Unsupported::IncludeLimit)?;
@@ -209,7 +292,7 @@ impl Paths {
             if !glob::matches(&segments, below, budget)? {
                 continue;
             }
-            if name == own {
+            if *name == self.names[from] {
                 matched_own = true;
             } else {
                 let refused = format.unwrap_or_else(|| refused_extension(name));
@@ -228,23 +311,23 @@ const REFUSED: Failure = Failure::Problem(Problem::Unsupported(Unsupported::Incl
 /// Where a wildcard looks, and what the paths below have to match.
 struct Search<'a> {
     /// The directory of every match: empty, or ending in `/`.
-    base: String,
+    base: &'a str,
     segments: Vec<Segment<'a>>,
 }
 
 impl<'a> Search<'a> {
-    /// The search of the pattern `path`, written in the file `own`.
-    fn new(own: &str, path: &'a str) -> Result<Self, Failure> {
+    /// The search of the pattern `path`, written in the file `from`.
+    fn new(paths: &Paths<'a>, from: usize, path: &'a str) -> Result<Self, Failure> {
         let components = glob::parse(path)?;
-        let mut parts = directory(own);
+        let mut place = paths.directory(from);
         let mut segments = Vec::new();
         let mut climbs_after_wildcard = false;
         for component in components {
             match component {
                 Component::Literal("" | ".") => {}
-                Component::Literal("..") if segments.is_empty() => climb(&mut parts)?,
+                Component::Literal("..") if segments.is_empty() => paths.step(&mut place, "..")?,
                 Component::Literal("..") => climbs_after_wildcard = true,
-                Component::Literal(name) if segments.is_empty() => parts.push(name),
+                Component::Literal(name) if segments.is_empty() => paths.step(&mut place, name)?,
                 Component::Literal(name) => segments.push(Segment::Literal(name)),
                 Component::Wild(wild) => segments.extend(wild),
             }
@@ -274,13 +357,8 @@ impl<'a> Search<'a> {
         {
             return Err(REFUSED);
         }
-        let mut base = parts.join("/");
-        if own.starts_with('/') {
-            base.insert(0, '/');
-        }
-        if !base.is_empty() && !base.ends_with('/') {
-            base.push('/');
-        }
+        // No supplied file is below it, so none can match.
+        let base = paths.base(place).ok_or(Failure::NotFound)?;
         Ok(Self { base, segments })
     }
 }
@@ -294,21 +372,6 @@ fn directories(path: &str) -> impl Iterator<Item = &str> {
 
 fn dot_name(name: &str) -> bool {
     name.starts_with('.') && !matches!(name, "." | "..")
-}
-
-/// The components of the directory `file` is in.
-fn directory(file: &str) -> Vec<&str> {
-    let mut parts: Vec<&str> = file.split('/').filter(|p| !p.is_empty()).collect();
-    parts.pop();
-    parts
-}
-
-/// Takes a `..`, unless that leaves the set.
-fn climb(parts: &mut Vec<&str>) -> Result<(), Failure> {
-    match parts.pop() {
-        Some(dir) if dir != ".." => Ok(()),
-        _ => Err(Failure::OutsideSet),
-    }
 }
 
 /// A path that ends in `/`, `.` or `..` names a directory.
@@ -328,7 +391,8 @@ pub(crate) struct Graph {
 /// `journal` says which files are journals by their name; a file that is not one is read, and its
 /// directives count, only when a directive names it as a journal.
 pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
-    let paths = Paths::new(files);
+    let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
+    let paths = Paths::new(&names);
     let mut budget = files
         .iter()
         .map(|f| f.content.len())
