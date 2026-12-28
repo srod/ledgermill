@@ -1133,12 +1133,13 @@ function oddDigits(text: string): string {
   return text.slice(0, i) + (ODD_DIGITS[Math.floor(rd() * ODD_DIGITS.length)] as string) + text.slice(i + 1);
 }
 
-// ───────────── Beancount comments at the ends of a file ─────────────
+// ───────────── Beancount file ends ─────────────
 // A line at the margin starting with `!`, `&`, `?`, `%` or `:` and another character is a comment. The parser underneath mostly
 // rejects one by itself on the first line or on a last line without a newline, so the files get them there, with text that would
 // change the result if it were read. Added to the finished text, so that nothing is inserted before, after or from these lines. Its own
 // stream, so that the journals a seed gives stay the same apart from these lines (and the line ends of a CRLF file).
 const rm = rng(seed ^ 0x1c69b3f7);
+const rFinalCr = rng(seed ^ 0x561df659);
 const mpick = <T>(xs: readonly T[]): T => xs[Math.floor(rm() * xs.length)] as T;
 const mchance = (p: number) => rm() < p;
 const MARGIN_MARKS = ["!", "&", "?", "%", ":"] as const;
@@ -1147,12 +1148,17 @@ const marginComment = () => `${mpick(MARGIN_MARKS)}${mchance(0.5) ? " " : ""}${m
 /** How many of each were written, for the summary. */
 const marginRuns = { files: 0, first: 0, lastEnded: 0, lastOpen: 0, crlf: 0 };
 
-/** Now and then a comment on the first line, on the last line (with or without a newline), or both; some of those files with CRLF. */
-function withMarginComments(text: string): string {
+/** Vary the margin comments and line endings without changing the generated entries. */
+function withBeanFileEnds(text: string): string {
   marginRuns.files++;
   const first = mchance(0.2);
   const last = mchance(0.3);
-  if (!first && !last) return text;
+  if (!first && !last) {
+    if (multi || rFinalCr() >= 0.2) return text;
+    // Put the CR immediately after the final entry, not on a trailing blank line.
+    const body = text.replace(/\n+$/, "");
+    return `${rFinalCr() < 0.25 ? body.replaceAll("\n", "\r\n") : body}\r`;
+  }
   let out = text;
   if (first) {
     marginRuns.first++;
@@ -1250,7 +1256,7 @@ function multiSet(k: number): { name: string; text: string }[] {
     [files[i], files[m]] = [files[m] as (typeof files)[number], files[i] as (typeof files)[number]];
   }
   leaveOpensToFirst(files);
-  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.ext === "beancount" ? withMarginComments(f.text) : f.text }));
+  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.ext === "beancount" ? withBeanFileEnds(f.text) : f.text }));
 }
 
 /**
@@ -1273,7 +1279,7 @@ function beanFiles(n: number): string[] {
   declared.clear();
   const files = Array.from({ length: n }, () => ({ ext: "beancount", text: beanJournal().text }));
   leaveOpensToFirst(files);
-  return files.map((f) => withMarginComments(f.text));
+  return files.map((f) => withBeanFileEnds(f.text));
 }
 
 // ───────────── run ─────────────
@@ -1300,7 +1306,7 @@ try {
       used = [...MULTI_COMMODITIES];
     } else {
       const j = bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
-      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withMarginComments(oddDigits(j.text)) : j.text });
+      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(oddDigits(j.text)) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
       if ("used" in j) used = j.used;
