@@ -44,7 +44,7 @@ bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued a
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
 bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets and N include trees of each format; CI runs 60 of each
 bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
-bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or a tree `--multi --save` wrote
+bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or an hledger tree `--multi --save` wrote
 bun test harness/                 # the harness's own checks
 bun harness/stress.ts [N]         # N (default 100,000) generated transactions per format through every call of the wasm
 bun harness/bench.ts [--runs N] [--against DIR | --against-npm VERSION]   # desktop timing bench, see below
@@ -521,7 +521,8 @@ separately. A failure prints the complete case. `--save DIR` saves failed trees 
 `DIR/bean-tree-SEED-INDEX/` with files under `set/` and `reference/`, and metadata for each control.
 `--keep` also saves passing trees in the temporary run directory.
 
-Replay one generated index without running the earlier sets:
+`real.ts` replays saved hledger trees only. For a Beancount tree, use the seed and index from
+its directory name to regenerate the case and its control. For example, for `bean-tree-23-2`:
 
 ```sh
 bun -e 'import { compareGeneratedBeanTree } from "./harness/bean-tree-fuzz.ts"; const { verdict } = await compareGeneratedBeanTree(23, 2); console.log(verdict); if (verdict.status !== "PASS") process.exitCode = 1'
