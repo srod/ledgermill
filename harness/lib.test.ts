@@ -221,6 +221,7 @@ const finding = (file: string, line: number, severity: "error" | "warning" = "er
   severity,
   file,
   line,
+  message: code,
   details: {},
 });
 const ref = (file: string, line: number) => ({ message: `${file}:${line}: x`, first: { file, line } });
@@ -288,7 +289,7 @@ test("firstHledgerError gives null for an error that names no position", () => {
 });
 
 const failure = (file: string, line: number, code = "assertion-failed") =>
-  ({ code, severity: "error", file, line, details: {} }) as Parameters<typeof compareRejection>[1][number];
+  finding(file, line, "error", code);
 
 test("compareRejection passes on the same basename and line, and fails on another line or file", () => {
   const ref = { message: "hledger: Error: /a/x.journal:6:12:", first: { file: "x.journal", line: 6 } };
