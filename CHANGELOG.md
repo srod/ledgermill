@@ -19,7 +19,10 @@ All notable changes to ledgermill are written here. The format follows
 
 - hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.
   The transaction was called unbalanced.
-
+- hledger: a number written without a commodity is read by the decimal mark of `D`'s sample, not by the
+  `commodity` directive of `D`'s commodity. After `D 1,000.00 EUR` and `commodity 1.000,00 EUR`, `1,000` is
+  1000 EUR, as in hledger; it was read as 1. This also affects files without includes. See
+  `spec/hledger/directives-numbers.md`.
 - `@ledgermill/wasm`: the wasm no longer holds file paths of the machine that built it, such as its user name and
   folder layout. The package is built with Rust 1.101.0; `rust-version` stays 1.88.
 - Beancount: a negative price next to a cost (`{2 EUR} @ -9 EUR`) is listed without its sign (`9`), as `bean-query` lists it,
