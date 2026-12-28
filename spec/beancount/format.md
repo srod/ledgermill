@@ -63,6 +63,17 @@ reports a `parse-error` on the first line of each run of them ("How many errors"
 parse error. `bean-check` drops a stray line whole, so `check()` reports nothing else about it either: an
 account with an unknown root on it is no `invalid-account-name`.
 
+Where a comment stands does not matter. A margin line that is a comment in the middle of a file is one on the
+first line and on a last line without a newline too, and in a file that holds nothing else, with LF or CRLF line
+ends (`probes/margin-ends-bang.beancount`, `probes/margin-ends-query.beancount`, `probes/margin-ends-colon.beancount`,
+`probes/margin-ends-crlf.beancount`: all accepted, and an `include` written in such a comment reads nothing).
+The last line may also end in a `\r` alone, which then counts as the character after a lone `!`, `&`, `?`, `%`
+or `:` (`probes/margin-ends-lone-cr.beancount`, which starts with a lone `%` followed by CRLF). Without the `\r`,
+a lone character stays a syntax error at either end (`probes/margin-ends-lone.beancount`: lines 1 and 8). A byte
+order mark before a comment on the first line is still an error: `bean-check` says `Invalid token` on line 1
+(`probes/margin-ends-bom.beancount`), as it does before a `;` or `*` comment. `format()` leaves these comments as
+written, and keeps a missing final newline, which `bean-format` adds.
+
 A quote in such a comment starts no string (`* "odd`, `! "odd`, `; "odd`), so the lines after it are read as usual. This holds for every
 scan `check()` makes of the text, not only the one for stray lines: a bare `P` flag, a `{{ total }}` cost, arithmetic, a number glued to its
 currency and a one-letter currency glued to `}` are read the same after `* say "hi`, `# say "hi` or `! say "hi` as without it
@@ -296,6 +307,9 @@ number, and `Ⓐ`), and the probes of "what Beancount reads the same" again
 
 What ends an entry, and what the errors around a stray line are: `probes/margin-comment-quote.beancount`,
 `probes/margin-comment-quote-errors.beancount`, `probes/margin-lines-lone-flag.beancount`,
+`probes/margin-ends-bang.beancount`, `probes/margin-ends-query.beancount`, `probes/margin-ends-colon.beancount`,
+`probes/margin-ends-crlf.beancount`, `probes/margin-ends-lone-cr.beancount`, `probes/margin-ends-lone.beancount`,
+`probes/margin-ends-bom.beancount`,
 `probes/margin-lines-lone-char-counts.beancount`, `probes/stray-indent-after-error.beancount`,
 `probes/stray-indent-after-cut-short.beancount`, `probes/stray-indent-after-semantic-error.beancount`,
 `probes/stray-indent-lexical-errors.beancount`, `probes/stray-indent-silent-expression.beancount`,
@@ -328,7 +342,8 @@ What ends an entry (the errors `bean-check` prints, one run per probe; the file 
 for f in margin-comment-quote margin-comment-quote-errors margin-lines-lone-flag margin-lines-lone-char-counts \
          stray-indent-after-error stray-indent-after-cut-short stray-indent-after-semantic-error \
          stray-indent-lexical-errors stray-indent-silent-expression syntax-eol-then-margin-line \
-         syntax-eol-then-indented-line syntax-third-string-hash-in-string; do
+         syntax-eol-then-indented-line syntax-third-string-hash-in-string margin-ends-bang margin-ends-query \
+         margin-ends-colon margin-ends-crlf margin-ends-lone-cr margin-ends-lone margin-ends-bom; do
   spec/beancount/run-ref.sh bean-check spec/beancount/probes/$f.beancount
 done
 ```
@@ -641,6 +656,17 @@ syntax-third-string-hash-in-string:
   syntax-third-string-hash-in-string.beancount:14: Too many strings on transaction description: ['a ;1', 'b', 'c']
   syntax-third-string-hash-in-string.beancount:18: syntax error, unexpected INDENT
   syntax-third-string-hash-in-string.beancount:22: syntax error, unexpected STRING, expecting end of file or EOL or TAG or LINK
+
+margin-ends-bang, margin-ends-query, margin-ends-colon, margin-ends-crlf, margin-ends-lone-cr:
+  (no output, exit 0)
+
+margin-ends-lone:
+  margin-ends-lone.beancount:1: syntax error, unexpected FLAG
+  margin-ends-lone.beancount:8: syntax error, unexpected COLON
+
+margin-ends-bom (one line per word of line 1; the first two, the byte order mark itself not shown):
+  margin-ends-bom.beancount:1: Invalid token: '!'
+  margin-ends-bom.beancount:1: Invalid token: 'a'
 ```
 
 ### What bean-format does

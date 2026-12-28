@@ -133,11 +133,10 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
 ## Beancount includes
 
 Parse a top-level `include` with one double-quoted string and an optional `;` comment.
-`!include` is ignored, not a way to make an include optional: a line at the margin that starts
-with `!include` and then a blank, a quote or nothing is skipped whole. That rule covers no other
-`!` note. On the first line of a file, or on a last line without a newline, a note such as
-`! This includes a coffee` is still a parse error here, although
-[the reference accepts it](beancount/includes.md#directive-spellings). Decode the string before
+`!include` is ignored, not a way to make an include optional: like any line at the margin that
+starts with `!`, `&`, `?`, `%` or `:` and another character, it is a
+[comment](beancount/format.md#what-ends-an-entry), the first and last line of a file included,
+and nothing in it is read ([spelling probes](beancount/includes.md#directive-spellings)). Decode the string before
 resolving or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the
 name; `\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
 turn off glob matching: use a character class such as `[*]` to match a literal `*`. A quoted path
@@ -151,8 +150,8 @@ the [spelling probes](beancount/includes.md#directive-spellings).
 If any supplied Beancount file contains an include directive, compare supplied Beancount
 paths after normalisation. Files with the same normalised path and identical contents count
 once. Keep the first supplied spelling and position. Later copies cannot add directives or
-entries, or become starts. If the contents differ, report the first conflicting copy as
-`include-conflict`. Return no Beancount transactions, postings or prices. `at_cost()`,
+entries, or become starts. If the contents differ, report `include-conflict` on the later copy
+(the first that differs). Return no Beancount transactions, postings or prices. `at_cost()`,
 `value()` and `holdings()` return the finding. Flat Beancount sets and hledger sets are unchanged.
 
 Use Beancount's component matching, not the hledger rules above. `/` separates components.
@@ -181,7 +180,9 @@ on the directive. `format()` stays single-file and returns a Beancount file with
 An include that does not resolve, or closes a cycle, leaves the ledger incomplete. Every
 supplied Beancount file is still read, and what cannot be read is reported with the include
 findings, as [the reference does](beancount/includes.md#repeats-and-cycles). Nothing is booked or
-checked, and no transaction, posting or price is returned. A refused construct in any file, or
+checked, and no transaction, posting or price is returned. These findings are sorted by the
+position of their file in the manifest, then by line; the reference prints a missing target
+first. A refused construct in any file, or
 the include limit, stops before the files are read.
 
 The shared set rules still apply. In particular, skip a wildcard's own file without a

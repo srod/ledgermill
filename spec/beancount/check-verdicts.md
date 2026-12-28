@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-555 journals: 234 accepted, 320 rejected, 1 crashed.
+563 journals: 240 accepted, 322 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -336,6 +336,13 @@ How to read it:
 | `spec/beancount/probes/lots-negative-without-lot.beancount` | accepts | |
 | `spec/beancount/probes/margin-comment-quote-errors.beancount` | rejects | `margin-comment-quote-errors.beancount:6: Invalid token: 'X}'` |
 | `spec/beancount/probes/margin-comment-quote.beancount` | accepts | |
+| `spec/beancount/probes/margin-ends-bang.beancount` | accepts | |
+| `spec/beancount/probes/margin-ends-bom.beancount` | rejects | `margin-ends-bom.beancount:1: Invalid token: '﻿!'` |
+| `spec/beancount/probes/margin-ends-colon.beancount` | accepts | |
+| `spec/beancount/probes/margin-ends-crlf.beancount` | accepts | |
+| `spec/beancount/probes/margin-ends-lone-cr.beancount` | accepts | |
+| `spec/beancount/probes/margin-ends-lone.beancount` | rejects | `margin-ends-lone.beancount:1: syntax error, unexpected FLAG` |
+| `spec/beancount/probes/margin-ends-query.beancount` | accepts | |
 | `spec/beancount/probes/margin-lines-errors.beancount` | rejects | `margin-lines-errors.beancount:3: syntax error, unexpected TAG` |
 | `spec/beancount/probes/margin-lines-lone-char-counts.beancount` | rejects | `margin-lines-lone-char-counts.beancount:2: syntax error, unexpected FLAG` |
 | `spec/beancount/probes/margin-lines-lone-flag.beancount` | rejects | `margin-lines-lone-flag.beancount:2: syntax error, unexpected FLAG` |

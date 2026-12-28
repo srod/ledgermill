@@ -22,6 +22,10 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Fixed
 
+- Beancount: a comment at the margin that starts with `!`, `&`, `?`, `%` or `:` is skipped on the first line of a
+  file and on a last line without a newline, as `bean-check` skips it. It was a `parse-error`, and the ledger came
+  back empty (`:` on the first line already worked). A margin comment on a last line that ends in `\r` alone is
+  skipped too. See `spec/beancount/format.md`.
 - hledger: `load` rejects `.rules` files as unsupported CSV input instead of parsing them as journals.
   An explicit `include journal:...` can still read one as a journal.
 - hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.
