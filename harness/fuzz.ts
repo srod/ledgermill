@@ -16,14 +16,15 @@
 // there, with their questions. With `--beancount`: random Beancount journals (price directives among seven
 // commodities, lots, price annotations, plain units of either sign) compared against bean-check and bean-query
 // for their transactions and postings, their prices, their cost and, at several dates and commodities,
-// their value and holdings; one in five has a digit other than 0-9, three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice) and three in ten `plugin "beancount.plugins.sellgains"` (now and then twice), each at a random top-level position, three in ten `plugin "beancount.plugins.check_commodity"` (now and then twice; `commodity` directives for all, none or some of the currencies a journal uses, in a set each currency at most once), never with a configuration string; six journals in ten have lots bought and sold (or bought again) with a price next to the cost, the cash or the gain written so that the proceeds match, miss within the plugin's limit or miss beyond it (now and then a total price that does not divide or a negative price, never a price with no number, which crashes the reference); half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
+// their value and holdings; one in five has a digit other than 0-9, one in five has a margin comment (`!`, `&`, `?`, `%` or `:`) on the first line and three in ten on the last line, half of those without a final newline (a quarter of the files with a comment have CRLF line ends; the summary counts them), three in ten also use the one-letter currency X, which bean-check reads only before a space or a line end, so `{2 X}` is refused by both; one in four has `plugin "beancount.plugins.implicit_prices"` (now and then twice), one in four `plugin "beancount.plugins.auto_accounts"` (some or all `open` lines dropped, now and then) three in ten `plugin "beancount.plugins.noduplicates"` (now and then twice) and three in ten `plugin "beancount.plugins.sellgains"` (now and then twice), each at a random top-level position, three in ten `plugin "beancount.plugins.check_commodity"` (now and then twice; `commodity` directives for all, none or some of the currencies a journal uses, in a set each currency at most once), never with a configuration string; six journals in ten have lots bought and sold (or bought again) with a price next to the cost, the cash or the gain written so that the proceeds match, miss within the plugin's limit or miss beyond it (now and then a total price that does not divide or a negative price, never a price with no number, which crashes the reference); half of the journals also write one to three entries again (a transaction, a `price`, an `open` or the `balance`, and in a set now and then one of the previous file), and the summary counts them (`--both-ways` writes no plugin line). With `--both-ways`: Beancount journals of 3 or 4 commodities with up to 9 prices, several pairs
 // priced in both directions at rates whose inverse is not exact (3, 7, 11, 0.3), a few one way, and plain holdings, compared
 // the same way: the evidence for "a pair priced both ways" in spec/beancount/convert-rates.md. Every case must
 // PASS or SKIP; any FAIL is printed with its journal and makes the exit code 1. The summary counts the SKIPs by what
 // was refused; a SKIP for a refusal not in `EXPECTED_SKIPS` (lib.ts) is printed like a FAIL and fails the run too.
 // `--save-skipped` makes `--save DIR` keep the journals with a SKIP as well, to rerun one with `real.ts`.
 // With `--multi`: sets of 2 to 4 files (at least one Beancount, the rest Beancount or hledger, in a shuffled manifest order) made by
-// the generators above, with the same account and commodity names and overlapping dates, so that days tie and holdings are added. Each
+// the generators above, with the same account and commodity names and overlapping dates, so that days tie and holdings are added; their
+// Beancount files get the same margin comments as with `--beancount`. Each
 // set is compared as several ledgers (README, "Several ledgers"). A FAIL prints the files in manifest order; `--save DIR` writes them
 // as `multi-SEED-N-I.beancount|journal` (I is the position in the manifest) with a `multi-SEED-N.txt` that names the questions.
 // Then COUNT hledger include trees, alone or next to Beancount files (includes-fuzz.ts); `--save DIR` writes each as the
@@ -1132,6 +1133,44 @@ function oddDigits(text: string): string {
   return text.slice(0, i) + (ODD_DIGITS[Math.floor(rd() * ODD_DIGITS.length)] as string) + text.slice(i + 1);
 }
 
+// ───────────── Beancount comments at the ends of a file ─────────────
+// A line at the margin starting with `!`, `&`, `?`, `%` or `:` and another character is a comment. The parser underneath mostly
+// rejects one by itself on the first line or on a last line without a newline, so the files get them there, with text that would
+// change the result if it were read. Added to the finished text, so that nothing is inserted before, after or from these lines. Its own
+// stream, so that the journals a seed gives stay the same apart from these lines (and the line ends of a CRLF file).
+const rm = rng(seed ^ 0x1c69b3f7);
+const mpick = <T>(xs: readonly T[]): T => xs[Math.floor(rm() * xs.length)] as T;
+const mchance = (p: number) => rm() < p;
+const MARGIN_MARKS = ["!", "&", "?", "%", ":"] as const;
+const MARGIN_TEXTS = ["a note", 'say "hi', "12.50 EUR", "2026-01-01 open Assets:A", "2026-01-06 price EUR 9 USD", 'include "x.bean"'] as const;
+const marginComment = () => `${mpick(MARGIN_MARKS)}${mchance(0.5) ? " " : ""}${mpick(MARGIN_TEXTS)}`;
+/** How many of each were written, for the summary. */
+const marginRuns = { files: 0, first: 0, lastEnded: 0, lastOpen: 0, crlf: 0 };
+
+/** Now and then a comment on the first line, on the last line (with or without a newline), or both; some of those files with CRLF. */
+function withMarginComments(text: string): string {
+  marginRuns.files++;
+  const first = mchance(0.2);
+  const last = mchance(0.3);
+  if (!first && !last) return text;
+  let out = text;
+  if (first) {
+    marginRuns.first++;
+    out = `${marginComment()}\n${out}`;
+  }
+  if (last) {
+    // Now and then right after the last entry, without the blank line.
+    if (mchance(0.5)) out = out.replace(/\n+$/, "\n");
+    const ended = mchance(0.5);
+    if (ended) marginRuns.lastEnded++;
+    else marginRuns.lastOpen++;
+    out += `${marginComment()}${ended ? "\n" : ""}`;
+  }
+  if (!mchance(0.25)) return out;
+  marginRuns.crlf++;
+  return out.replaceAll("\n", "\r\n");
+}
+
 // ───────────── Beancount, pairs priced both ways ─────────────
 // Rates whose inverse is not a short decimal (1/3, 1/7, 1/11, 1/0.3 ...), and a few exact ones (the rule hides on those). No zero:
 // a zero in a pair priced both ways is refused (`price-both-ways`), which is a SKIP and says nothing about the rule.
@@ -1211,7 +1250,7 @@ function multiSet(k: number): { name: string; text: string }[] {
     [files[i], files[m]] = [files[m] as (typeof files)[number], files[i] as (typeof files)[number]];
   }
   leaveOpensToFirst(files);
-  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.text }));
+  return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.ext === "beancount" ? withMarginComments(f.text) : f.text }));
 }
 
 /**
@@ -1234,7 +1273,7 @@ function beanFiles(n: number): string[] {
   declared.clear();
   const files = Array.from({ length: n }, () => ({ ext: "beancount", text: beanJournal().text }));
   leaveOpensToFirst(files);
-  return files.map((f) => f.text);
+  return files.map((f) => withMarginComments(f.text));
 }
 
 // ───────────── run ─────────────
@@ -1261,7 +1300,7 @@ try {
       used = [...MULTI_COMMODITIES];
     } else {
       const j = bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
-      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? oddDigits(j.text) : j.text });
+      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withMarginComments(oddDigits(j.text)) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
       if ("used" in j) used = j.used;
@@ -1327,6 +1366,10 @@ if ((beancount && !bothWays && !booking) || multi) {
   const p = pluginRuns;
   console.log(
     `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityOwnUndeclared} with a currency of their own left undeclared, before copies) among ${p.commodityDirectives} commodity directives, unique_prices on in ${p.uniquePrices} (${p.uniquePricesTwice} written twice, ${p.uniquePricesWithGroups} with same-day price groups, ${p.uniquePricesAfterImplicit} after an implicit_prices line, ${p.uniquePricesBeforeImplicit} before one) among ${p.groups} same-day price groups (${p.groupsDisagreeing} with two rates, ${p.groupsScaleOnly} one rate at other places, ${p.groupsAtImplicit} on the day and pair of an annotation or a cost, of which ${p.groupsAtImplicitDiffering} with another rate, ${p.groupsOnPreviousFile} on a pair of the previous file)`,
+  );
+  const m = marginRuns;
+  console.log(
+    `  margin comments: on the first line of ${m.first} of ${m.files} Beancount files, on the last line with a newline of ${m.lastEnded}, on the last line without one of ${m.lastOpen} (${m.crlf} of the files with a comment have CRLF line ends)`,
   );
 }
 if (multi) {

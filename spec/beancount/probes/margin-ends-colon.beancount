@@ -1,0 +1,8 @@
+:the first line
+2032-01-01 open Assets:Cash
+2032-01-01 open Equity:Float
+2032-01-02 * "Coins"
+  Assets:Cash   1 EUR
+  Equity:Float -1 EUR
+2032-01-02 price AAA 4 EUR
+! include "no-such-file.beancount"

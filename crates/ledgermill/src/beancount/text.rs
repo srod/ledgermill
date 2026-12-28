@@ -757,7 +757,8 @@ fn negative_tolerance_at(line: &str) -> Option<usize> {
 
 /// Whether a margin line is a comment the reference skips: it starts with `*` and has anything
 /// after it, or with `#` and a character that cannot start a tag after it. A lone `*` or `#` and
-/// `#tag` are syntax errors there (spec/beancount/syntax.md); the caller decides about a `\r`.
+/// `#tag` are syntax errors there (spec/beancount/syntax.md). A `\r` still on the line counts as
+/// that character.
 fn is_margin_comment(line: &str) -> bool {
     let mut chars = line.chars();
     match (chars.next(), chars.next()) {
@@ -1305,8 +1306,12 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
             continue;
         }
         // A comment line (or a superseded option or an accepted single-line plugin) becomes
-        // a `;` comment.
+        // an empty `;` comment: the parser skips the reference's other comments only in some
+        // places, would read an `include` in one, and ends a `;` comment at a lone `\r`.
         let was_in_string = in_string;
+        // With its `\r`: after a lone character it makes the line a comment.
+        let margin_line = raw.strip_suffix('\n').unwrap_or(raw);
+        let margin_line = margin_line.strip_prefix(bom).unwrap_or(margin_line);
         let accepted_plugin = !was_in_string
             && starts_with_keyword(body, "plugin")
             && matches!(
@@ -1314,18 +1319,14 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
                 PluginLine::Named { module, config: false } if plugins::named(module).is_some()
             );
         if !was_in_string
-            && (is_margin_comment(body)
-                // The parser does not skip a `!` note, and would read this one's `include`.
-                || starts_with_keyword(body, "!include")
-                // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
-                || (end.starts_with('\r') && matches!(body, "*" | "#"))
-                || superseded.contains(&index)
-                || accepted_plugin)
+            && (is_comment_at_margin(margin_line) || superseded.contains(&index) || accepted_plugin)
         {
             out.push_str(bom);
             out.push(';');
-            out.push_str(body.get(1..).unwrap_or(""));
-            out.push_str(end);
+            // The parser rejects a `\r` that no `\n` follows.
+            if end != "\r" {
+                out.push_str(end);
+            }
             continue;
         }
         in_string = string_after_line(body, was_in_string);

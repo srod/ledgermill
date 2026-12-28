@@ -253,7 +253,7 @@ both merges their lists ([several-files](beancount/several-files.md)). Beancount
 within the [supplied set](includes.md#beancount-includes). A failed include prevents a Beancount valuation.
 
 `include-conflict` (error): a Beancount set with includes supplies different contents for
-one normalised path. The finding is on the first conflicting copy, at line 0. `details.path`
+one normalised path. The finding is on the later copy (the first that differs), at line 0. `details.path`
 is the first supplied spelling. The Beancount ledger is refused.
 
 `unsupported-syntax` (error): `details.construct` is one of

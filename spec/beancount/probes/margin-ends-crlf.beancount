@@ -1,0 +1,8 @@
+& a note on the first line
+2032-01-01 open Assets:Cash
+2032-01-01 open Equity:Float
+2032-01-03 * "Coins"
+  Assets:Cash   1 EUR
+  Equity:Float -1 EUR
+2032-01-03 price AAA 4 EUR
+?another "note, unterminated

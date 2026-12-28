@@ -880,7 +880,7 @@ fn an_incomplete_ledger_is_neither_booked_nor_checked() {
 }
 
 #[test]
-fn a_margin_note_that_mentions_include_is_not_an_ignored_include() {
+fn a_margin_note_that_mentions_include_asks_for_no_file() {
     for note in [
         "! This includes a coffee",
         "! This contains a coffee",
@@ -888,7 +888,7 @@ fn a_margin_note_that_mentions_include_is_not_an_ignored_include() {
         "!includes \"child.bean\"",
     ] {
         let ledger = load(&[file("main.bean", &format!("{note}\n"))]);
-        assert_eq!(found(&ledger), [("main.bean", 1, "parse-error")], "{note}");
+        assert!(ledger.check().is_empty(), "{note}: {:?}", ledger.check());
     }
 }
 
