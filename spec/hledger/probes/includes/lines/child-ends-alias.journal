@@ -1,0 +1,5 @@
+alias assets:box = assets:tin
+include end-alias-child.journal
+2026-05-03 parent
+    assets:box  1,000 EUR
+    income:gift

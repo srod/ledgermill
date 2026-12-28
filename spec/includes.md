@@ -1,6 +1,9 @@
 # Includes in a supplied file set
 
-**Target behaviour, not shipped.** The current loader still refuses includes. The
+**Shipped for hledger, not for Beancount.** The loader reads hledger `include` and `!include`,
+literal and wildcard, as written here, and the harness compares them with hledger
+([include trees](../harness/README.md#include-trees)). It still refuses every Beancount include
+(`unsupported-syntax`, construct `include`): what this note says about them is the target. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
 
@@ -18,6 +21,11 @@ child listed first is still a child. Keep the manifest order of the starts.
   working directory. Match wildcards against supplied paths of the same format only. Never
   consult the host filesystem or network. Reject absolute paths. A literal naming only a
   file of the other format has no eligible target. Report these errors on the directive.
+- The **set root**, for relative names, is the directory that the supplied paths are relative to.
+  `..` may reach it and may not go above it, even when the file name left over is a supplied one.
+  In `sub/a.journal`, `../b.journal` reads the supplied `b.journal` and `../../b.journal` is
+  `include-outside-set`. A `..` target that stays inside but names no supplied file is
+  `include-not-found`.
 - Use the full path within the set as identity. `ticket.bean` and `./ticket.bean` in one
   directory name the same file. `left/branch.bean` and `right/branch.bean` do not. In the
   Beancount `shared` probe both branches can reach `../bolt.bean` inside the set. Reject a
@@ -28,6 +36,99 @@ child listed first is still a child. Keep the manifest order of the starts.
   including components no start reaches. For a rootless component, begin the cycle check
   at its first manifest file. This diagnostic starting point is not a Beancount settings
   root. A cycle makes the set invalid. Do not treat partial rows as a successful ledger.
+
+## Findings
+
+An include failure is a finding with severity error on the directive's own file and line.
+`details.path` holds the target as written.
+
+| Code | When |
+| --- | --- |
+| `include-not-found` | A literal target that is not a supplied hledger file, or a wildcard with no match |
+| `include-outside-set` | An absolute target, `~`, or a path that climbs above the set root |
+| `include-cycle` | The edge that closes a cycle |
+
+One difference from hledger is deliberate here: a file that includes itself by its literal name,
+in any spelling, is `include-cycle`. hledger [skips that line](hledger/includes.md#repeats-and-cycles)
+and reads the rest. A wildcard that matches its own file skips it, as hledger does, and is not
+`include-not-found` when that was the only match.
+
+A target whose path ends in `/`, `.` or `..` names a directory and is `include-not-found`.
+`..` is worked out from the path alone: hledger refuses `gone/../part.journal` when there is no
+`gone` directory, and ledgermill reads `part.journal`. Any target that starts with `~` is
+`include-outside-set` (hledger refuses `~name`).
+
+## hledger wildcards
+
+Measured behaviour is in [the reference note](hledger/includes.md#wildcards). Targets are matched
+against supplied hledger files; a directory is only a prefix of their paths.
+
+Supported:
+
+- `*` and `?` within one component, and classes of two or more listed characters, ranges (`[x-x]`
+  included) and negations. None matches a leading dot.
+- A component written with a leading dot matches dot names, in the last component (`.*.journal`).
+- `**/` as a whole component (zero or more directories), and a last component `**.EXT`, which means
+  `**/*.EXT`.
+- `{`, `}` and `\` are ordinary characters.
+- Matches are sorted by the code points of their full normalised path, without Unicode
+  normalisation. `.` and, before the first wildcard, `..` are worked out from the path, as in a
+  literal target; `gone/../*.journal` reads what `*.journal` reads, where hledger finds nothing.
+- An unclosed `[` or `<`, three stars in a row, a `<...>` that is not a numeric range and an
+  unknown POSIX class name such as `[[:bogus:]]` are a `parse-error` on the directive.
+- Every cycle a directive closes is found before the first of its matches is read, as hledger
+  does; the other matches are then read.
+- The matches are read one after another where the directive stands. Each starts with the
+  including file's settings and the commodity marks left so far.
+
+Refused with `unsupported-syntax`, because hledger's behaviour is unusual or not settled:
+
+- a numeric range `<n-m>`;
+- a class listing a single character, when it is not negated;
+- a class that names `/`, a POSIX class such as `[[:digit:]]`, and a negation mark followed by
+  `-` (hledger reads `[!-a]` as a range from `!`);
+- `..` after a wildcard (hledger needs a matching directory to climb out of);
+- `**` in any other position: alone, at the end, or joined to other characters;
+- a second `**` in one pattern (hledger can then match dot files);
+- two or more directory components after `**/` (hledger's matches can then depend on the names of
+  folders above the set, which the set does not hold);
+- a wildcard component that starts with a dot and names a directory (hledger also matches `..`);
+- `**` together with a component that starts with a dot;
+- `**` when a supplied hledger file under its starting directory has a dot directory in the rest of
+  its path (hledger's answer depends on the depth).
+
+Dot files under `**` are settled: they do not match.
+
+The matching of all the directives of a load shares one budget, 4 MiB plus 16 per input byte,
+of bytes of paths looked at and steps of the matcher. Past it a directive is
+`unsupported-syntax`, construct `include-limit`. A file is looked at only when it lies below the
+directory before a pattern's first wildcard.
+
+## hledger file types
+
+A target with no prefix, or with `journal:`, is read as a journal whatever its extension, except
+that without the prefix `.csv`, `.tsv`, `.ssv`, `.rules`, `.timeclock` and `.timedot` (any case)
+are refused with `unsupported-syntax`. So are the prefixes `csv:`, `tsv:`, `ssv:`, `rules:`,
+`timeclock:` and `timedot:`. Any other `name:` is part of the file name. The finding is on the
+directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timeclock` or
+`timedot`, and the named file is not read by itself.
+
+## hledger scope across files
+
+- A child starts with its parent's year, `D`, `decimal-mark`, commodity marks, aliases and
+  `apply account` blocks. On return the parent has its own again, except for commodity marks.
+- A child's `commodity` mark stays in force for everything read after it in the same include tree:
+  the parent after the include, later siblings, ancestors. It does not reach back, and it does not
+  cross into the tree of another start.
+- A conversion account declaration (`type: V`) covers its whole include tree, before and after.
+  It does not cross between starts. The same holds for a single file with the declaration below
+  the transaction.
+- Reading a file again applies its commodity marks again. A skipped second visit, in the same tree
+  or from a later start, must therefore still apply that subtree's marks and declarations at that
+  point, without adding its transactions or prices twice.
+- Balances, assertions and assignments run over the whole tree by posting date, ties in include
+  traversal order. `P` lines are kept in traversal order.
+- An alias without `=`, a `comment` block and an `apply account` block end with their file.
 
 ## Expected results
 
@@ -57,7 +158,7 @@ manifest index before booking or checking them.
 | hledger `repeats` and `shared` | Three copies of the receipt in `repeats`, two in `shared` | One receipt. `repeats` gives the receipt then `Between repeats` for 2 EUR total in `assets:cash`. `shared` gives left, receipt, right for 3 EUR. |
 | Beancount `repeats` and `shared` | One copy with duplicate-filename errors | No duplicate error. One ticket for 1 EUR in `Assets:Tickets`. Both branches and one bolt for 6 EUR in `Assets:Bolts`. |
 | `missing` and `empty-glob` | hledger names the directive. Beancount reports `<load>:0`. | Error at `main.journal:5` or `main.bean:3`. No silent empty match. |
-| `out-of-set`, only the file in `supplied/` provided | Both tools can read the outside receipt on disk. | Reject the escape at `supplied/main.journal:5` or `supplied/main.bean:7`. Never count the outside receipt. |
+| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal`, the hledger target stays inside the set and is `include-not-found`. |
 | `rooted-cycle` | hledger names the closing edge. Beancount reports a duplicate filename. | Cycle error at `second.journal:1` or `second.bean:1`. |
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
 

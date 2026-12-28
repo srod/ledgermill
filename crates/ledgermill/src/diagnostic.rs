@@ -36,6 +36,19 @@ pub(crate) enum Diagnostic {
         /// `None` when the line names no option that can be read.
         name: Option<String>,
     },
+    /// An hledger `include` of a file that is not in the set.
+    IncludeNotFound {
+        /// The target as written.
+        path: String,
+    },
+    /// An hledger `include` of an absolute path, or of one that climbs out of the set.
+    IncludeOutsideSet {
+        path: String,
+    },
+    /// An hledger `include` of a file that is still being read.
+    IncludeCycle {
+        path: String,
+    },
     /// A Beancount account booked with AVERAGE.
     UnsupportedAverageBooking {
         account: String,
@@ -430,6 +443,9 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { .. } | Diagnostic::BeancountParseError { .. } => {
                 "parse-error"
             }
+            Diagnostic::IncludeNotFound { .. } => "include-not-found",
+            Diagnostic::IncludeOutsideSet { .. } => "include-outside-set",
+            Diagnostic::IncludeCycle { .. } => "include-cycle",
             Diagnostic::UnsupportedSyntax { .. }
             | Diagnostic::UnsupportedPlugin { .. }
             | Diagnostic::UnsupportedOption { .. }
@@ -472,6 +488,9 @@ impl Diagnostic {
             | Diagnostic::UnsupportedPlugin { .. }
             | Diagnostic::UnsupportedOption { .. }
             | Diagnostic::UnsupportedAverageBooking { .. }
+            | Diagnostic::IncludeNotFound { .. }
+            | Diagnostic::IncludeOutsideSet { .. }
+            | Diagnostic::IncludeCycle { .. }
             | Diagnostic::InvalidArgument { .. }
             | Diagnostic::HledgerAssertionFailed { .. }
             | Diagnostic::AssignmentWithPostingDate { .. }
@@ -519,6 +538,9 @@ impl Diagnostic {
             Diagnostic::UnsupportedAverageBooking { account } => {
                 json!({ "construct": "average-booking", "account": account })
             }
+            Diagnostic::IncludeNotFound { path }
+            | Diagnostic::IncludeOutsideSet { path }
+            | Diagnostic::IncludeCycle { path } => json!({ "path": path }),
             Diagnostic::IgnoredSyntax(ignored) => json!({ "construct": ignored.id() }),
             Diagnostic::InvalidArgument { argument, value } => {
                 json!({ "argument": argument.id(), "value": value })
@@ -655,6 +677,15 @@ impl Diagnostic {
             Diagnostic::UnsupportedOption { .. } => "This option is not supported yet.".into(),
             Diagnostic::UnsupportedAverageBooking { .. } => {
                 "AVERAGE booking is not supported.".into()
+            }
+            Diagnostic::IncludeNotFound { path } => {
+                format!("The included file {path} is not among the files given.")
+            }
+            Diagnostic::IncludeOutsideSet { path } => {
+                format!("The included path {path} points outside the files given.")
+            }
+            Diagnostic::IncludeCycle { path } => {
+                format!("Including {path} leads back to a file that is still being read.")
             }
             Diagnostic::IgnoredSyntax(ignored) => ignored.message().into(),
             Diagnostic::InvalidArgument { argument, .. } => match argument {

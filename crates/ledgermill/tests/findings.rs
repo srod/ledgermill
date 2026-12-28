@@ -38,9 +38,9 @@ fn a_finding_has_the_documented_shape() {
     assert_eq!(
         f,
         json!([{
-            "code": "unsupported-syntax", "severity": "error", "file": "x.journal", "line": 5,
-            "details": { "construct": "include" },
-            "message": "Including other files is not supported."
+            "code": "include-not-found", "severity": "error", "file": "x.journal", "line": 5,
+            "details": { "path": "y.journal" },
+            "message": "The included file y.journal is not among the files given."
         }])
     );
 }
@@ -140,7 +140,7 @@ fn lines_hledger_rejects_are_parse_errors() {
 #[test]
 fn what_ledgermill_does_not_read_yet_is_refused_at_its_line() {
     let cases: [(&str, Value); 3] = [
-        ("include other.journal\n", refused(1, "include")),
+        ("include other<1-2>.journal\n", refused(1, "include")),
         (
             include_str!(
                 "../../../spec/hledger/probes/refused/directive-date-without-year.journal"
@@ -275,7 +275,7 @@ fn findings_are_ordered_by_file_then_line_and_name_their_file() {
     assert_eq!(
         all,
         vec![
-            s("a.journal", 1, "unsupported-syntax"),
+            s("a.journal", 1, "include-not-found"),
             s("a.journal", 4, "unsupported-syntax"),
             s("b.journal", 1, "unbalanced-transaction")
         ]
@@ -296,12 +296,12 @@ fn a_file_in_another_format_is_refused_by_its_extension_in_any_case() {
 }
 
 #[test]
-fn bang_include_is_a_parse_error_where_hledger_blames_it() {
+fn bang_include_is_read_like_include() {
     assert_eq!(
         short(
             "x.journal",
             "2026-01-01 t\n  a  1\n  b\n\n!include y.journal\n"
         ),
-        json!([invalid(5)])
+        json!([[5, "include-not-found", null]])
     );
 }

@@ -1,0 +1,5 @@
+P 2026-05-01 ACME 1 EUR
+include second.journal
+2026-05-01 buy
+    assets:shares  1 ACME
+    income:gift

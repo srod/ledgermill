@@ -1,0 +1,4 @@
+include bare-sample.journal
+2026-05-01 sample accepted
+    assets:box  1,000 EUR
+    income:gift

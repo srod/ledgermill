@@ -1,10 +1,11 @@
-//! Line-by-line reading of one source file into transactions and findings.
+//! Line-by-line reading of the hledger files of a set into transactions and findings. A start
+//! file and the files it includes are read as one tree (spec/includes.md).
 //!
 //! A line is either understood exactly, or it produces a finding: `parse-error` when the
 //! reference tool rejects it too, `unsupported-syntax` when it is something ledgermill does not
 //! read yet. A transaction with any such line is dropped, never half-reported.
 
-use crate::alias::{Alias, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
+use crate::alias::{Alias, AliasMark, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
 use crate::amount::{Default, Styles, read_amount, read_symbol};
 use crate::balance::Draft;
 use crate::chars::{is_blank, trim_blank};
@@ -14,6 +15,8 @@ use crate::date::{Date, YearSource, parse_date};
 use crate::diagnostic::{Diagnostic, Ignored, issue_finding};
 use crate::exact::{Exact, ExactPosting};
 use crate::flat;
+use crate::include::{self, Failure, Resolved, Target};
+use crate::lines::{Item, Lines, split_directive};
 use crate::model::{
     Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, Quantity, Source, SourceFile,
     Status, Transaction,
@@ -25,7 +28,9 @@ use crate::prices::Price;
 use crate::problem::{Parsed, Problem, Unsupported, invalid};
 use crate::tags::{check_posting_comment, posting_date, tags};
 use crate::walk::{self, Assertion, PostingInfo, Tx};
+use foldhash::{HashMap, HashSet, HashSetExt};
 use regex_lite::Regex;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 pub(crate) struct Output {
@@ -35,9 +40,9 @@ pub(crate) struct Output {
     /// `(transaction, what `at_cost` and `value` need of it, its flat posting rows, date)`; sorted
     /// by the caller.
     pub transactions: Vec<(Transaction, Exact, Vec<FlatPosting>, Date)>,
-    /// Every `P` line, in parse order: the files as given, each from top to bottom.
+    /// Every `P` line, in the order read: tree by tree, each include where it stands.
     pub prices: Vec<Price>,
-    /// `(index of the file in load order, finding)`; sorted by the caller.
+    /// `(index of its file in the files given, finding)`, in the order they are met.
     pub findings: Vec<(usize, Finding)>,
     /// The postings of each transaction kept, as written (for `format`).
     pub layouts: Vec<Vec<PostingLayout>>,
@@ -77,6 +82,8 @@ struct PostingDraft {
 }
 
 struct TxDraft {
+    /// The file it is written in.
+    file: usize,
     line: u32,
     date: Date,
     status: Status,
@@ -95,8 +102,6 @@ enum State {
     InDirective(DirectiveBody),
     /// Inside the indented lines of something refused or ignored; they belong to it.
     Skipping,
-    /// Between `comment` and `end comment`.
-    CommentBlock,
     /// The indented lines of an automated or periodic rule.
     InRule(RuleDraft),
 }
@@ -127,10 +132,24 @@ enum DirectiveBody {
 
 /// The `apply account` levels in force. The innermost level's account is the whole `prefix`;
 /// `outer_lens` holds, per level, the length the prefix had before it, to cut back to at its end.
+///
+/// An included file starts with its parent's levels, and may end them: what it ends is kept
+/// aside to be given back, so that no include copies the prefix.
 #[derive(Default)]
 struct Parents {
     prefix: String,
     outer_lens: Vec<usize>,
+    /// The levels below this one are an including file's.
+    floor: usize,
+    /// Levels of including files that were ended, innermost first.
+    ended: Vec<(usize, String)>,
+}
+
+/// What [`Parents`] was when an included file started.
+#[derive(Clone, Copy)]
+struct ParentsMark {
+    floor: usize,
+    ended: usize,
 }
 
 impl Parents {
@@ -154,8 +173,37 @@ impl Parents {
         let Some(outer) = self.outer_lens.pop() else {
             return false;
         };
-        self.prefix.truncate(outer);
+        if self.outer_lens.len() < self.floor {
+            self.floor = self.outer_lens.len();
+            self.ended.push((outer, self.prefix.split_off(outer)));
+        } else {
+            self.prefix.truncate(outer);
+        }
         true
+    }
+
+    /// Starts an included file; give the mark back to [`Parents::leave`] at its end.
+    fn enter(&mut self) -> ParentsMark {
+        let mark = ParentsMark {
+            floor: self.floor,
+            ended: self.ended.len(),
+        };
+        self.floor = self.outer_lens.len();
+        mark
+    }
+
+    /// The levels as they were at [`Parents::enter`].
+    fn leave(&mut self, mark: ParentsMark) {
+        while self.outer_lens.len() > self.floor {
+            self.pop();
+        }
+        while self.ended.len() > mark.ended
+            && let Some((outer, level)) = self.ended.pop()
+        {
+            self.prefix.push_str(&level);
+            self.outer_lens.push(outer);
+        }
+        self.floor = mark.floor;
     }
 
     /// The length of `name` under the levels in force, what `join` would make.
@@ -180,15 +228,71 @@ impl Parents {
     }
 }
 
-/// What a file has set up so far; directives reach only the lines after them in their file.
+/// What a tree has set up so far; directives reach the lines after them. An included file
+/// starts with its parent's and the parent gets its own back ([`Inherited`]), but for the
+/// commodity marks, which stay, and the conversion accounts, which are the whole tree's.
 #[derive(Default)]
-struct FileState {
+struct TreeState {
     styles: Styles,
     year: Option<u32>,
     aliases: AliasSet,
     parents: Parents,
-    /// Accounts declared with type `V` (Conversion).
-    conversion_accounts: Vec<String>,
+    conversion_accounts: ConversionAccounts,
+}
+
+/// The accounts declared with type `V` (Conversion).
+#[derive(Default)]
+struct ConversionAccounts {
+    names: HashSet<Rc<str>>,
+    /// The lengths of the names: no other prefix of an account is worth looking up.
+    lengths: HashSet<usize>,
+}
+
+impl ConversionAccounts {
+    fn insert(&mut self, name: Rc<str>) {
+        self.lengths.insert(name.len());
+        self.names.insert(name);
+    }
+
+    /// Whether `account` is one of them or below one. Looking the prefixes up costs at most
+    /// what the declarations took to write, however many they are.
+    fn covers(&self, account: &str) -> bool {
+        account
+            .match_indices(':')
+            .map(|(at, _)| at)
+            .chain([account.len()])
+            .any(|end| self.lengths.contains(&end) && self.names.contains(&account[..end]))
+    }
+}
+
+/// What an included file may change of its parent's and the parent gets back.
+struct Inherited {
+    year: Option<u32>,
+    decimal_mark: Option<Mark>,
+    default_commodity: Option<(Rc<str>, Option<Mark>)>,
+    default_places: u32,
+    aliases: AliasMark,
+    parents: ParentsMark,
+}
+
+/// Something a file declares that holds outside it, to be applied again when a directive names
+/// a file that was already read.
+enum Effect {
+    /// A `commodity` directive's decimal mark.
+    Mark(String, Mark),
+    /// An account declared as a conversion account.
+    Conversion(Rc<str>),
+    /// The effects of another file, read from here.
+    Included(usize),
+}
+
+/// How far the reading of a file has got.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    No,
+    /// Its own lines or those of a file it includes are being read: naming it closes a cycle.
+    Open,
+    Done,
 }
 
 /// Conversion accounts by name, used while the file declares none.
@@ -221,70 +325,81 @@ const ACCOUNT_TYPES: [&str; 18] = [
     "unrealisedgain",
 ];
 
-struct FileParser<'a> {
-    file_index: usize,
-    file: &'a SourceFile,
+/// What the trees of one load share.
+struct Load<'a> {
+    files: &'a [&'a SourceFile],
+    /// What each `include` names, taken as its line is read.
+    directives: HashMap<(usize, u32), Resolved>,
     out: &'a mut Output,
-    st: FileState,
-    /// Transactions read without a refused line, in file order, waiting for the file's walk.
-    done: Vec<TxDraft>,
-    /// Conversion-account flags of `done`'s postings, decided when each transaction ended.
-    conversion: Vec<Vec<bool>>,
-    /// Findings reported while reading lines: the file was not read completely if there are any.
-    reported: usize,
-    /// Every line of the file, for the directives that read past their own.
-    lines: &'a [&'a str],
-    /// Index of the first line not yet read: lines before it were taken by an earlier one.
-    consumed: usize,
+    read: Vec<Read>,
+    /// Per file, what it declared when it was read.
+    effects: Vec<Vec<Effect>>,
+    /// What applying effects again may still cost.
+    replay_budget: usize,
+    /// `(file, start of its tree)` for the files read through an `include`.
+    children: Vec<(usize, usize)>,
 }
 
-pub(crate) fn parse_file(file_index: usize, file: &SourceFile, out: &mut Output) {
-    let text = file
-        .content
-        .strip_prefix('\u{feff}')
-        .unwrap_or(&file.content);
-    let lines: Vec<&str> = text.split('\n').collect();
-    let mut parser = FileParser {
-        file_index,
-        file,
+/// The reading of one start file and the files it includes.
+struct TreeParser<'l, 'a> {
+    load: &'l mut Load<'a>,
+    start: usize,
+    /// The file the line being read is in.
+    current: usize,
+    st: TreeState,
+    /// Transactions read without a refused line, in the order read, waiting for the walk.
+    done: Vec<TxDraft>,
+    /// Findings reported while reading lines: the tree was not read completely if there are any.
+    reported: usize,
+}
+
+/// A file being read. The frames are a stack of our own: include depth must not be call depth,
+/// which is small in a browser.
+struct Frame<'a> {
+    file: usize,
+    lines: Lines<'a>,
+    state: State,
+    /// What to give back to the including file; `None` for the start.
+    inherited: Option<Inherited>,
+    /// The line of the last `include`, and the files it names that are still to be read.
+    include_line: u32,
+    matches: std::vec::IntoIter<Target>,
+}
+
+/// Reads the hledger files of a set into `out`. Returns, for each file read through an
+/// `include`, `(file, the start its reading came from)`.
+pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize, usize)> {
+    let journal: Vec<bool> = files
+        .iter()
+        .map(|f| other_format(&f.name).is_none())
+        .collect();
+    let include::Graph {
+        entries,
+        directives,
+    } = include::graph(files, &journal);
+    let mut load = Load {
+        files,
+        directives,
         out,
-        st: FileState::default(),
-        done: Vec::new(),
-        conversion: Vec::new(),
-        reported: 0,
-        lines: &lines,
-        consumed: 0,
+        read: vec![Read::No; files.len()],
+        effects: files.iter().map(|_| Vec::new()).collect(),
+        replay_budget: crate::alias::work_budget(files.iter().map(|f| f.content.len()).sum()),
+        children: Vec::new(),
     };
-    // The reference tool reads these by their extension; ledgermill reads journals.
-    if let Some(kind) = other_format(&file.name) {
-        parser.report(1, None, Problem::Unsupported(kind), None);
-        parser.conclude();
-        return;
-    }
-    let mut state = State::Top;
-    let last = lines.len() - 1;
-    let mut i = 0;
-    while let Some(raw) = lines.get(i) {
-        let line_no = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
-        // The reference tool fails on a final line of only blanks that has no newline after it.
-        if i == last && !raw.is_empty() && line.chars().all(|c| c == ' ' || c == '\t') {
-            parser.finish(state);
-            parser.report(
-                line_no,
-                None,
-                Problem::Invalid("The file ends inside a line."),
-                None,
-            );
-            parser.conclude();
-            return;
+    for start in entries {
+        if load.read[start] == Read::No {
+            TreeParser {
+                load: &mut load,
+                start,
+                current: start,
+                st: TreeState::default(),
+                done: Vec::new(),
+                reported: 0,
+            }
+            .run();
         }
-        state = parser.line(state, line_no, line);
-        // A directive may have taken the lines after its own (a plain `alias`).
-        i = (i + 1).max(parser.consumed);
     }
-    parser.finish(state);
-    parser.conclude();
+    load.children
 }
 
 /// The kind of a file that is not a journal, by its extension, however it is capitalised.
@@ -317,30 +432,255 @@ fn is_lone_star(content: &str) -> bool {
         .is_some_and(|rest| trim_blank(rest).is_empty())
 }
 
-impl FileParser<'_> {
-    fn report(&mut self, line_no: u32, column: Option<u32>, problem: Problem, text: Option<&str>) {
+impl<'a> TreeParser<'_, 'a> {
+    fn run(mut self) {
+        let mut stack = Vec::new();
+        // The reference tool reads these by their extension; ledgermill reads journals. A file
+        // an `include` names as a journal is read as one.
+        if let Some(kind) = other_format(&self.file().name) {
+            self.load.read[self.start] = Read::Done;
+            self.report(1, None, Problem::Unsupported(kind), None);
+        } else {
+            stack.push(self.open(self.start, None));
+        }
+        // A frame stays where it is while its lines are read: moving it for each line is slow.
+        while let Some(frame) = stack.last_mut() {
+            self.current = frame.file;
+            if let Some(child) = self.advance(frame) {
+                let inherited = self.inherit();
+                self.load.children.push((child, self.start));
+                stack.push(self.open(child, Some(inherited)));
+            } else if let Some(frame) = stack.pop() {
+                self.close(frame, stack.last().map(|parent| parent.file));
+            }
+        }
+        self.conclude();
+    }
+
+    /// Reads the current file up to the next file it includes that has to be read, if any.
+    fn advance(&mut self, frame: &mut Frame) -> Option<usize> {
+        // Kept out of the frame while lines are read, which is faster.
+        let mut state = std::mem::replace(&mut frame.state, State::Top);
+        let child = 'read: loop {
+            for target in frame.matches.by_ref() {
+                if let Some(child) = self.take(frame.include_line, target) {
+                    break 'read Some(child);
+                }
+            }
+            let Some(item) = frame.lines.next() else {
+                break None;
+            };
+            if let Item::Include { line, rest } = item {
+                frame.include_line = line;
+                frame.matches = self.include(line, rest).into_iter();
+            }
+            state = self.item(state, item);
+        };
+        frame.state = state;
+        child
+    }
+
+    fn file(&self) -> &'a SourceFile {
+        self.load.files[self.current]
+    }
+
+    fn open(&mut self, file: usize, inherited: Option<Inherited>) -> Frame<'a> {
+        self.load.read[file] = Read::Open;
+        self.current = file;
+        Frame {
+            file,
+            lines: Lines::new(&self.file().content),
+            state: State::Top,
+            inherited,
+            include_line: 0,
+            matches: Vec::new().into_iter(),
+        }
+    }
+
+    /// The end of a file, back to the `parent` that included it.
+    fn close(&mut self, frame: Frame, parent: Option<usize>) {
+        self.finish(frame.state);
+        self.load.read[frame.file] = Read::Done;
+        if let Some(inherited) = frame.inherited {
+            self.restore(inherited);
+        }
+        if let Some(parent) = parent {
+            self.current = parent;
+            self.record_include(frame.file);
+        }
+    }
+
+    fn inherit(&mut self) -> Inherited {
+        let styles = &self.st.styles;
+        Inherited {
+            year: self.st.year,
+            decimal_mark: styles.decimal_mark,
+            default_commodity: styles.default_commodity.clone(),
+            default_places: styles.default_places,
+            aliases: self.st.aliases.enter(),
+            parents: self.st.parents.enter(),
+        }
+    }
+
+    fn restore(&mut self, inherited: Inherited) {
+        self.st.year = inherited.year;
+        self.st.styles.decimal_mark = inherited.decimal_mark;
+        self.st.styles.default_commodity = inherited.default_commodity;
+        self.st.styles.default_places = inherited.default_places;
+        self.st.aliases.leave(inherited.aliases);
+        self.st.parents.leave(inherited.parents);
+    }
+
+    /// One item of the current file.
+    fn item(&mut self, state: State, item: Item) -> State {
+        if let Item::Line { line, text } = item {
+            return self.line(state, line, text);
+        }
+        // Everything else is a directive or a comment at column 0, which ends what is open.
+        self.finish(state);
+        let after_directive = State::InDirective(DirectiveBody::Plain);
+        match item {
+            Item::Line { .. } | Item::CommentBlock => State::Top,
+            Item::Include { .. } => after_directive,
+            Item::EndCommentJunk { line } => {
+                let problem = Problem::Invalid("Unexpected text after end comment.");
+                self.report(line, None, problem, None);
+                State::Top
+            }
+            Item::PlainAlias(alias) => {
+                if let Some((old, new)) = alias {
+                    self.st.aliases.push(Alias::Plain { old, new });
+                }
+                after_directive
+            }
+            Item::UnclosedAlias { line } => {
+                self.report(line, None, Problem::Invalid("An alias needs `=`."), None);
+                after_directive
+            }
+            Item::Cut { line } => {
+                let problem = Problem::Invalid("The file ends inside a line.");
+                self.report(line, None, problem, None);
+                State::Top
+            }
+        }
+    }
+
+    /// An `include` line of the current file: the files it names that can be read. Like hledger,
+    /// every cycle it closes is found before the first of its files is read.
+    fn include(&mut self, line_no: u32, rest: &str) -> Vec<Target> {
+        // The graph was made from the same lines, so every directive is in it.
+        let Some(resolved) = self.load.directives.remove(&(self.current, line_no)) else {
+            return Vec::new();
+        };
+        let path = || include::written(rest).to_string();
+        let diagnostic = match resolved {
+            Ok(mut targets) => {
+                let named = targets.len();
+                targets.retain(|t| t.refused.is_some() || self.load.read[t.file] != Read::Open);
+                // One finding per directive, however many open files it names.
+                if targets.len() < named {
+                    self.refuse(line_no, None, Diagnostic::IncludeCycle { path: path() });
+                }
+                return targets;
+            }
+            Err(Failure::Problem(problem)) => Diagnostic::from_problem(problem, None),
+            Err(Failure::NotFound) => Diagnostic::IncludeNotFound { path: path() },
+            Err(Failure::OutsideSet) => Diagnostic::IncludeOutsideSet { path: path() },
+        };
+        self.refuse(line_no, None, diagnostic);
+        Vec::new()
+    }
+
+    /// The turn of one file an `include` names: it is returned if it has to be read now.
+    fn take(&mut self, line_no: u32, target: Target) -> Option<usize> {
+        let Target { file, refused } = target;
+        if let Some(construct) = refused {
+            self.report(line_no, None, Problem::Unsupported(construct), None);
+            return None;
+        }
+        match self.load.read[file] {
+            Read::No => return Some(file),
+            // Open files were taken out when the directive was read.
+            Read::Open => {}
+            Read::Done => {
+                if let Err(problem) = self.replay(file) {
+                    self.report(line_no, None, problem, None);
+                }
+                self.record_include(file);
+            }
+        }
+        None
+    }
+
+    /// Notes that what `file` declares is also declared by the current file.
+    fn record_include(&mut self, file: usize) {
+        if !self.load.effects[file].is_empty() {
+            self.load.effects[self.current].push(Effect::Included(file));
+        }
+    }
+
+    /// Applies what `file` declared when it was read, without reading it again.
+    fn replay(&mut self, file: usize) -> Parsed<()> {
+        let Load {
+            effects,
+            replay_budget,
+            ..
+        } = &mut *self.load;
+        // Backwards, so that the last mark of a commodity is met first and the earlier ones,
+        // like a file met again, have nothing to add.
+        let mut seen = HashSet::new();
+        seen.insert(file);
+        let mut marked: HashSet<&str> = HashSet::new();
+        let mut stack = vec![effects[file].iter().rev()];
+        while let Some(rest) = stack.last_mut() {
+            let Some(effect) = rest.next() else {
+                stack.pop();
+                continue;
+            };
+            let cost = match effect {
+                Effect::Mark(name, _) => name.len(),
+                Effect::Conversion(name) => name.len(),
+                Effect::Included(_) => 0,
+            };
+            charge(replay_budget, cost + 1, Unsupported::IncludeLimit)?;
+            match effect {
+                Effect::Mark(commodity, mark) => {
+                    if marked.insert(commodity) {
+                        self.st
+                            .styles
+                            .commodity_marks
+                            .insert(commodity.clone(), *mark);
+                    }
+                }
+                Effect::Conversion(account) => {
+                    self.st.conversion_accounts.insert(Rc::clone(account));
+                }
+                Effect::Included(other) => {
+                    if seen.insert(*other) {
+                        stack.push(effects[*other].iter().rev());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn declare_mark(&mut self, commodity: String, mark: Mark) {
+        self.load.effects[self.current].push(Effect::Mark(commodity.clone(), mark));
+        self.st.styles.commodity_marks.insert(commodity, mark);
+    }
+
+    fn refuse(&mut self, line_no: u32, column: Option<u32>, diagnostic: Diagnostic) {
         self.reported += 1;
-        self.out.findings.push((
-            self.file_index,
-            Diagnostic::from_problem(problem, text).at(&self.file.name, line_no, column),
-        ));
+        let finding = diagnostic.at(&self.file().name, line_no, column);
+        self.load.out.findings.push((self.current, finding));
+    }
+
+    fn report(&mut self, line_no: u32, column: Option<u32>, problem: Problem, text: Option<&str>) {
+        self.refuse(line_no, column, Diagnostic::from_problem(problem, text));
     }
 
     fn line(&mut self, state: State, line_no: u32, line: &str) -> State {
-        if let State::CommentBlock = state {
-            let Some(after) = line.strip_prefix("end comment") else {
-                return State::CommentBlock;
-            };
-            if !trim_blank(after).is_empty() {
-                self.report(
-                    line_no,
-                    None,
-                    Problem::Invalid("Unexpected text after end comment."),
-                    None,
-                );
-            }
-            return State::Top;
-        }
         // Blank line: ends a transaction or a directive's indented lines (not a python block).
         if line.chars().all(|c| c == ' ' || c == '\t') {
             if let State::InDirective(DirectiveBody::Python) = state {
@@ -380,10 +720,7 @@ impl FileParser<'_> {
             return self.rule_header(line_no, line);
         }
         match self.directive(line_no, line) {
-            Ok(body) => match body {
-                Some(body) => State::InDirective(body),
-                None => State::CommentBlock,
-            },
+            Ok(body) => State::InDirective(body),
             Err(p) => {
                 self.report(line_no, None, p, None);
                 State::Skipping
@@ -414,10 +751,8 @@ impl FileParser<'_> {
         } else {
             Ignored::PeriodicRule
         };
-        self.out.findings.push((
-            self.file_index,
-            Diagnostic::IgnoredSyntax(ignored).at(&self.file.name, line_no, None),
-        ));
+        let finding = Diagnostic::IgnoredSyntax(ignored).at(&self.file().name, line_no, None);
+        self.load.out.findings.push((self.current, finding));
         // An automated rule has no year at all; a periodic one takes the `Y` directive's, or
         // else the current year.
         let lot_year = self.st.year.map_or(YearSource::Current, YearSource::Fixed);
@@ -495,6 +830,7 @@ impl FileParser<'_> {
             None => (rest, None),
         };
         Ok(TxDraft {
+            file: self.current,
             line: line_no,
             date,
             status,
@@ -505,29 +841,21 @@ impl FileParser<'_> {
         })
     }
 
-    /// A column-0 line that is not a transaction or a comment. `Ok(None)` opens a comment block.
-    fn directive(&mut self, line_no: u32, line: &str) -> Parsed<Option<DirectiveBody>> {
+    /// A column-0 line that is not a transaction or a comment, nor what [`Lines`] takes itself.
+    fn directive(&mut self, line_no: u32, line: &str) -> Parsed<DirectiveBody> {
         // A line that starts with two dashes is read and dropped, whatever follows.
         if line.starts_with("--") {
-            return Ok(Some(DirectiveBody::Plain));
+            return Ok(DirectiveBody::Plain);
         }
-        let (word, rest) = match line.find(is_blank) {
-            Some(i) => (&line[..i], &line[i..]),
-            None => (line, ""),
-        };
+        let (word, rest) = split_directive(line);
         let arg = trim_blank(rest);
-        let plain = Ok(Some(DirectiveBody::Plain));
+        let plain = Ok(DirectiveBody::Plain);
         match word {
-            "comment" if arg.is_empty() => Ok(None),
-            "include" => Err(Problem::Unsupported(Unsupported::Include)),
-            "!include" => invalid("!include is not a directive; the reference tool rejects it."),
             "P" => self.price_line(line_no, rest),
             w if w.starts_with('P') && w[1..].starts_with(|c: char| c.is_ascii_digit()) => {
                 self.price_line(line_no, &line[1..])
             }
-            "D" => self
-                .default_commodity(rest)
-                .map(|()| Some(DirectiveBody::Plain)),
+            "D" => self.default_commodity(rest).map(|()| DirectiveBody::Plain),
             "decimal-mark" => {
                 let mark = arg.chars().next().and_then(Mark::of);
                 let Some(mark) = mark else {
@@ -538,7 +866,7 @@ impl FileParser<'_> {
             }
             "commodity" => self.commodity(rest),
             "account" => self.account(rest),
-            "alias" => self.alias(line_no, rest),
+            "alias" => self.alias(rest),
             "end" => self.end(rest),
             "apply" => self.apply(rest),
             "Y" | "year" => self.year(arg),
@@ -553,7 +881,7 @@ impl FileParser<'_> {
                 if trim_blank(rest.split(';').next().unwrap_or("")).is_empty() {
                     return invalid("payee needs a name.");
                 }
-                Ok(Some(DirectiveBody::Free))
+                Ok(DirectiveBody::Free)
             }
             "tag" => {
                 // One word, then at most a comment.
@@ -566,7 +894,7 @@ impl FileParser<'_> {
                 if !(after.is_empty() || after.starts_with(';')) {
                     return invalid("A tag name is one word.");
                 }
-                Ok(Some(DirectiveBody::Free))
+                Ok(DirectiveBody::Free)
             }
             // These two need a space after the word, and take anything.
             "bucket" | "A" if rest.starts_with(' ') => plain,
@@ -579,11 +907,9 @@ impl FileParser<'_> {
                     .ok_or(Problem::Invalid("N needs a commodity symbol."))?;
                 plain
             }
-            "C" => self
-                .conversion_rate(rest)
-                .map(|()| Some(DirectiveBody::Plain)),
+            "C" => self.conversion_rate(rest).map(|()| DirectiveBody::Plain),
             // Any word that starts this way: the indented lines after it are code.
-            w if w.starts_with("python") => Ok(Some(DirectiveBody::Python)),
+            w if w.starts_with("python") => Ok(DirectiveBody::Python),
             // Ledger's directives, which hledger reads and drops; any word that starts this way.
             w if [
                 "assert", "capture", "check", "define", "eval", "expr", "value",
@@ -611,56 +937,26 @@ impl FileParser<'_> {
         Ok(())
     }
 
-    /// `alias OLD = NEW`. A plain name reads on past its line to the first `=` of the file, so
-    /// the lines in between belong to it; with no `=` left the error is at the end of the file.
-    fn alias(&mut self, line_no: u32, rest: &str) -> Parsed<Option<DirectiveBody>> {
+    /// `alias OLD = NEW` on one line. A plain name with no `=` reads on: see [`Item::PlainAlias`].
+    fn alias(&mut self, rest: &str) -> Parsed<DirectiveBody> {
         let text = rest.trim_start_matches([' ', '\t']);
         if rest.is_empty() || text.starts_with('=') {
             return invalid("An alias needs something before the `=`.");
         }
-        if text.starts_with('/') || text.contains('=') {
-            const MAX_REGEX_ALIASES: usize = 256;
-            let parsed = parse_alias(rest)?;
-            if matches!(parsed, Alias::Regex { .. })
-                && self.st.aliases.regex_count() >= MAX_REGEX_ALIASES
-            {
-                return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
-            }
-            self.st.aliases.push(parsed);
-            return Ok(Some(DirectiveBody::Plain));
-        }
-        let mut old = text.to_string();
-        for (i, later) in self
-            .lines
-            .iter()
-            .enumerate()
-            .skip(usize::try_from(line_no).unwrap_or(usize::MAX))
+        const MAX_REGEX_ALIASES: usize = 256;
+        let parsed = parse_alias(rest)?;
+        if matches!(parsed, Alias::Regex { .. })
+            && self.st.aliases.regex_count() >= MAX_REGEX_ALIASES
         {
-            old.push('\n');
-            if let Some((before, new)) = later.split_once('=') {
-                old.push_str(before);
-                self.consumed = i + 1;
-                // Nothing with a line break in it can name an account.
-                let old = old.trim_end_matches(is_blank);
-                if !old.is_empty() && !old.contains('\n') {
-                    self.st.aliases.push(Alias::Plain {
-                        old: old.to_string(),
-                        new: trim_blank(new).to_string(),
-                    });
-                }
-                return Ok(Some(DirectiveBody::Plain));
-            }
-            old.push_str(later);
+            return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
         }
-        self.consumed = self.lines.len();
-        let last = u32::try_from(self.lines.len()).unwrap_or(u32::MAX);
-        self.report(last, None, Problem::Invalid("An alias needs `=`."), None);
-        Ok(Some(DirectiveBody::Plain))
+        self.st.aliases.push(parsed);
+        Ok(DirectiveBody::Plain)
     }
 
     /// `end ...`. What may follow depends on the word.
-    fn end(&mut self, rest: &str) -> Parsed<Option<DirectiveBody>> {
-        let plain = Ok(Some(DirectiveBody::Plain));
+    fn end(&mut self, rest: &str) -> Parsed<DirectiveBody> {
+        let plain = Ok(DirectiveBody::Plain);
         let name = rest.trim_start_matches(is_blank);
         let comment_or_nothing = |t: &str| {
             let t = t.trim_start_matches(is_blank);
@@ -702,19 +998,19 @@ impl FileParser<'_> {
         invalid("Unknown end directive.")
     }
 
-    fn year(&mut self, arg: &str) -> Parsed<Option<DirectiveBody>> {
+    fn year(&mut self, arg: &str) -> Parsed<DirectiveBody> {
         let arg = trim_blank(arg.split(';').next().unwrap_or(""));
         if arg.len() < 4 || !arg.chars().all(|c| c.is_ascii_digit()) {
             return invalid("Y takes a year of at least four digits.");
         }
         self.st.year = Some(arg.parse().or(invalid("Y takes a year."))?);
-        Ok(Some(DirectiveBody::Plain))
+        Ok(DirectiveBody::Plain)
     }
 
     /// `apply account NAME`, `apply year YEAR`, `apply fixed ...`, `apply tag ...`. Only
     /// `account` may have more than one blank before it.
-    fn apply(&mut self, rest: &str) -> Parsed<Option<DirectiveBody>> {
-        let plain = Ok(Some(DirectiveBody::Plain));
+    fn apply(&mut self, rest: &str) -> Parsed<DirectiveBody> {
+        let plain = Ok(DirectiveBody::Plain);
         if let Some(name) = rest.trim_start_matches(is_blank).strip_prefix("account") {
             if !(name.is_empty() || name.starts_with(is_blank)) {
                 return invalid("apply account needs a blank before the account.");
@@ -738,10 +1034,10 @@ impl FileParser<'_> {
     }
 
     /// A `P` line: kept for `value`; raw output does not show prices.
-    fn price_line(&mut self, line_no: u32, rest: &str) -> Parsed<Option<DirectiveBody>> {
+    fn price_line(&mut self, line_no: u32, rest: &str) -> Parsed<DirectiveBody> {
         let price = self.price_directive(line_no, rest)?;
-        self.out.prices.push(price);
-        Ok(Some(DirectiveBody::Plain))
+        self.load.out.prices.push(price);
+        Ok(DirectiveBody::Plain)
     }
 
     /// `P DATE [TIME] COMMODITY AMOUNT`. The time of day is read and ignored.
@@ -782,7 +1078,7 @@ impl FileParser<'_> {
             to: price.commodity,
             listed: price.quantity.padded_to(places),
             rate: price.quantity,
-            file: self.file.name.clone(),
+            file: self.file().name.clone(),
             line: line_no,
         })
     }
@@ -807,12 +1103,12 @@ impl FileParser<'_> {
         let text = rest.split(';').next().unwrap_or("");
         // Text after the amount is not read.
         let (commodity, mark, places) = self.sample_mark(text, true)?;
-        self.st.styles.default_commodity = Some((commodity, mark));
+        self.st.styles.default_commodity = Some((commodity.into(), mark));
         self.st.styles.default_places = places;
         Ok(())
     }
 
-    fn commodity(&mut self, rest: &str) -> Parsed<Option<DirectiveBody>> {
+    fn commodity(&mut self, rest: &str) -> Parsed<DirectiveBody> {
         let text = rest.split(';').next().unwrap_or("");
         let arg = trim_blank(text);
         if arg.is_empty() {
@@ -831,18 +1127,18 @@ impl FileParser<'_> {
         if starts_number || quoted_then_number {
             let (commodity, mark, _) = self.sample_mark(arg, false)?;
             if let Some(mark) = mark {
-                self.st.styles.commodity_marks.insert(commodity, mark);
+                self.declare_mark(commodity, mark);
             }
-            return Ok(Some(DirectiveBody::Plain));
+            return Ok(DirectiveBody::Plain);
         }
         let mut cur = Cursor::new(arg);
         let symbol = read_symbol(&mut cur)
             .transpose()?
             .ok_or(Problem::Invalid("commodity needs a symbol."))?;
-        Ok(Some(DirectiveBody::Commodity(symbol)))
+        Ok(DirectiveBody::Commodity(symbol))
     }
 
-    fn account(&mut self, rest: &str) -> Parsed<Option<DirectiveBody>> {
+    fn account(&mut self, rest: &str) -> Parsed<DirectiveBody> {
         let rest = rest.trim_start_matches(is_blank);
         if rest.is_empty() {
             return invalid("account needs a name.");
@@ -862,7 +1158,7 @@ impl FileParser<'_> {
             };
             self.account_comment(&name, comment)?;
         }
-        Ok(Some(DirectiveBody::Account(name)))
+        Ok(DirectiveBody::Account(name))
     }
 
     /// `type:` tags on an account: the first one counts; its value must be a known type.
@@ -874,10 +1170,14 @@ impl FileParser<'_> {
         if !ACCOUNT_TYPES.contains(&lower.as_str()) {
             return invalid("This account type is not one the reference tool knows.");
         }
-        if (lower == "v" || lower == "conversion")
-            && !self.st.conversion_accounts.iter().any(|a| a == account)
-        {
-            self.st.conversion_accounts.push(account.to_string());
+        if lower == "v" || lower == "conversion" {
+            // One copy of the name, however many lines declare it.
+            let name = match self.st.conversion_accounts.names.get(account) {
+                Some(name) => Rc::clone(name),
+                None => Rc::from(account),
+            };
+            self.load.effects[self.current].push(Effect::Conversion(Rc::clone(&name)));
+            self.st.conversion_accounts.insert(name);
         }
         Ok(())
     }
@@ -889,7 +1189,7 @@ impl FileParser<'_> {
         // so is the first alias. Saying so before the prefix is copied (and hashed, with aliases)
         // for every posting keeps a refused journal of short postings under a 64 KiB prefix from
         // costing 7 GB of copying per MB, also when what is left is between the prefix and the name.
-        if self.st.parents.joined_len(name) > self.out.work_budget {
+        if self.st.parents.joined_len(name) > self.load.out.work_budget {
             return Err(Problem::Unsupported(if self.st.aliases.is_empty() {
                 Unsupported::AccountTooLarge
             } else {
@@ -900,9 +1200,9 @@ impl FileParser<'_> {
         let full = self
             .st
             .aliases
-            .resolve(prefixed, &mut self.out.work_budget)?;
+            .resolve(prefixed, &mut self.load.out.work_budget)?;
         charge(
-            &mut self.out.work_budget,
+            &mut self.load.out.work_budget,
             full.len(),
             Unsupported::AccountTooLarge,
         )?;
@@ -931,7 +1231,7 @@ impl FileParser<'_> {
             return Self::mark_refused(state);
         }
         match state {
-            State::Skipping | State::CommentBlock => state,
+            State::Skipping => state,
             State::Top => {
                 if !content.starts_with([';', '#', '*']) {
                     self.report(
@@ -997,7 +1297,7 @@ impl FileParser<'_> {
             };
             match sample {
                 Ok((commodity, Some(mark), _)) if &commodity == symbol => {
-                    self.st.styles.commodity_marks.insert(commodity, mark);
+                    self.declare_mark(commodity, mark);
                 }
                 Ok(_) => self.report(
                     line_no,
@@ -1095,40 +1395,37 @@ impl FileParser<'_> {
     }
 
     fn is_conversion_account(&self, account: &str) -> bool {
-        if self.st.conversion_accounts.is_empty() {
+        if self.st.conversion_accounts.names.is_empty() {
             return conversion_name().is_match(account);
         }
-        self.st.conversion_accounts.iter().any(|a| {
-            account == a
-                || account
-                    .strip_prefix(a.as_str())
-                    .is_some_and(|r| r.starts_with(':'))
-        })
+        self.st.conversion_accounts.covers(account)
     }
 
-    /// End of a transaction: keep it for the file's walk, unless a line of it was refused.
+    /// End of a transaction: keep it for the tree's walk, unless a line of it was refused.
     fn finish(&mut self, state: State) {
         let State::InTransaction(tx) = state else {
             return;
         };
-        if tx.refused {
-            return;
+        if !tx.refused {
+            self.done.push(tx);
         }
-        let flags = tx
-            .postings
-            .iter()
-            .map(|p| self.is_conversion_account(&p.account))
-            .collect();
-        self.conversion.push(flags);
-        self.done.push(tx);
     }
 
-    /// End of the file: balance its transactions and walk its postings (see `walk`), report what
+    /// End of the tree: balance its transactions and walk its postings (see `walk`), report what
     /// that finds, and keep the transactions. The findings come in hledger's order: what the
     /// lines gave, then the problems of plain transactions, then the walk's.
     fn conclude(&mut self) {
         let mut done = std::mem::take(&mut self.done);
-        let conversion = std::mem::take(&mut self.conversion);
+        // Only now: a declaration further down the tree covers the transactions above it.
+        let conversion: Vec<Vec<bool>> = done
+            .iter()
+            .map(|tx| {
+                let postings = tx.postings.iter();
+                postings
+                    .map(|p| self.is_conversion_account(&p.account))
+                    .collect()
+            })
+            .collect();
         // Which postings `--cost` drops is decided on the transaction as written, so the plan is
         // made from the drafts before the walk balances them.
         let (plans, mut txs): (Vec<cost::Plan>, Vec<Tx>) = done
@@ -1152,6 +1449,7 @@ impl FileParser<'_> {
                     })
                     .collect();
                 let walked = Tx {
+                    file: tx.file,
                     date: tx.date,
                     line: tx.line,
                     dropped: false,
@@ -1162,14 +1460,16 @@ impl FileParser<'_> {
             })
             .unzip();
         let issues = walk::process(&mut txs, self.reported == 0);
-        self.out.findings.reserve(issues.len());
-        for issue in issues {
-            let finding = issue_finding(&self.file.name, issue);
-            self.out.findings.push((self.file_index, finding));
+        let files = self.load.files;
+        let out = &mut *self.load.out;
+        out.findings.reserve(issues.len());
+        for (file, issue) in issues {
+            let finding = issue_finding(&files[file].name, issue);
+            out.findings.push((file, finding));
         }
         // A dropped transaction leaves a little unused room, which is cheaper than regrowing.
-        self.out.transactions.reserve(txs.len());
-        self.out.layouts.reserve(txs.len());
+        out.transactions.reserve(txs.len());
+        out.layouts.reserve(txs.len());
         for ((tx, walked), plan) in done.into_iter().zip(txs).zip(plans) {
             if walked.dropped {
                 continue;
@@ -1213,7 +1513,7 @@ impl FileParser<'_> {
                 postings: exact_postings,
                 cost_refused: plan.refused,
             };
-            self.out.layouts.push(layouts);
+            out.layouts.push(layouts);
             let transaction = Transaction {
                 date: tx.date.to_string(),
                 status: tx.status,
@@ -1222,15 +1522,13 @@ impl FileParser<'_> {
                 description: tx.description,
                 comment: join_comment(&tx.comment_lines),
                 source: Source {
-                    file: self.file.name.clone(),
+                    file: files[tx.file].name.clone(),
                     line: tx.line,
                 },
                 postings,
             };
             let rows = flat::rows(&transaction, &exact, &lines);
-            self.out
-                .transactions
-                .push((transaction, exact, rows, tx.date));
+            out.transactions.push((transaction, exact, rows, tx.date));
         }
     }
 }

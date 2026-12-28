@@ -1,0 +1,6 @@
+alias a
+include child.journal
+alias zz = q
+2026-05-03 parent
+    assets:box  1,000 EUR
+    income:gift

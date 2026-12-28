@@ -1,0 +1,9 @@
+include only-mark.journal
+commodity 1.000,00 EUR
+2026-05-01 between
+    assets:box  1,000 EUR
+    income:gift
+include only-mark.journal
+2026-05-02 after second read
+    assets:box  1,000 EUR
+    income:gift

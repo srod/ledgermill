@@ -1,0 +1,7 @@
+2026-05-01 child under parent alias
+    assets:box  1,000 EUR
+    income:gift
+end aliases
+2026-05-02 child after end
+    assets:box  1,000 EUR
+    income:gift

@@ -13,9 +13,7 @@ the behaviour comes from running hledger.
 
 ## Rule
 
-Three classes, as for Beancount ([syntax](../beancount/syntax.md)). One known discrepancy
-falls outside this table: ledgermill reports `parse-error` for `!include` even when
-[hledger loads the target](includes.md#directive-spellings).
+Three classes, as for Beancount ([syntax](../beancount/syntax.md)).
 
 - **supported**: read, and the result is what hledger gives, errors included: `check()` reports what
   hledger rejects, with the file and line of its first error ([check-vs-print](check-vs-print.md): that
@@ -89,7 +87,8 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | `apply` with nothing, or with an unknown word | supported | `directive-apply-bare`, `directive-apply-unknown` |
 | automated rule `=` with its postings | ignored (warning) | `rule-auto-basic`, `rule-auto-headers`, `rule-auto-postings`, `rule-auto-multiplier` |
 | periodic rule `~` with its postings | ignored (warning) | `rule-periodic-basic`, `rule-periodic-headers`, `rule-periodic-description`, `rule-periodic-postings` |
-| `include` (a file that exists; a missing one is an error) | unsupported | `refused/include` |
+| `include`, `!include` of a literal path or a wildcard, read from the supplied files ([includes](../includes.md)) | supported | `probes/includes/` |
+| `include` of a wildcard form whose matches are unusual or not settled ([the list](../includes.md#hledger-wildcards)) | unsupported | `refused/include-wildcard` |
 | a timeclock, timedot or CSV file (read by hledger by its extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv` |
 | a timeclock line (`i`, `o`) in a journal, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `x`) |
 
@@ -119,7 +118,7 @@ The reader needs the forms of the file, not only those probes.
 ## Output
 
 `probe-verdicts.sh` on the probes that are new in this note: hledger accepts every probe of `refused/`
-(`include-target` is the file `include` includes):
+(`include-target` is the file `include-wildcard` includes):
 
 ```text
 $ for f in spec/hledger/probes/refused/*.journal; do spec/hledger/probe-verdicts.sh $f; done
@@ -131,7 +130,7 @@ date-without-year-before-y | accepts | 2 transactions
 date-without-year-header | accepts | 1 transactions
 date-without-year-price | accepts | 1 transactions
 include-target | accepts | 1 transactions
-include | accepts | 2 transactions
+include-wildcard | accepts | 2 transactions
 number-too-large-digits | accepts | 1 transactions
 number-too-large-digits-5000 | accepts | 1 transactions
 number-too-large-exponent | accepts | 1 transactions
@@ -189,8 +188,7 @@ The flat corpus and rule pairs have no SKIP on the hledger side. What is left to
 - A timeclock, timedot or CSV file is refused by its extension (`timeclock`, `timedot`, `csv`), on line 1,
   with no transaction; hledger reads it. A CSV file needs its rules file too, which ledgermill does not read.
 - The `x.journal` in the directive table was missing. hledger accepts both `include` and `!include`
-  with an existing target. ledgermill currently reports `unsupported-syntax` for `include` and
-  `parse-error` for `!include`, regardless of the target.
+  with an existing target, and so does ledgermill; for a missing one it reports `include-not-found`.
 - The rules `=` and `~` are read in full and left out, with an `ignored-syntax` warning. A period expression
   the notes cannot settle (a range sign glued after a date) is `unsupported-syntax` (`period-expression`).
   See [rules-ignored](rules-ignored.md).

@@ -1,0 +1,5 @@
+apply account top
+include end-apply-child.journal
+2026-05-03 parent
+    assets:box  1,000 EUR
+    income:gift

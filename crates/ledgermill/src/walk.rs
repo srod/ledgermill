@@ -1,4 +1,4 @@
-//! What hledger does with one file's transactions once they are parsed: balance the plain ones,
+//! What hledger does with one tree's transactions once they are parsed: balance the plain ones,
 //! then walk every posting in date order with running balances, checking assertions and working
 //! out assignments. See `spec/hledger/assertion-order.md`, `assignment-processing.md` and
 //! `assertion-failures.md`.
@@ -27,8 +27,10 @@ pub(crate) struct Assertion {
     pub column: u32,
 }
 
-/// One transaction of a file, as the walk sees it. `drafts` is parallel to `info`.
+/// One transaction of a tree, as the walk sees it. `drafts` is parallel to `info`.
 pub(crate) struct Tx {
+    /// The file it is written in.
+    pub file: usize,
     pub date: Date,
     pub line: u32,
     pub info: Vec<PostingInfo>,
@@ -106,14 +108,14 @@ fn steps(txs: &[Tx]) -> Vec<Step> {
     steps
 }
 
-/// Check the assertion of a posting against the balances now.
-fn check(balances: &Balances, info: &PostingInfo, issues: &mut Vec<Issue>) {
+/// Check the assertion of a posting of `file` against the balances now.
+fn check(balances: &Balances, file: usize, info: &PostingInfo, issues: &mut Vec<(usize, Issue)>) {
     let Some(assertion) = &info.assertion else {
         return;
     };
     let w = &assertion.written;
     if let Some(m) = balances.check(&info.account, w.total, w.inclusive, &w.amount) {
-        issues.push(Issue::AssertionFailed {
+        let issue = Issue::AssertionFailed {
             line: info.line,
             column: assertion.column,
             account: info.account.clone(),
@@ -122,14 +124,15 @@ fn check(balances: &Balances, info: &PostingInfo, issues: &mut Vec<Issue>) {
             actual: m.actual,
             total: w.total,
             inclusive: w.inclusive,
-        });
+        };
+        issues.push((file, issue));
     }
 }
 
-/// Balance every transaction and walk the file. The balancing fills in the elided amounts and
-/// the assignments of `txs`. `walk_is_known` is false when part of the file was not read, so the
-/// balances cannot be trusted and the walk reports nothing.
-pub(crate) fn process(txs: &mut [Tx], walk_is_known: bool) -> Vec<Issue> {
+/// Balance every transaction and walk the tree. The balancing fills in the elided amounts and
+/// the assignments of `txs`. `walk_is_known` is false when part of the tree was not read, so the
+/// balances cannot be trusted and the walk reports nothing. Each issue comes with its file.
+pub(crate) fn process(txs: &mut [Tx], walk_is_known: bool) -> Vec<(usize, Issue)> {
     let mut issues = Vec::new();
     let mut known = walk_is_known;
     for tx in txs.iter_mut().filter(|t| !t.has_assignment()) {
@@ -138,10 +141,11 @@ pub(crate) fn process(txs: &mut [Tx], walk_is_known: bool) -> Vec<Issue> {
                 tx.dropped = true;
                 known = false;
             }
-            issues.push(Issue::Unbalanced {
+            let issue = Issue::Unbalanced {
                 line: tx.line,
                 problem,
-            });
+            };
+            issues.push((tx.file, issue));
         }
     }
     let mut walked = Vec::new();
@@ -156,7 +160,7 @@ pub(crate) fn process(txs: &mut [Tx], walk_is_known: bool) -> Vec<Issue> {
                     for amount in draft.amounts.iter().flatten() {
                         balances.add(&info.account, amount, false);
                     }
-                    check(&balances, info, &mut walked);
+                    check(&balances, tx.file, info, &mut walked);
                 }
             }
             None => {
@@ -174,17 +178,22 @@ pub(crate) fn process(txs: &mut [Tx], walk_is_known: bool) -> Vec<Issue> {
 
 /// A transaction with an assignment, taken as a block (assignment-processing.md). Returns false
 /// when it had to be left out.
-fn walk_transaction(tx: &mut Tx, balances: &mut Balances, issues: &mut Vec<Issue>) -> bool {
+fn walk_transaction(
+    tx: &mut Tx,
+    balances: &mut Balances,
+    issues: &mut Vec<(usize, Issue)>,
+) -> bool {
     let elided: Vec<bool> = (0..tx.info.len())
         .map(|i| tx.drafts.get(i).is_some_and(|d| d.amounts.is_none()) && !tx.is_assignment(i))
         .collect();
     // A dated assignment is refused as soon as the walk reaches the block, before any assertion.
     for (i, info) in tx.info.iter().enumerate() {
         if info.date.is_some() && tx.is_assignment(i) {
-            issues.push(Issue::AssignmentPostingDate {
+            let issue = Issue::AssignmentPostingDate {
                 line: info.line,
                 account: info.account.clone(),
-            });
+            };
+            issues.push((tx.file, issue));
         }
     }
     // Inside the block the postings go in order of their own dates (an undated one, or an
@@ -214,7 +223,7 @@ fn walk_transaction(tx: &mut Tx, balances: &mut Balances, issues: &mut Vec<Issue
             for amount in draft.amounts.iter().flatten() {
                 balances.add(&info.account, amount, true);
             }
-            check(balances, info, issues);
+            check(balances, tx.file, info, issues);
         }
     }
     let outcome = balance(&mut tx.drafts);
@@ -224,10 +233,11 @@ fn walk_transaction(tx: &mut Tx, balances: &mut Balances, issues: &mut Vec<Issue
             tx.dropped = true;
             kept = false;
         }
-        issues.push(Issue::Unbalanced {
+        let issue = Issue::Unbalanced {
             line: tx.line,
             problem,
-        });
+        };
+        issues.push((tx.file, issue));
     }
     // The elided amounts are known only now, and join the balances only now.
     for (i, was_elided) in elided.into_iter().enumerate() {

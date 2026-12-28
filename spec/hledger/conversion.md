@@ -8,7 +8,9 @@ A conversion account is, while the file declares none: `equity:conversion`, `equ
 `equity:trades`, `equity:trading` or a sub-account of one of them, in any case
 (`equity:conversions`, `equity:tradings` are not). Once a file declares an account of type `V`
 or `Conversion` (an `account` directive with a `type:` tag, on its line or an indented comment
-line), only declared accounts and their sub-accounts are conversion accounts in that file.
+line), only declared accounts and their sub-accounts are conversion accounts in that file. Where the
+declaration stands does not matter: it also covers the transactions above it, and every file of an
+[include tree](includes.md#conversion-accounts).
 
 The `type:` tag: in each comma-separated part of the comment, a tag is the word right before a
 `:`, preceded by a blank or the start; the first `type:` tag counts. Its value, up to the next

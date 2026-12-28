@@ -36,12 +36,7 @@ fn every_line_of_the_margin_gets_hledgers_verdict() {
             // A date with no year and no `Y` directive is read with the current year by
             // hledger; ledgermill will not guess (spec/hledger/syntax.md).
             (None, Some(("unsupported-syntax", _))) => line.starts_with('P'),
-            // `include` of a file that is not there is an error in hledger, a refusal here
-            // (spec/hledger/syntax.md): same line.
-            (Some(Some(l)), Some(("unsupported-syntax", got))) => {
-                line.starts_with("include") && got == l
-            }
-            (Some(Some(l)), Some(("parse-error", got))) => got == l,
+            (Some(Some(l)), Some(("parse-error" | "include-not-found", got))) => got == l,
             _ => false,
         };
         if !agrees {

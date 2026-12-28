@@ -1,0 +1,12 @@
+commodity 1.000,00 EUR
+2026-05-01 parent before
+    assets:box  1,000 EUR
+    income:gift
+include declares.journal
+include sibling.journal
+2026-05-05 parent after
+    assets:box  1,000 EUR
+    income:gift
+2026-05-06 another commodity
+    assets:box  1,000 USD
+    income:gift

@@ -51,12 +51,20 @@ pub(crate) fn charge(budget: &mut usize, cost: usize, refusal: Unsupported) -> P
     Ok(())
 }
 
-/// The aliases in force in one file, and the names they have already been applied to. Whatever
-/// changes the aliases forgets those names, so a remembered name is always what the aliases in
-/// force would give now.
+/// The aliases in force, and the names they have already been applied to. Whatever changes the
+/// aliases forgets those names, so a remembered name is always what the aliases in force would
+/// give now.
+///
+/// An included file starts with its parent's aliases and the parent gets them back, without
+/// copying them: the file only adds to the list, and `end aliases` hides what it cannot drop.
 #[derive(Debug, Default)]
 pub(crate) struct AliasSet {
     list: Vec<Alias>,
+    /// The aliases in force are `list[floor..]`.
+    floor: usize,
+    /// How many of `list` belong to the files that include the one being read.
+    kept: usize,
+    /// The regex aliases held in `list`, in force or not: they all take memory.
     regex_count: usize,
     /// Name before the aliases to name after, for names that came out without a problem.
     resolved: HashMap<String, String>,
@@ -73,13 +81,42 @@ impl AliasSet {
     }
 
     pub(crate) fn clear(&mut self) {
-        self.list.clear();
-        self.regex_count = 0;
+        self.truncate(self.kept);
+        self.floor = self.list.len();
         self.forget();
     }
 
+    /// Starts an included file; give the mark back to [`AliasSet::leave`] at its end.
+    pub(crate) fn enter(&mut self) -> AliasMark {
+        let mark = AliasMark {
+            len: self.list.len(),
+            floor: self.floor,
+            kept: self.kept,
+        };
+        self.kept = mark.len;
+        mark
+    }
+
+    /// The aliases as they were at [`AliasSet::enter`].
+    pub(crate) fn leave(&mut self, mark: AliasMark) {
+        if self.list.len() != mark.len || self.floor != mark.floor {
+            self.truncate(mark.len);
+            self.floor = mark.floor;
+            self.forget();
+        }
+        self.kept = mark.kept;
+    }
+
+    fn truncate(&mut self, len: usize) {
+        for alias in self.list.drain(len.min(self.list.len())..) {
+            if matches!(alias, Alias::Regex { .. }) {
+                self.regex_count -= 1;
+            }
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
-        self.list.is_empty()
+        self.floor == self.list.len()
     }
 
     pub(crate) fn regex_count(&self) -> usize {
@@ -101,7 +138,7 @@ impl AliasSet {
             return Ok(full.clone());
         }
         let mut full = name.clone();
-        for alias in self.list.iter().rev() {
+        for alias in self.list.iter().skip(self.floor).rev() {
             alias.apply(&mut full, budget)?;
         }
         self.remember(name, &full);
@@ -121,6 +158,14 @@ impl AliasSet {
         self.resolved_bytes += size;
         self.resolved.insert(name, full.to_string());
     }
+}
+
+/// What an [`AliasSet`] was when an included file started.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AliasMark {
+    len: usize,
+    floor: usize,
+    kept: usize,
 }
 
 #[derive(Debug)]

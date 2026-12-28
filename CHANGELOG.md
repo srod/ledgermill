@@ -6,8 +6,23 @@ All notable changes to ledgermill are written here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hledger: `include` and `!include`, of a literal path or a wildcard, are read from the files given to `load`. All
+  the hledger files of a set are one ledger, each file counted once, and the files no other includes are where reading
+  starts. Wildcard matches are read in the order of their paths. New findings `include-not-found`,
+  `include-outside-set` and `include-cycle`. A few unusual wildcard forms are refused (numeric ranges, one-character
+  and POSIX classes, some uses of `**` and of dot names, `..` after a wildcard), as are Beancount includes. See
+  `spec/includes.md`.
+
 ### Fixed
 
+- hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.
+  The transaction was called unbalanced.
+- hledger: a number written without a commodity is read by the decimal mark of `D`'s sample, not by the
+  `commodity` directive of `D`'s commodity. After `D 1,000.00 EUR` and `commodity 1.000,00 EUR`, `1,000` is
+  1000 EUR, as in hledger; it was read as 1. This also affects files without includes. See
+  `spec/hledger/directives-numbers.md`.
 - `@ledgermill/wasm`: the wasm no longer holds file paths of the machine that built it, such as its user name and
   folder layout. The package is built with Rust 1.101.0; `rust-version` stays 1.88.
 - Beancount: a negative price next to a cost (`{2 EUR} @ -9 EUR`) is listed without its sign (`9`), as `bean-query` lists it,

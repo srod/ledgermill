@@ -14,6 +14,12 @@ that line:
 3. else a `D` directive's sample amount decides for every commodity;
 4. else the separator is the decimal mark.
 
+The commodity in rule 2 is the one written. A number written without one takes a `commodity`
+directive for the empty commodity (`commodity 1.000,00 ""`) or else `D`'s sample, not the
+directive for the commodity `D` then gives it: after `D 1,000.00 EUR` and
+`commodity 1.000,00 EUR`, `1,000` is 1000 EUR and `1,000 EUR` is 1.000 EUR
+(`probes/directive-bare-number-marks.journal`, 2026-12-27).
+
 The declared mark wins even when the separator is not followed by three digits: after
 `commodity 1,000.00 EUR`, `1,5 EUR` is 15. Space groups override every declaration.
 
@@ -25,8 +31,9 @@ end up with a decimal mark (`commodity 1000 EUR` is an error; `D 1.00 EUR` after
 is an error because `1.00` then has no decimal mark).
 
 `D AMOUNT` also gives its commodity to every amount written without one (prices and lot costs
-included). Directives reach only the lines after them, in their own file: a sibling file sees none
-of them.
+included). Directives reach only the lines after them, in their own `-f` file: another `-f` file sees
+none of them. Included files have their own scope rules, and `commodity` marks outlast the child that
+declares them ([includes](includes.md#commodity-marks)).
 
 ## Probe
 

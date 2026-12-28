@@ -11,7 +11,7 @@ Each note has:
 - **Reference**: the tool and version;
 - **Output**: the part of the output that shows the rule.
 
-[Includes in a supplied file set](includes.md) separates planned loader behaviour from the
+[Includes in a supplied file set](includes.md) separates the loader's behaviour from the
 reference tools' results. The `probes/includes/` trees use a main file per case, not the flat
 corpus runners. Run `spec/hledger/show-includes.sh` and `spec/beancount/show-includes.sh`.
 
@@ -149,10 +149,14 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 ## ledgermill findings
 
 `parse-error` (error): ledgermill cannot parse the line and drops the transaction it belongs
-to. hledger rejects it too, except for the `!include` difference below.
+to. hledger rejects it too.
 
 `unsupported-syntax` (error): the line uses something ledgermill does not read yet.
-`details.construct` names it: `include`, `date-without-year`, `control-character`,
+`details.construct` names it: `include` (an hledger wildcard of a form that is
+[refused](includes.md#hledger-wildcards), or a Beancount include),
+`include-limit` (naming files that were already read has applied their declarations more often than a budget of
+256 KiB plus 16 bytes per input byte allows, or matching the wildcards of the load has looked at more than a budget
+of 4 MiB plus 16 bytes per input byte of paths and pattern steps), `date-without-year`, `control-character`,
 `number-too-large`, `conversion-postings`, `price-annotation` (a `P` line whose rate is followed by a price, a
 lot or a label), `period-expression` (a period expression in a `~` rule
 that the notes cannot settle), `alias-too-large` (a regex alias whose compiled pattern needs more than 64 KiB,
@@ -170,9 +174,14 @@ many postings is refused; hledger has no such limit and a small journal must not
 than 65,536 bits, and `value-without-commodity` when asked in the empty commodity. `at_cost()` and `holdings()`
 return `cost-conversion-postings` as their error, on the transaction's line, when a transaction with conversion
 postings has several priced postings or an assignment, so that which postings `--cost` drops is not known
-([cost](hledger/cost.md)). ledgermill reports `parse-error` for `!include`.
-[hledger reads it](hledger/includes.md#directive-spellings) when the target exists. [hledger/syntax.md](hledger/syntax.md) is the published list of
+([cost](hledger/cost.md)). [hledger/syntax.md](hledger/syntax.md) is the published list of
 every construct and its class.
+
+`include-not-found`, `include-outside-set`, `include-cycle` (error), for hledger: an `include` or `!include` that
+names no supplied hledger file; that names an absolute path, `~`, or a path climbing above the set root; or that
+closes a cycle. Each sits on the directive's file and line, and `details.path` is the target as written
+([includes](includes.md#findings)). A target in a format ledgermill does not read is `unsupported-syntax`
+(`csv`, `timeclock`, `timedot`) on the directive.
 
 When a posting line, of a transaction or of a rule, cannot be read as a posting, its `parse-error` or
 `unsupported-syntax` finding also has `details.text`: the line without its indentation. The other findings of

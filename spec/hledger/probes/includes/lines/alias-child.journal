@@ -1,0 +1,8 @@
+alias a
+2026-05-01 swallowed by the alias
+    assets:box  1,000 EUR
+    income:gift
+alias zz = q
+2026-05-02 child
+    assets:box  1,000 EUR
+    income:gift

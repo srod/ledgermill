@@ -6,6 +6,12 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsupported {
     Include,
+    /// An hledger wildcard of a form whose matches ledgermill does not work out; on the wire the
+    /// same construct as `Include`.
+    IncludePattern,
+    /// Matching wildcards, or reading files again, has cost more than the budget of the load
+    /// allows.
+    IncludeLimit,
     /// A date without a year and no `Y` directive: the reference tool uses the current year.
     DateWithoutYear,
     /// A carriage return inside a line.
@@ -63,7 +69,8 @@ pub(crate) enum Unsupported {
 impl Unsupported {
     pub(crate) fn id(self) -> &'static str {
         match self {
-            Unsupported::Include => "include",
+            Unsupported::Include | Unsupported::IncludePattern => "include",
+            Unsupported::IncludeLimit => "include-limit",
             Unsupported::DateWithoutYear => "date-without-year",
             Unsupported::ControlCharacter => "control-character",
             Unsupported::NumberTooLarge => "number-too-large",
@@ -96,6 +103,8 @@ impl Unsupported {
     pub(crate) fn message(self) -> &'static str {
         match self {
             Unsupported::Include => "Including other files is not supported.",
+            Unsupported::IncludePattern => "This form of wildcard is not supported.",
+            Unsupported::IncludeLimit => "These includes are too much work to handle.",
             Unsupported::DateWithoutYear => {
                 "A date without a year needs a Y directive before it to be read here."
             }

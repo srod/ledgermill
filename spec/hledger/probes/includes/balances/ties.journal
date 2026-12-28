@@ -1,0 +1,7 @@
+2026-05-02 parent first
+    assets:jar  1 EUR = 3 EUR
+    income:gift
+include ties-child.journal
+2026-05-02 parent last
+    assets:jar  8 EUR = 15 EUR
+    income:gift

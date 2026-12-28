@@ -1,0 +1,6 @@
+; A POSIX character class in a wildcard reads other files: ledgermill refuses it (include).
+include include-targe[[:alpha:]].journal
+
+2026-01-02 after
+    a  1 EUR
+    b

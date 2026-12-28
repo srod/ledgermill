@@ -1,0 +1,7 @@
+2026-05-01 child before
+    assets:jar  1 EUR
+    income:gift
+include child.journal
+2026-05-02 child after
+    assets:jar  1 EUR
+    income:gift
