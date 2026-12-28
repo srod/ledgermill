@@ -256,6 +256,8 @@ struct Edge<'a> {
 pub(super) struct Rejected {
     pub root: Option<usize>,
     pub findings: Vec<Finding>,
+    /// Resolution stopped at the include work limit.
+    pub over_limit: bool,
 }
 
 /// The discovery order for booking and checking, not the presentation order. Each normalised path
@@ -291,6 +293,7 @@ pub(super) fn discovery_order(
                         return Err(Rejected {
                             root: None,
                             findings,
+                            over_limit: true,
                         });
                     }
                 }
@@ -313,6 +316,7 @@ pub(super) fn discovery_order(
         return Err(Rejected {
             root: starts.first().copied(),
             findings,
+            over_limit: false,
         });
     }
 

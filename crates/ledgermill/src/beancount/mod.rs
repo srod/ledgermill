@@ -259,6 +259,34 @@ pub(crate) fn load_with_amount_lines(file: &SourceFile) -> Loaded {
     load_for(&[file], true)
 }
 
+/// What a file that reads says as it is read, in file order: the entries left out for a division
+/// by zero, the prices written with a minus sign and the total prices on units left out. Also the
+/// header lines of the transactions with a negative price.
+fn said_as_read(file: &str, read: &plain::Read, roots: &roots::Roots) -> (Vec<Finding>, Vec<u32>) {
+    let mut said: Vec<(u32, Finding)> = read
+        .errors
+        .iter()
+        .cloned()
+        .map(|issue| (issue.line, parse_finding(file, issue, roots)))
+        .collect();
+    let mut negative = Vec::new();
+    for item in &read.items {
+        if let Item::Transaction(tx) = item {
+            for posting in &tx.postings {
+                for reason in book::said_on_reading(posting) {
+                    if reason == BookingReason::NegativePrice {
+                        negative.push(tx.line);
+                    }
+                    let error = Diagnostic::BookingError(reason);
+                    said.push((posting.line, error.at(file, posting.line, None)));
+                }
+            }
+        }
+    }
+    said.sort_by_key(|(line, _)| *line);
+    (said.into_iter().map(|(_, f)| f).collect(), negative)
+}
+
 fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let includes::Scanned {
         files: supplied,
@@ -269,16 +297,16 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     };
     let manifest = supplied.as_ref();
     let has_includes = scans.iter().any(|scan| !scan.includes.is_empty());
-    let (discovery, root_at, mut findings) = if has_includes {
+    let (discovery, root_at, mut findings, over_limit) = if has_includes {
         match includes::discovery_order(manifest, &scans) {
             Ok(order) => {
                 let root = order.first().copied();
-                (Some(order), root, Vec::new())
+                (Some(order), root, Vec::new(), false)
             }
-            Err(invalid) => (None, invalid.root, invalid.findings),
+            Err(invalid) => (None, invalid.root, invalid.findings, invalid.over_limit),
         }
     } else {
-        (None, Some(0), Vec::new())
+        (None, Some(0), Vec::new(), false)
     };
     let walk_files = discovery.as_ref().map(|order| {
         order
@@ -290,8 +318,12 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let scan_at = |index| discovery.as_ref().map_or(index, |order| order[index]);
     let include_failure = !findings.is_empty();
     // A refusal in any file refuses the ledger: what the other files would give next to it is
-    // not the answer.
+    // not the answer. Refused lines are kept from the parser, and past the include limit no more
+    // work is done. An include that does not resolve leaves the files to be read for their own
+    // errors.
+    let mut readable = !over_limit;
     for (file, scan) in manifest.iter().zip(&mut scans) {
+        readable &= scan.refusals.is_empty();
         findings.extend(
             scan.refusals
                 .drain(..)
@@ -301,13 +333,6 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let root = root_at.and_then(|index| scans.get(index));
     let root_name = files.first().map_or("", |file| file.name.as_str());
     let root_names = root.map_or_else(AccountRoots::default, |scan| scan.roots.finished());
-    if !findings.is_empty() {
-        if include_failure {
-            let ranks = ranks(manifest);
-            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
-        }
-        return nothing_but(findings, root_names);
-    }
     let root_plugins = root.map_or(&[][..], |scan| scan.plugins.as_slice());
     let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
     let implicit_runs = plugins::lines_of(root_plugins, Plugin::ImplicitPrices);
@@ -316,48 +341,38 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let commodity_runs = plugins::lines_of(root_plugins, Plugin::CheckCommodity);
 
     let mut reads = Vec::with_capacity(files.len());
-    for (index, file) in files.iter().enumerate() {
-        let scan = &scans[scan_at(index)];
-        match lima::read(&file.content, scan, duplicate_runs > 0) {
-            Ok(read) => reads.push(read),
-            Err(issues) => findings.extend(
-                issues
-                    .into_iter()
-                    .map(|i| parse_finding(&file.name, i, &scan.roots)),
-            ),
+    if readable {
+        for (index, file) in files.iter().enumerate() {
+            let scan = &scans[scan_at(index)];
+            match lima::read(&file.content, scan, duplicate_runs > 0) {
+                // The ledger is incomplete and will not be booked: say this now.
+                Ok(read) if include_failure => {
+                    findings.extend(said_as_read(&file.name, &read, &scan.roots).0);
+                }
+                Ok(read) => reads.push(read),
+                Err(issues) => findings.extend(
+                    issues
+                        .into_iter()
+                        .map(|i| parse_finding(&file.name, i, &scan.roots)),
+                ),
+            }
         }
     }
     if !findings.is_empty() {
+        if include_failure {
+            let ranks = ranks(manifest);
+            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+        }
         return nothing_but(findings, root_names);
     }
 
-    // Entries left out for a division by zero, the prices written with a minus sign and the total
-    // prices on units left out are reported first, as the reference reports what it cannot read
-    // and what it meets as it reads, before it checks anything: in file order within a file.
+    // Reported first, as the reference reports what it cannot read and what it meets as it reads,
+    // before it checks anything.
     let mut negative: HashSet<(usize, u32)> = HashSet::default();
     for (index, (file, read)) in files.iter().zip(&reads).enumerate() {
-        let roots = &scans[scan_at(index)].roots;
-        let mut early: Vec<(u32, Finding)> = read
-            .errors
-            .iter()
-            .cloned()
-            .map(|issue| (issue.line, parse_finding(&file.name, issue, roots)))
-            .collect();
-        for item in &read.items {
-            if let Item::Transaction(tx) = item {
-                for posting in &tx.postings {
-                    for reason in book::said_on_reading(posting) {
-                        if reason == BookingReason::NegativePrice {
-                            negative.insert((index, tx.line));
-                        }
-                        let error = Diagnostic::BookingError(reason);
-                        early.push((posting.line, error.at(&file.name, posting.line, None)));
-                    }
-                }
-            }
-        }
-        early.sort_by_key(|(line, _)| *line);
-        findings.extend(early.into_iter().map(|(_, f)| f));
+        let (said, headers) = said_as_read(&file.name, read, &scans[scan_at(index)].roots);
+        negative.extend(headers.into_iter().map(|line| (index, line)));
+        findings.extend(said);
     }
 
     let mut methods: HashMap<String, Method> = HashMap::default();

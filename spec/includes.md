@@ -175,6 +175,12 @@ One load shares a search budget of 4 MiB plus 16 per input byte (names and conte
 path bytes and matching work. Going past it gives `unsupported-syntax`, construct `include-limit`,
 on the directive. `format()` stays single-file and returns a Beancount file with an include unchanged.
 
+An include that does not resolve, or closes a cycle, leaves the ledger incomplete. Every
+supplied Beancount file is still read, and what cannot be read is reported with the include
+findings, as [the reference does](beancount/includes.md#repeats-and-cycles). Nothing is booked or
+checked, and no transaction, posting or price is returned. A refused construct in any file, or
+the include limit, stops before the files are read.
+
 The shared set rules still apply. In particular, skip a wildcard's own file without a
 finding, even when it is the only match. A literal self-include or an edge to another file
 that closes a cycle is still `include-cycle`. Do not replace graph cycle checks with a

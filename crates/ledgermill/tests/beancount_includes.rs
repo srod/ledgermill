@@ -360,7 +360,7 @@ fn a_wildcard_can_skip_itself_but_a_literal_self_include_is_a_cycle() {
 #[test]
 fn a_wildcard_with_too_much_matching_work_refuses_the_ledger() {
     let main = format!(
-        "2026-01-02 price ITEM 1 EUR\ninclude \"*{}b.bean\"\n",
+        "2026-01-02 price ITEM 1 EUR\ninclude \"*{}b.bean\"\nnonsense\n",
         "a".repeat(3_072)
     );
     let name = format!("{}.bean", "a".repeat(12_000));
@@ -808,4 +808,65 @@ fn an_even_run_or_a_carriage_return_still_lets_a_quoted_path_span_lines() {
         assert!(ledger.check().is_empty(), "{name:?}: {:?}", ledger.check());
         assert_eq!(ledger.prices().len(), 1, "{name:?}");
     }
+}
+
+#[test]
+fn an_include_failure_does_not_hide_parse_errors_elsewhere() {
+    for (main, child, expected) in [
+        (
+            "include \"child.bean\"\ninclude \"missing.bean\"\n",
+            file("child.bean", "\n\nnonsense\n"),
+            [
+                ("child.bean", 3, "parse-error"),
+                ("main.bean", 2, "include-not-found"),
+            ],
+        ),
+        (
+            "include \"child.bean\"\n",
+            file("child.bean", "include \"main.bean\"\n\nnonsense\n"),
+            [
+                ("child.bean", 3, "parse-error"),
+                ("main.bean", 1, "include-cycle"),
+            ],
+        ),
+        // Read, but with an entry the reader reports and leaves out.
+        (
+            "include \"child.bean\"\ninclude \"missing.bean\"\n",
+            file("child.bean", "2034-05-03 price ITEM 1/0 EUR\n"),
+            [
+                ("child.bean", 1, "division-by-zero"),
+                ("main.bean", 2, "include-not-found"),
+            ],
+        ),
+    ] {
+        let ledger = load(&[child, file("main.bean", main)]);
+        let mut all = found(&ledger);
+        all.sort_unstable();
+        assert_eq!(all, expected);
+        assert!(ledger.transactions().is_empty());
+        assert!(ledger.postings().is_empty());
+        assert!(ledger.prices().is_empty());
+        assert!(ledger.at_cost().is_err());
+        assert!(ledger.value("2034-05-31", "EUR").is_err());
+        let holdings = ledger.holdings(&HoldingsQuery {
+            commodity: "EUR".into(),
+            end: None,
+            today: "2034-05-31".into(),
+        });
+        assert!(holdings.is_err(), "{holdings:?}");
+    }
+}
+
+#[test]
+fn an_incomplete_ledger_is_neither_booked_nor_checked() {
+    let ledger = load(&[file(
+        "main.bean",
+        concat!(
+            "include \"missing.bean\"\n",
+            "2034-05-02 * \"Unopened and unbalanced\"\n",
+            "  Assets:Cash  1 EUR\n",
+            "  Equity:Float  2 EUR\n",
+        ),
+    )]);
+    assert_eq!(found(&ledger), [("main.bean", 1, "include-not-found")]);
 }

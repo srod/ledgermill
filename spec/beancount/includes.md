@@ -325,6 +325,25 @@ for case in bom-missing bom-self one two three cr; do
 done
 ```
 
+An include that fails does not stop the reference from reporting what else it cannot read. With
+a child that has an unreadable line 3 and a main that includes it and then a missing file, the
+check exits 1 and prints both `File glob "missing.bean" does not match any files` and
+`child.bean:3: Invalid token: 'nonsense'`. A child that includes main again and has the same
+line gives that error and `Duplicate filename parsed: "main.bean"`. To repeat:
+
+```sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/missing" "$tmp/cycle"
+printf 'include "child.bean"\ninclude "missing.bean"\n' >"$tmp/missing/main.bean"
+printf '\n\nnonsense\n' >"$tmp/missing/child.bean"
+printf 'include "child.bean"\n' >"$tmp/cycle/main.bean"
+printf 'include "main.bean"\n\nnonsense\n' >"$tmp/cycle/child.bean"
+for case in missing cycle; do
+  spec/beancount/run-ref.sh bean-check "$tmp/$case/main.bean" || true
+done
+```
+
 ### Disk access is not a supplied-file rule
 
 In [`out-of-set`](probes/includes/out-of-set/), only `supplied/main.bean` represents a file
