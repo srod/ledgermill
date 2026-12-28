@@ -892,6 +892,24 @@ fn the_edge_that_closes_a_cycle_is_reported() {
 }
 
 #[test]
+fn a_journal_override_is_kept_at_the_start_of_a_rootless_cycle() {
+    let content = format!("{}include main.journal\n", entry("Market stall"));
+    let rules = ("x.rules", content.as_str());
+    let main = ("main.journal", "include journal:x.rules\n");
+    for (files, cycle) in [
+        ([main, rules], "x.rules:4 include-cycle main.journal"),
+        (
+            [rules, main],
+            "main.journal:1 include-cycle journal:x.rules",
+        ),
+    ] {
+        let ledger = set(&files);
+        assert_eq!(found(&ledger), [cycle]);
+        assert_eq!(listed(&ledger), ["x.rules:1 Market stall"]);
+    }
+}
+
+#[test]
 fn a_cycle_no_start_reaches_is_found_beside_valid_files() {
     // `tail` is included by the cycle and listed first: the reading begins in the cycle.
     let ledger = set(&[

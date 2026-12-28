@@ -116,17 +116,14 @@ The reader needs the forms of the file, not only those probes.
 
 ### CSV rules extension probe
 
-Put the same journal in `x.rules`, `upper/X.RULES`, and `bank.csv.rules`:
-
-```journal
-2026-07-14 Market stall
-    expenses:produce  7 EUR
-    assets:purse
-```
-
-Run from the directory above `upper`:
+In an empty directory, create the same journal under three names. Use a subdirectory for
+`X.RULES` so the names stay distinct on case-insensitive file systems.
 
 ```sh
+mkdir upper
+printf '2026-07-14 Market stall\n    expenses:produce  7 EUR\n    assets:purse\n' > x.rules
+cp x.rules upper/X.RULES
+cp x.rules bank.csv.rules
 hledger --no-conf --version
 for f in x.rules bank.csv.rules upper/X.RULES; do hledger --no-conf -f "$f" print; done
 printf '; choose the input format\ninclude x.rules\n' > main.journal
@@ -140,6 +137,20 @@ column 1 and prints no transaction. `include x.rules` exits 1 because rules file
 in that format. `include journal:x.rules` exits 0 and prints the `Market stall` transaction once.
 From the repository root, `hledger --no-conf -f spec/hledger/probes/refused/csv.csv.rules print`
 also exits 1: the CSV's companion rules file has no input source of its own.
+
+In a separate empty directory, make the two files include each other:
+
+```sh
+printf '2026-01-01 Market stall\n    a  1 EUR\n    b\ninclude main.journal\n' > x.rules
+printf 'include journal:x.rules\n' > main.journal
+for f in journal:x.rules main.journal; do hledger --no-conf -f "$f" print; done
+```
+
+Both commands exit 1 and print no transactions. With `journal:x.rules` first, hledger 1.52.4
+reports the cycle at `main.journal:1`. With `main.journal` first, it reports `x.rules:4`.
+In a [supplied set](../includes.md#which-files-count), ledgermill starts the cycle at the first
+file listed and keeps the `journal:` override in either order. The cycle makes the set invalid,
+but `load` still returns the transaction once.
 
 ## Output
 

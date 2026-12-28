@@ -26,7 +26,7 @@ impl From<Problem> for Failure {
     }
 }
 
-/// A file a directive names.
+/// A file named by a directive or selected as an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Target {
     pub file: usize,
@@ -132,7 +132,7 @@ pub(crate) fn normalise(path: &str) -> String {
 }
 
 /// The formats ledgermill refuses by extension, unless an include overrides the format.
-pub(crate) fn refused_extension(path: &str) -> Option<Unsupported> {
+fn refused_extension(path: &str) -> Option<Unsupported> {
     let (_, extension) = path.rsplit_once('.')?;
     match extension.to_ascii_lowercase().as_str() {
         "timeclock" => Some(Unsupported::Timeclock),
@@ -405,14 +405,14 @@ pub(crate) fn names_directory(path: &str) -> bool {
 pub(crate) struct Graph {
     /// The files the reading starts from: those no directive names, in the order given, then, for
     /// what none of them reaches, the first file of each cycle that nothing else leads into.
-    pub entries: Vec<usize>,
+    pub entries: Vec<Target>,
     /// What each directive names, by its file and line, for every file that may be read.
     pub directives: HashMap<(usize, u32), Resolved>,
 }
 
-/// `journal` says which files are journals by their name; a file that is not one is read, and its
-/// directives count, only when a directive names it as a journal.
-pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
+/// A file refused by extension is scanned for directives only if an include names it as a
+/// journal. The override still applies if the file is selected to start a rootless cycle.
+pub(crate) fn graph(files: &[&SourceFile]) -> Graph {
     let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
     let paths = Paths::new(&names);
     let mut budget = expansion_budget(files.iter().map(|f| f.content.len()).sum());
@@ -420,8 +420,12 @@ pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
     let count = files.len();
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut included = vec![false; count];
-    let mut scan: Vec<usize> = (0..count).filter(|&i| journal[i]).collect();
-    let mut queued = journal.to_vec();
+    let mut start_refusals: Vec<_> = files.iter().map(|f| refused_extension(&f.name)).collect();
+    let mut scan: Vec<_> = start_refusals
+        .iter()
+        .enumerate()
+        .filter_map(|(file, refused)| refused.is_none().then_some(file))
+        .collect();
     while let Some(from) = scan.pop() {
         // Cutting a file into lines is a pass of its own, not worth it without a directive.
         if !files[from].content.contains("include") {
@@ -436,8 +440,7 @@ pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
                 included[file] = true;
                 if refused.is_none() {
                     children[from].push(file);
-                    if !queued[file] {
-                        queued[file] = true;
+                    if start_refusals[file].take().is_some() {
                         scan.push(file);
                     }
                 }
@@ -463,7 +466,13 @@ pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
         entries.extend(rootless(&children, &reached));
     }
     Graph {
-        entries,
+        entries: entries
+            .into_iter()
+            .map(|file| Target {
+                file,
+                refused: start_refusals[file],
+            })
+            .collect(),
         directives,
     }
 }
