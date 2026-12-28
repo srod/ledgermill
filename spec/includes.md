@@ -134,8 +134,9 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
 
 Parse a top-level `include` with one double-quoted string and an optional `;` comment.
 `!include` is ignored, not a way to make an include optional: a line at the margin that starts
-with `!include` and then a blank, a quote or nothing is skipped whole. ledgermill skips no other
-`!` note: `! This includes a coffee` is a parse error here, although
+with `!include` and then a blank, a quote or nothing is skipped whole. That rule covers no other
+`!` note. On the first line of a file, or on a last line without a newline, a note such as
+`! This includes a coffee` is still a parse error here, although
 [the reference accepts it](beancount/includes.md#directive-spellings). Decode the string before
 resolving or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the
 name; `\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
