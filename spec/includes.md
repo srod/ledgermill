@@ -198,7 +198,7 @@ manifest index before booking or checking them.
 | hledger `repeats` and `shared` | Three copies of the receipt in `repeats`, two in `shared` | One receipt. `repeats` gives the receipt then `Between repeats` for 2 EUR total in `assets:cash`. `shared` gives left, receipt, right for 3 EUR. |
 | Beancount `repeats` and `shared` | One copy with duplicate-filename errors | No duplicate error. One ticket for 1 EUR in `Assets:Tickets`. Both branches and one bolt for 6 EUR in `Assets:Bolts`. |
 | `missing` and `empty-glob` | hledger names the directive. Beancount reports `<load>:0`. | Error at `main.journal:5` or `main.bean:3`. No silent empty match. |
-| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal`, the hledger target stays inside the set and is `include-not-found`. |
+| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal` or `supplied/main.bean`, the target stays inside the set root but is not supplied, so the finding is `include-not-found`. |
 | `rooted-cycle` | hledger names the closing edge. Beancount reports a duplicate filename. | Cycle error at `second.journal:1` or `second.bean:1`. |
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
 | Beancount self-match, with only `main.bean` supplied | Literal and wildcard each report a duplicate filename. | Literal: `include-cycle` on `main.bean:3`. Wildcard: no finding, main is a start, and its transaction is read once. |
@@ -211,6 +211,8 @@ balance in a child stays on the child's own line, as in the two `findings` direc
 Run `spec/hledger/show-includes.sh` and `spec/beancount/show-includes.sh` from the repository
 root. These scripts show reference evidence, not an engine parity verdict. Check the rows
 and diagnostics against the linked notes. Never pass the children as extra command inputs.
+Run `bun harness/compare.ts --only bean-includes` to check the Beancount rules below
+against Wasm. See [the harness instructions](../harness/README.md#beancount-include-trees).
 
 For engine comparisons, keep the original tree and run the reference on its main. Compare
 accepted trees by ordered transactions, postings, balances, holdings, prices and diagnostics,

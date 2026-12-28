@@ -49,6 +49,7 @@ import {
   tally,
   unexpectedSkips,
 } from "./lib.ts";
+import { fuzzBeanTrees } from "./bean-tree-fuzz.ts";
 import { bookingFuzzer } from "./booking.ts";
 import { fuzzTrees } from "./includes-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
@@ -1350,4 +1351,5 @@ if (multi) {
     holdings: [null, randomQuery(MULTI_COMMODITIES).date].map((end) => ({ end, commodity: randomQuery(MULTI_COMMODITIES).commodity })),
   });
   await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions });
+  await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
 }
