@@ -35,6 +35,8 @@ impl<'a> Directive<'a> {
             while let Some(c) = chars.next() {
                 decoded.push(if c == '\\' {
                     match chars.next()? {
+                        // A backslash cannot escape a line feed: the reference rejects the string.
+                        '\n' => return None,
                         't' => '\t',
                         'n' => '\n',
                         'r' => '\r',

@@ -290,6 +290,41 @@ A bare carriage return *after* the closing quote is not a line ending: on a line
 `include "child.bean"`, a bare carriage return, then another `include "child.bean"`, the check
 exits 1 and reports the second `include` as unexpected on that same line.
 
+A byte-order mark before `include` spoils the line's first token: the check exits 1 with
+`Invalid token` on line 1 and reports no missing target, also when the path names the file
+itself. Inside a quoted path, a backslash immediately before a line feed is not an escape. With
+one or three backslashes there, the check exits 1 with `Invalid token` on lines 1 and 2, although
+a file with the decoded name exists. With two (a literal backslash, then the line feed), or with
+a backslash before a carriage return and line feed, the check exits 0. To repeat:
+
+```sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+python3 - "$tmp" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+slash, lf, crlf = '\\', '\n', '\r\n'
+price = '2034-05-03 price ITEM 1 EUR\n'
+cases = [('bom-missing', '\ufeffinclude "missing.bean"', None),
+         ('bom-self', '\ufeffinclude "main.bean"', None)]
+for case, count, end in [('one', 1, lf), ('two', 2, lf), ('three', 3, lf), ('cr', 1, crlf)]:
+    path = 'include "part' + slash * count + end + 'file.bean"'
+    name = 'part' + slash * (count // 2) + end + 'file.bean'
+    cases.append((case, path, name))
+for case, path, name in cases:
+    folder = root / case
+    folder.mkdir()
+    (folder / 'main.bean').write_bytes((path + lf).encode())
+    if name:
+        (folder / name).write_text(price)
+PY
+for case in bom-missing bom-self one two three cr; do
+  echo "$case"
+  spec/beancount/run-ref.sh bean-check "$tmp/$case/main.bean" || true
+done
+```
+
 ### Disk access is not a supplied-file rule
 
 In [`out-of-set`](probes/includes/out-of-set/), only `supplied/main.bean` represents a file

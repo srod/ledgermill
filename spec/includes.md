@@ -140,7 +140,9 @@ turn off glob matching: use a character class such as `[*]` to match a literal `
 can span lines. Keep the spelling inside the quotes in `details.path`, not the decoded or resolved
 path, and report resolution errors on the opening line. Malformed
 directives are parse errors in their own file; an indented `include` is not accepted just
-because the disk reference recovers and loads its target. See the
+because the disk reference recovers and loads its target. A line that starts with a byte-order
+mark, and a path with an odd number of backslashes before a line feed, are malformed: they ask
+for no file and are a parse error. See the
 [spelling probes](beancount/includes.md#directive-spellings).
 
 If any supplied Beancount file contains an include directive, compare supplied Beancount

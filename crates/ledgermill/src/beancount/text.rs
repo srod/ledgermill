@@ -272,6 +272,7 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
     let mut asked: Vec<Plugin> = Vec::new();
     let mut roots = Roots::new();
     let mut bad_root_names = Vec::new();
+    let bom = text.starts_with('\u{feff}');
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut offset = 0;
     let mut in_string = false;
@@ -288,8 +289,10 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
         let refuse = |diagnostic| Refusal { line, diagnostic };
         let unsupported = |construct| refuse(Diagnostic::unsupported(construct));
         if !was_in_string && starts_with_keyword(raw, "include") {
+            // A byte-order mark spoils the directive's first token, so that line includes nothing.
             if let Some(include) = from_line
                 .strip_prefix("include")
+                .filter(|_| !(bom && index == 0))
                 .and_then(|rest| Directive::read(line, rest))
             {
                 includes.push(include);

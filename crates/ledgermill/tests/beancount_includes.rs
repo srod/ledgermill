@@ -1,6 +1,6 @@
 //! In-memory Beancount includes, through the public loader.
 
-use ledgermill::{HoldingsQuery, Severity, SourceFile, load};
+use ledgermill::{HoldingsQuery, Ledger, Severity, SourceFile, load};
 
 macro_rules! probe {
     ($path:literal) => {
@@ -16,6 +16,14 @@ fn file(name: &str, content: &str) -> SourceFile {
         name: name.into(),
         content: content.into(),
     }
+}
+
+fn found(ledger: &Ledger) -> Vec<(&str, u32, &str)> {
+    ledger
+        .check()
+        .iter()
+        .map(|f| (f.file.as_str(), f.line, f.code.as_str()))
+        .collect()
 }
 
 #[test]
@@ -752,4 +760,52 @@ fn mixed_public_rows_take_the_position_of_their_beancount_source_file() {
             ("order/main.bean", 12),
         ]
     );
+}
+
+#[test]
+fn a_bom_prefixed_include_line_asks_for_no_file() {
+    for target in ["missing.bean", "main.bean"] {
+        let ledger = load(&[file(
+            "main.bean",
+            &format!("\u{feff}include \"{target}\"\n"),
+        )]);
+        assert_eq!(
+            found(&ledger),
+            [("main.bean", 1, "parse-error")],
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn an_odd_run_of_backslashes_cannot_continue_a_quoted_path() {
+    for (written, name) in [
+        ("part\\\nfile.bean", "part\nfile.bean"),
+        ("part\\\\\\\nfile.bean", "part\\\nfile.bean"),
+    ] {
+        let ledger = load(&[
+            file("main.bean", &format!("include \"{written}\"\n")),
+            file(name, ""),
+        ]);
+        assert_eq!(
+            found(&ledger),
+            [("main.bean", 1, "parse-error")],
+            "{name:?}"
+        );
+    }
+}
+
+#[test]
+fn an_even_run_or_a_carriage_return_still_lets_a_quoted_path_span_lines() {
+    for (written, name) in [
+        ("part\\\\\nfile.bean", "part\\\nfile.bean"),
+        ("part\\\r\nfile.bean", "part\r\nfile.bean"),
+    ] {
+        let ledger = load(&[
+            file("main.bean", &format!("include \"{written}\"\n")),
+            file(name, "2034-05-03 price ITEM 1 EUR\n"),
+        ]);
+        assert!(ledger.check().is_empty(), "{name:?}: {:?}", ledger.check());
+        assert_eq!(ledger.prices().len(), 1, "{name:?}");
+    }
 }
