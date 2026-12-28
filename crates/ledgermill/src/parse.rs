@@ -42,7 +42,7 @@ pub(crate) struct Output {
     pub transactions: Vec<(Transaction, Exact, Vec<FlatPosting>, Date)>,
     /// Every `P` line, in the order read: tree by tree, each include where it stands.
     pub prices: Vec<Price>,
-    /// `(index of its file among those read, finding)`, in the order they are met.
+    /// `(index of its file in the files given, finding)`, in the order they are met.
     pub findings: Vec<(usize, Finding)>,
     /// The postings of each transaction kept, as written (for `format`).
     pub layouts: Vec<Vec<PostingLayout>>,

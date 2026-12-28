@@ -23,7 +23,8 @@ pub struct Ledger(ledgermill::Ledger);
 
 /// Load `files`, a JSON array of `{ "name", "content" }`, in order. All the Beancount files are one
 /// ledger and all the hledger files are one; the answers merge them (see `ledgermill::load`). An
-/// hledger `include` of a literal path is read from the files given. `format` stays one file.
+/// hledger `include`, of a literal path or a wildcard, is read from the files given. `format` stays
+/// one file.
 #[wasm_bindgen]
 pub fn load(files: &str) -> Result<Ledger, JsError> {
     let files: Vec<SourceFile> = serde_json::from_str(files)?;
