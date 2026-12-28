@@ -369,14 +369,10 @@ struct Frame<'a> {
 /// Reads the hledger files of a set into `out`. Returns, for each file read through an
 /// `include`, `(file, the start its reading came from)`.
 pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize, usize)> {
-    let journal: Vec<bool> = files
-        .iter()
-        .map(|f| other_format(&f.name).is_none())
-        .collect();
     let include::Graph {
         entries,
         directives,
-    } = include::graph(files, &journal);
+    } = include::graph(files);
     let mut load = Load {
         files,
         directives,
@@ -386,7 +382,8 @@ pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize
         replay_budget: crate::alias::work_budget(files.iter().map(|f| f.content.len()).sum()),
         children: Vec::new(),
     };
-    for start in entries {
+    for entry in entries {
+        let start = entry.file;
         if load.read[start] == Read::No {
             TreeParser {
                 load: &mut load,
@@ -396,21 +393,10 @@ pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize
                 done: Vec::new(),
                 reported: 0,
             }
-            .run();
+            .run(entry.refused);
         }
     }
     load.children
-}
-
-/// The kind of a file that is not a journal, by its extension, however it is capitalised.
-fn other_format(name: &str) -> Option<Unsupported> {
-    let (_, extension) = name.rsplit_once('.')?;
-    match extension.to_ascii_lowercase().as_str() {
-        "timeclock" => Some(Unsupported::Timeclock),
-        "timedot" => Some(Unsupported::Timedot),
-        "csv" | "tsv" | "ssv" => Some(Unsupported::Csv),
-        _ => None,
-    }
 }
 
 /// Join comment lines the way the reference tool reports them, then trim.
@@ -433,11 +419,9 @@ fn is_lone_star(content: &str) -> bool {
 }
 
 impl<'a> TreeParser<'_, 'a> {
-    fn run(mut self) {
+    fn run(mut self, refused: Option<Unsupported>) {
         let mut stack = Vec::new();
-        // The reference tool reads these by their extension; ledgermill reads journals. A file
-        // an `include` names as a journal is read as one.
-        if let Some(kind) = other_format(&self.file().name) {
+        if let Some(kind) = refused {
             self.load.read[self.start] = Read::Done;
             self.report(1, None, Problem::Unsupported(kind), None);
         } else {

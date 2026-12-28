@@ -22,6 +22,8 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Fixed
 
+- hledger: `load` rejects `.rules` files as unsupported CSV input instead of parsing them as journals.
+  An explicit `include journal:...` can still read one as a journal.
 - hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.
   The transaction was called unbalanced.
 - hledger: a number written without a commodity is read by the decimal mark of `D`'s sample, not by the

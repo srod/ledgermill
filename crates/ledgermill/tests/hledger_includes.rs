@@ -841,6 +841,27 @@ fn a_file_in_a_format_ledgermill_does_not_read_is_refused_on_the_directive() {
 }
 
 #[test]
+fn an_included_rules_file_is_read_once_only_with_the_journal_prefix() {
+    let content = entry("Market stall");
+    let ledger = set(&[
+        (
+            "main.journal",
+            "; choose the input format\ninclude x.rules\n",
+        ),
+        ("x.rules", &content),
+    ]);
+    assert_eq!(found(&ledger), ["main.journal:2 unsupported-syntax csv"]);
+    assert!(ledger.transactions().is_empty());
+
+    let ledger = set(&[
+        ("main.journal", "include journal:x.rules\n"),
+        ("x.rules", &content),
+    ]);
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(listed(&ledger), ["x.rules:1 Market stall"]);
+}
+
+#[test]
 fn a_second_copy_of_a_path_is_a_file_of_its_own() {
     let ledger = set(&[
         ("main.journal", "include part.journal\n"),
@@ -868,6 +889,24 @@ fn the_edge_that_closes_a_cycle_is_reported() {
         found(&rootless),
         ["peer.journal:1 include-cycle main.journal"]
     );
+}
+
+#[test]
+fn a_journal_override_is_kept_at_the_start_of_a_rootless_cycle() {
+    let content = format!("{}include main.journal\n", entry("Market stall"));
+    let rules = ("x.rules", content.as_str());
+    let main = ("main.journal", "include journal:x.rules\n");
+    for (files, cycle) in [
+        ([main, rules], "x.rules:4 include-cycle main.journal"),
+        (
+            [rules, main],
+            "main.journal:1 include-cycle journal:x.rules",
+        ),
+    ] {
+        let ledger = set(&files);
+        assert_eq!(found(&ledger), [cycle]);
+        assert_eq!(listed(&ledger), ["x.rules:1 Market stall"]);
+    }
 }
 
 #[test]
