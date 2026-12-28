@@ -24,8 +24,9 @@ All notable changes to ledgermill are written here. The format follows
 
 - Beancount: a comment at the margin that starts with `!`, `&`, `?`, `%` or `:` is skipped on the first line of a
   file and on a last line without a newline, as `bean-check` skips it. It was a `parse-error`, and the ledger came
-  back empty (`:` on the first line already worked). A margin comment on a last line that ends in `\r` alone is
-  skipped too. See `spec/beancount/format.md`.
+  back empty. A `:` comment with an odd `"` on the first line was worse: the ledger came back empty with no finding
+  at all, so later errors went unreported. A margin comment on a last line that ends in `\r` alone is skipped too,
+  and a `\r` inside a `;`, `*` or `#` comment no longer ends it. See `spec/beancount/format.md`.
 - hledger: `load` rejects `.rules` files as unsupported CSV input instead of parsing them as journals.
   An explicit `include journal:...` can still read one as a journal.
 - hledger: a conversion account declared (`account ...  ; type: V`) below a transaction covers it, as in hledger.

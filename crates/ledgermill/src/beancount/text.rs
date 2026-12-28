@@ -1306,8 +1306,8 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
             continue;
         }
         // A comment line (or a superseded option or an accepted single-line plugin) becomes
-        // a `;` comment: the parser skips the reference's other comments only in some places,
-        // and would read an `include` in one.
+        // an empty `;` comment: the parser skips the reference's other comments only in some
+        // places, would read an `include` in one, and ends a `;` comment at a lone `\r`.
         let was_in_string = in_string;
         // With its `\r`: after a lone character it makes the line a comment.
         let margin_line = raw.strip_suffix('\n').unwrap_or(raw);
@@ -1323,7 +1323,6 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
         {
             out.push_str(bom);
             out.push(';');
-            out.push_str(body.get(1..).unwrap_or(""));
             // The parser rejects a `\r` that no `\n` follows.
             if end != "\r" {
                 out.push_str(end);

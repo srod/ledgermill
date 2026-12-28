@@ -30,8 +30,8 @@ fn comments() -> impl Iterator<Item = String> {
     })
 }
 
-/// The findings, and what the ledger of `BOOK` must still hold.
-fn read(content: &str) -> (Value, Vec<u32>, usize) {
+/// The findings, the source line of each transaction, and how many prices the ledger holds.
+fn findings_transaction_lines_and_price_count(content: &str) -> (Value, Vec<u32>, usize) {
     let ledger: Ledger = load(&[file("f.beancount", content)]);
     (
         serde_json::to_value(ledger.check()).unwrap(),
@@ -49,7 +49,11 @@ fn a_comment_on_the_first_line_is_skipped() {
     for comment in comments() {
         for eol in ["\n", "\r\n"] {
             let content = format!("{comment}{eol}{}", BOOK.replace('\n', eol));
-            assert_eq!(read(&content), (json!([]), vec![4], 1), "{content:?}");
+            assert_eq!(
+                findings_transaction_lines_and_price_count(&content),
+                (json!([]), vec![4], 1),
+                "{content:?}"
+            );
         }
     }
 }
@@ -60,7 +64,11 @@ fn a_comment_on_a_last_line_without_a_newline_is_skipped() {
         // A file that ends in `\r` alone has no newline either.
         for (eol, end) in [("\n", ""), ("\r\n", ""), ("\r\n", "\r")] {
             let content = format!("{}{comment}{end}", BOOK.replace('\n', eol));
-            assert_eq!(read(&content), (json!([]), vec![3], 1), "{content:?}");
+            assert_eq!(
+                findings_transaction_lines_and_price_count(&content),
+                (json!([]), vec![3], 1),
+                "{content:?}"
+            );
         }
     }
 }
@@ -70,7 +78,11 @@ fn a_file_holding_only_a_comment_is_an_empty_ledger() {
     for comment in comments() {
         for end in ["", "\n", "\r\n", "\r"] {
             let content = format!("{comment}{end}");
-            assert_eq!(read(&content), (json!([]), vec![], 0), "{content:?}");
+            assert_eq!(
+                findings_transaction_lines_and_price_count(&content),
+                (json!([]), vec![], 0),
+                "{content:?}"
+            );
         }
     }
 }
@@ -133,8 +145,45 @@ fn a_lone_mark_at_either_end_and_a_byte_order_mark_are_still_parse_errors() {
 fn a_mark_followed_by_a_carriage_return_is_a_comment_at_either_end() {
     for c in MARKS {
         for content in [format!("{c}\r\n{PRICE}\r\n"), format!("{PRICE}\n{c}\r")] {
-            assert_eq!(read(&content), (json!([]), vec![], 1), "{content:?}");
+            assert_eq!(
+                findings_transaction_lines_and_price_count(&content),
+                (json!([]), vec![], 1),
+                "{content:?}"
+            );
         }
+    }
+}
+
+#[test]
+fn a_carriage_return_inside_a_margin_comment_does_not_end_it() {
+    for mark in [';', '*', '#'].into_iter().chain(MARKS) {
+        for rest in ["! b", "include \"x.bean\"", "2032-01-01 open Assets:Cash"] {
+            let comment = format!("{mark} a\r{rest}");
+            // First line, in the middle, last line without a newline.
+            let content =
+                format!("{comment}\n2032-01-01 open Assets:Cash\n{comment}\n{PRICE}\n{comment}");
+            assert_eq!(
+                findings_transaction_lines_and_price_count(&content),
+                (json!([]), vec![], 1),
+                "{content:?}"
+            );
+        }
+    }
+}
+
+// The `:` case used to load as an empty ledger with no finding at all.
+#[test]
+fn an_odd_quote_in_a_comment_on_the_first_line_hides_no_later_error() {
+    for mark in MARKS.into_iter().rev() {
+        let content = format!(
+            "{mark} say \"hi\n2032-01-01 open Assets:Cash\n2032-01-02 open Assets:Cash\n{PRICE}\n"
+        );
+        let found = findings("f.beancount", &content);
+        assert_eq!(
+            (&found[0]["code"], &found[0]["line"]),
+            (&json!("duplicate-open"), &json!(3)),
+            "{content:?}"
+        );
     }
 }
 
