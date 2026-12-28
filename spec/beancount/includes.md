@@ -329,17 +329,24 @@ An include that fails does not stop the reference from reporting what else it ca
 a child that has an unreadable line 3 and a main that includes it and then a missing file, the
 check exits 1 and prints both `File glob "missing.bean" does not match any files` and
 `child.bean:3: Invalid token: 'nonsense'`. A child that includes main again and has the same
-line gives that error and `Duplicate filename parsed: "main.bean"`. To repeat:
+line gives that error and `Duplicate filename parsed: "main.bean"`. A child that parses is
+reported too: a price written with a minus sign on line 4 and `(1 / 0) + 1` on line 7 give
+`Negative prices are not allowed` and a `SystemError` on those lines next to the missing file. To
+repeat:
 
 ```sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/missing" "$tmp/cycle"
+mkdir "$tmp/missing" "$tmp/cycle" "$tmp/read"
 printf 'include "child.bean"\ninclude "missing.bean"\n' >"$tmp/missing/main.bean"
 printf '\n\nnonsense\n' >"$tmp/missing/child.bean"
 printf 'include "child.bean"\n' >"$tmp/cycle/main.bean"
 printf 'include "main.bean"\n\nnonsense\n' >"$tmp/cycle/child.bean"
-for case in missing cycle; do
+cp "$tmp/missing/main.bean" "$tmp/read/main.bean"
+printf '%s\n' '2034-05-01 open Assets:Cash' '2034-05-01 open Assets:Float' \
+  '2034-05-03 * "Signed price"' '  Assets:Cash  1 ITEM @ -2 EUR' '  Assets:Float' \
+  '2034-05-04 * "Divided"' '  Assets:Cash  (1 / 0) + 1 EUR' '  Assets:Float' >"$tmp/read/child.bean"
+for case in missing cycle read; do
   spec/beancount/run-ref.sh bean-check "$tmp/$case/main.bean" || true
 done
 ```

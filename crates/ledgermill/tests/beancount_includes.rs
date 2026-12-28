@@ -816,25 +816,33 @@ fn an_include_failure_does_not_hide_parse_errors_elsewhere() {
         (
             "include \"child.bean\"\ninclude \"missing.bean\"\n",
             file("child.bean", "\n\nnonsense\n"),
-            [
+            &[
                 ("child.bean", 3, "parse-error"),
                 ("main.bean", 2, "include-not-found"),
-            ],
+            ][..],
         ),
         (
             "include \"child.bean\"\n",
             file("child.bean", "include \"main.bean\"\n\nnonsense\n"),
-            [
+            &[
                 ("child.bean", 3, "parse-error"),
                 ("main.bean", 1, "include-cycle"),
             ],
         ),
-        // Read, but with an entry the reader reports and leaves out.
+        // The child parses: what is wrong in it is said as it is read.
         (
             "include \"child.bean\"\ninclude \"missing.bean\"\n",
-            file("child.bean", "2034-05-03 price ITEM 1/0 EUR\n"),
-            [
-                ("child.bean", 1, "division-by-zero"),
+            file(
+                "child.bean",
+                concat!(
+                    "2034-05-01 open Assets:Cash\n2034-05-01 open Assets:Float\n",
+                    "2034-05-03 * \"Signed price\"\n  Assets:Cash  1 ITEM @ -2 EUR\n  Assets:Float\n",
+                    "2034-05-04 * \"Divided\"\n  Assets:Cash  (1 / 0) + 1 EUR\n  Assets:Float\n",
+                ),
+            ),
+            &[
+                ("child.bean", 4, "booking-error"),
+                ("child.bean", 7, "division-by-zero"),
                 ("main.bean", 2, "include-not-found"),
             ],
         ),
