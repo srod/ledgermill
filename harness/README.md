@@ -343,8 +343,10 @@ four ends with a `balance` on such an expression. One journal in five has a comm
 with or without a space after it, and text such as an odd `"`, an amount, a dated directive or an `include`) on its first line and three
 in ten on their last line, half of those with no final newline; a quarter of the journals with such a comment have CRLF line ends. The
 summary's `margin comments:` line counts each kind, and `--multi` does the same for the Beancount files of its flat sets; those in the mixed include trees get the comments too, but the summary does not count them. These are added to the
-finished text from their own random stream. In `--beancount`, one journal in five without a margin comment ends with a bare
-carriage return (`\r`) right after its last entry. A quarter of those journals use CRLF for the earlier lines and the rest use LF.
+finished text from their own random stream.
+
+Only `--beancount` generates a bare carriage return (`\r`) after the last entry. It does this for one in five journals
+without margin comments. A quarter of those journals use CRLF for the earlier lines and the rest use LF.
 This choice uses a separate random stream and leaves the margin comment cases unchanged.
 
 One journal in four has the line `plugin "beancount.plugins.implicit_prices"` (one in
