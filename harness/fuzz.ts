@@ -1134,9 +1134,9 @@ function oddDigits(text: string): string {
 }
 
 // ───────────── Beancount comments at the ends of a file ─────────────
-// A line at the margin starting with `!`, `&`, `?`, `%` or `:` and another character is a comment. The parser underneath does not
-// take one on the first line or on a last line without a newline by itself, so the files get them there, with text that would change
-// the result if it were read. Added to the finished text, so that nothing is inserted before, after or from these lines. Its own
+// A line at the margin starting with `!`, `&`, `?`, `%` or `:` and another character is a comment. The parser underneath mostly
+// rejects one by itself on the first line or on a last line without a newline, so the files get them there, with text that would
+// change the result if it were read. Added to the finished text, so that nothing is inserted before, after or from these lines. Its own
 // stream, so that the journals a seed gives stay the same apart from these lines (and the line ends of a CRLF file).
 const rm = rng(seed ^ 0x1c69b3f7);
 const mpick = <T>(xs: readonly T[]): T => xs[Math.floor(rm() * xs.length)] as T;

@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-563 journals: 240 accepted, 322 rejected, 1 crashed.
+564 journals: 241 accepted, 322 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -342,6 +342,7 @@ How to read it:
 | `spec/beancount/probes/margin-ends-crlf.beancount` | accepts | |
 | `spec/beancount/probes/margin-ends-lone-cr.beancount` | accepts | |
 | `spec/beancount/probes/margin-ends-lone.beancount` | rejects | `margin-ends-lone.beancount:1: syntax error, unexpected FLAG` |
+| `spec/beancount/probes/margin-ends-only.beancount` | accepts | |
 | `spec/beancount/probes/margin-ends-query.beancount` | accepts | |
 | `spec/beancount/probes/margin-lines-errors.beancount` | rejects | `margin-lines-errors.beancount:3: syntax error, unexpected TAG` |
 | `spec/beancount/probes/margin-lines-lone-char-counts.beancount` | rejects | `margin-lines-lone-char-counts.beancount:2: syntax error, unexpected FLAG` |
