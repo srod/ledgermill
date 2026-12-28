@@ -30,8 +30,8 @@ pub(crate) fn format_budget(input_len: usize) -> usize {
 ///
 /// A Beancount file (`.beancount`, `.bean`) is formatted like `bean-format` does
 /// (`spec/beancount/format.md`): postings, `balance` and `price` lines get the amounts of the
-/// whole file in one column and the file's usual indent. A file ledgermill refuses or cannot
-/// parse is returned as it was.
+/// whole file in one column and the file's usual indent. A file with an `include`, a refused
+/// construct or a parse error is returned as it was.
 pub fn format(file: &SourceFile) -> String {
     // The first read of the file serves both the rewrite and the "before" side of the comparison.
     if beancount::is_beancount(&file.name) {

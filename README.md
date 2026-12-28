@@ -63,8 +63,8 @@ In Rust these are `Ledger::at_cost()` and `Ledger::value(date, commodity)`; both
 every amount at the prices (`P` lines) known on `date` (`YYYY-MM-DD`), by the shortest path of prices, with the
 arithmetic hledger uses. A question ledgermill cannot answer as hledger does is an `Err` with an `unsupported-syntax`
 finding, not a guess: an `at_cost` on a transaction that has pairs of conversion postings together with several priced
-postings or a balance assignment, a `value` in no commodity, and, on a Beancount ledger, the first construct it refused (a
-Beancount file with a refused construct lists nothing, so a valuation would look complete and be empty). A date
+postings or a balance assignment, or a `value` in no commodity. A Beancount ledger with a refused construct or failed
+include returns that finding instead of valuing an incomplete ledger. A date
 that is not `YYYY-MM-DD` is an `invalid-argument` finding. In the wasm binding the `Err` is thrown as an `Error` whose message is
 the finding as JSON.
 
@@ -85,12 +85,12 @@ cost's currency when both rates exist. `holdings` takes `end` as exclusive here 
 the latest prices there are, as `convert(position, V)` does, and does not use `today`. Beancount's numbers come with its own
 arithmetic: 28 significant digits, `holdings` strings in plain digits, `value` strings as `number()` prints them (`1E-7`).
 
-`load` takes any mix of files. All the Beancount files together are one ledger, read in the order given (`include` is
-refused), and all the hledger files together are one. An hledger `include`, of a literal path or a wildcard, is read
-from the files given, never from disk, and each file counts once; a missing, outside or cyclic target is a finding.
-Some unusual wildcard forms are refused, among them numeric ranges `<1-9>`, classes of one character such as `[a]`,
-POSIX classes, `**` other than one `**/` or final `**.EXT`, two directory components after `**/`, and `..` after a wildcard
-([includes](spec/includes.md#hledger-wildcards)). With both, `transactions()`, `postings()` and `prices()` are merged by date, then by the
+`load` takes any mix of files. All the Beancount files form one ledger, and all the hledger files form another.
+Both resolve literal and wildcard includes relative to the referring file, from supplied files of the same format
+only. A file counts once. Missing, outside and cyclic targets are findings on the referring line. Beancount expands
+wildcards in manifest order and takes ledger-wide settings from the first file that no other file includes.
+hledger expands wildcards in path order and [refuses some patterns](spec/includes.md#hledger-wildcards).
+See [the include rules](spec/includes.md). With both formats, `transactions()`, `postings()` and `prices()` are merged by date, then by the
 position of the item's file in the list; `check()` lists the findings by the position of their file; `atCost()` and
 `value()` are answered per ledger and line up with `transactions()`; `holdings()` adds the rows of one account and commodity
 ([several-files](spec/beancount/several-files.md)).
@@ -108,11 +108,11 @@ ledgermill does with it.
 For Beancount, `check()` gives the verdict `bean-check` gives, with the same first error (file and line):
 unknown or closed accounts, balance assertions and their tolerance, unused pads, currency
 constraints, duplicates, unbalanced transactions and more (`spec/README.md` lists the codes).
-Beancount `pad` is read and its padding transactions are built; `include`, plugins other than
+Beancount `pad` is read and its padding transactions are built. Plugins other than
 `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices` (those six are built, but not with
 a configuration string or a backslash escape), unusual options and AVERAGE booking are refused with a finding.
 
-`format(file)` realigns the posting lines of an hledger journal and changes nothing but whitespace; if the result would not read as the same ledger, it returns the file as it was. A Beancount file is formatted like `bean-format` does (postings, `balance` and `price` lines: the amounts of the whole file in one column, the file's usual indent), also whitespace only; one ledgermill refuses or cannot parse is returned as it was.
+`format(file)` realigns the posting lines of an hledger journal and changes nothing but whitespace; if the result would not read as the same ledger, it returns the file as it was. A Beancount file is formatted like `bean-format` does (postings, `balance` and `price` lines: the amounts of the whole file in one column, the file's usual indent), also whitespace only. It returns a file unchanged if it has an `include`, cannot be parsed, or uses a refused construct.
 
 ledgermill is not a command-line clone of hledger or Beancount. It does not print their
 reports and does not copy their messages; it answers questions about a ledger.

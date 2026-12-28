@@ -17,6 +17,8 @@ mod check_commodity;
 mod expr;
 mod figure;
 mod implicit_prices;
+mod include_glob;
+mod includes;
 mod lima;
 mod noduplicates;
 mod plain;
@@ -63,6 +65,8 @@ pub(crate) struct Loaded {
     pub findings: Vec<Finding>,
     /// The `price` directives, by date and then line (spec/beancount/price-table.md).
     pub prices: Vec<PriceDirective>,
+    /// A holdings sum uses discovery order for date-and-line ties. Empty when manifest order suffices.
+    pub holding_ranks: HashMap<String, usize>,
 }
 
 /// A parser error as a finding: syntax errors stay `parse-error`, the others have a code of
@@ -218,14 +222,14 @@ fn flatten<'a>(
 /// The refusal of a ledger whose repeated `plugin` lines would report too many errors: what was
 /// found so far stays, with the refusal, in the order of a refused set.
 fn too_many(
-    files: &[&SourceFile],
+    manifest: &[&SourceFile],
+    root_name: &str,
     mut findings: Vec<Finding>,
     construct: Unsupported,
     roots: AccountRoots,
 ) -> Loaded {
-    let root_name = files.first().map_or("", |f| f.name.as_str());
     findings.push(Diagnostic::unsupported(construct).at(root_name, 0, None));
-    let ranks = ranks(files);
+    let ranks = ranks(manifest);
     findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
     nothing_but(findings, roots)
 }
@@ -239,12 +243,13 @@ fn nothing_but(findings: Vec<Finding>, roots: AccountRoots) -> Loaded {
         postings: Vec::new(),
         findings,
         prices: Vec::new(),
+        holding_ranks: HashMap::default(),
     }
 }
 
-/// Read, book and report Beancount files as one ledger, in the order given. The first file is the
-/// root: its `booking_method` and `plugin` lines apply to all, those of the others are ignored, as
-/// the reference does for an included file (spec/beancount/several-files.md).
+/// Read, book and report the Beancount manifest as one ledger. The first start supplies
+/// the booking method and plugins. Discovery order breaks ties in the ledger walk, not in
+/// the public transaction or posting lists (spec/includes.md).
 pub(crate) fn load(files: &[&SourceFile]) -> Loaded {
     load_for(files, false)
 }
@@ -254,81 +259,120 @@ pub(crate) fn load_with_amount_lines(file: &SourceFile) -> Loaded {
     load_for(&[file], true)
 }
 
-fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
-    let mut findings = Vec::new();
-
-    // Lines refused before the parser runs: it would look for included files on disk, and a
-    // few numbers would stop it. A refusal in any file refuses the ledger: what the other files
-    // would give next to it is not the answer.
-    let mut root_plugins: Vec<Plugin> = Vec::new();
-    let mut root_names = AccountRoots::default();
-    // Each file is read with its own names for the roots, and the ledger's are the root file's.
-    let mut file_roots = Vec::with_capacity(files.len());
-    for (at, file) in files.iter().enumerate() {
-        let prescan = text::prescan(&file.content);
-        if at == 0 {
-            root_plugins = prescan.plugins.clone();
-            root_names = prescan.roots.finished();
-        }
-        file_roots.push((prescan.roots, prescan.bad_root_names));
-        findings.extend(
-            prescan
-                .refusals
-                .into_iter()
-                .map(|r| r.diagnostic.at(&file.name, r.line, None)),
-        );
-    }
-    if !findings.is_empty() {
-        return nothing_but(findings, root_names);
-    }
-    let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
-    let implicit_runs = plugins::lines_of(&root_plugins, Plugin::ImplicitPrices);
-    let duplicate_runs = plugins::lines_of(&root_plugins, Plugin::NoDuplicates);
-    let sale_runs = plugins::lines_of(&root_plugins, Plugin::SellGains);
-    let commodity_runs = plugins::lines_of(&root_plugins, Plugin::CheckCommodity);
-
-    let mut reads = Vec::with_capacity(files.len());
-    for (file, (roots, bad_names)) in files.iter().zip(&file_roots) {
-        match lima::read(&file.content, bad_names, duplicate_runs > 0) {
-            Ok(read) => reads.push(read),
-            Err(issues) => findings.extend(
-                issues
-                    .into_iter()
-                    .map(|i| parse_finding(&file.name, i, roots)),
-            ),
-        }
-    }
-    if !findings.is_empty() {
-        return nothing_but(findings, root_names);
-    }
-
-    // Entries left out for a division by zero, the prices written with a minus sign and the total
-    // prices on units left out are reported first, as the reference reports what it cannot read
-    // and what it meets as it reads, before it checks anything: in file order within a file.
-    let mut negative: HashSet<(usize, u32)> = HashSet::default();
-    for (index, ((file, read), (roots, _))) in files.iter().zip(&reads).zip(&file_roots).enumerate()
-    {
-        let mut early: Vec<(u32, Finding)> = read
-            .errors
-            .iter()
-            .cloned()
-            .map(|issue| (issue.line, parse_finding(&file.name, issue, roots)))
-            .collect();
-        for item in &read.items {
-            if let Item::Transaction(tx) = item {
-                for posting in &tx.postings {
-                    for reason in book::said_on_reading(posting) {
-                        if reason == BookingReason::NegativePrice {
-                            negative.insert((index, tx.line));
-                        }
-                        let error = Diagnostic::BookingError(reason);
-                        early.push((posting.line, error.at(&file.name, posting.line, None)));
+/// What a file that reads says as it is read, in file order: the entries left out for a division
+/// by zero, the prices written with a minus sign and the total prices on units left out. Also the
+/// header lines of the transactions with a negative price.
+fn said_as_read(file: &str, read: &plain::Read, roots: &roots::Roots) -> (Vec<Finding>, Vec<u32>) {
+    let mut said: Vec<(u32, Finding)> = read
+        .errors
+        .iter()
+        .cloned()
+        .map(|issue| (issue.line, parse_finding(file, issue, roots)))
+        .collect();
+    let mut negative = Vec::new();
+    for item in &read.items {
+        if let Item::Transaction(tx) = item {
+            for posting in &tx.postings {
+                for reason in book::said_on_reading(posting) {
+                    if reason == BookingReason::NegativePrice {
+                        negative.push(tx.line);
                     }
+                    let error = Diagnostic::BookingError(reason);
+                    said.push((posting.line, error.at(file, posting.line, None)));
                 }
             }
         }
-        early.sort_by_key(|(line, _)| *line);
-        findings.extend(early.into_iter().map(|(_, f)| f));
+    }
+    said.sort_by_key(|(line, _)| *line);
+    (said.into_iter().map(|(_, f)| f).collect(), negative)
+}
+
+fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
+    let includes::Scanned {
+        files: supplied,
+        mut scans,
+    } = match includes::scan_manifest(manifest) {
+        Ok(scanned) => scanned,
+        Err(conflict) => return nothing_but(vec![conflict], AccountRoots::default()),
+    };
+    let manifest = supplied.as_ref();
+    let has_includes = scans.iter().any(|scan| !scan.includes.is_empty());
+    let (discovery, root_at, mut findings, over_limit) = if has_includes {
+        match includes::discovery_order(manifest, &scans) {
+            Ok(order) => {
+                let root = order.first().copied();
+                (Some(order), root, Vec::new(), false)
+            }
+            Err(invalid) => (None, invalid.root, invalid.findings, invalid.over_limit),
+        }
+    } else {
+        (None, Some(0), Vec::new(), false)
+    };
+    let walk_files = discovery.as_ref().map(|order| {
+        order
+            .iter()
+            .map(|&index| manifest[index])
+            .collect::<Vec<_>>()
+    });
+    let files = walk_files.as_deref().unwrap_or(manifest);
+    let scan_at = |index| discovery.as_ref().map_or(index, |order| order[index]);
+    let include_failure = !findings.is_empty();
+    // A refusal in any file refuses the ledger: what the other files would give next to it is
+    // not the answer. Refused lines are kept from the parser, and past the include limit no more
+    // work is done. An include that does not resolve leaves the files to be read for their own
+    // errors.
+    let mut readable = !over_limit;
+    for (file, scan) in manifest.iter().zip(&mut scans) {
+        readable &= scan.refusals.is_empty();
+        findings.extend(
+            scan.refusals
+                .drain(..)
+                .map(|r| r.diagnostic.at(&file.name, r.line, None)),
+        );
+    }
+    let root = root_at.and_then(|index| scans.get(index));
+    let root_name = files.first().map_or("", |file| file.name.as_str());
+    let root_names = root.map_or_else(AccountRoots::default, |scan| scan.roots.finished());
+    let root_plugins = root.map_or(&[][..], |scan| scan.plugins.as_slice());
+    let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
+    let implicit_runs = plugins::lines_of(root_plugins, Plugin::ImplicitPrices);
+    let duplicate_runs = plugins::lines_of(root_plugins, Plugin::NoDuplicates);
+    let sale_runs = plugins::lines_of(root_plugins, Plugin::SellGains);
+    let commodity_runs = plugins::lines_of(root_plugins, Plugin::CheckCommodity);
+
+    let mut reads = Vec::with_capacity(files.len());
+    if readable {
+        for (index, file) in files.iter().enumerate() {
+            let scan = &scans[scan_at(index)];
+            match lima::read(&file.content, scan, duplicate_runs > 0) {
+                // The ledger is incomplete and will not be booked: say this now.
+                Ok(read) if include_failure => {
+                    findings.extend(said_as_read(&file.name, &read, &scan.roots).0);
+                }
+                Ok(read) => reads.push(read),
+                Err(issues) => findings.extend(
+                    issues
+                        .into_iter()
+                        .map(|i| parse_finding(&file.name, i, &scan.roots)),
+                ),
+            }
+        }
+    }
+    if !findings.is_empty() {
+        if include_failure {
+            let ranks = ranks(manifest);
+            findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
+        }
+        return nothing_but(findings, root_names);
+    }
+
+    // Reported first, as the reference reports what it cannot read and what it meets as it reads,
+    // before it checks anything.
+    let mut negative: HashSet<(usize, u32)> = HashSet::default();
+    for (index, (file, read)) in files.iter().zip(&reads).enumerate() {
+        let (said, headers) = said_as_read(&file.name, read, &scans[scan_at(index)].roots);
+        negative.extend(headers.into_iter().map(|line| (index, line)));
+        findings.extend(said);
     }
 
     let mut methods: HashMap<String, Method> = HashMap::default();
@@ -518,7 +562,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     if refused {
         // A partial answer would look complete, and the later checks would run on it.
         // This finding order is ledgermill's own: the reference is not compared on refused sets.
-        let ranks = ranks(files);
+        let ranks = ranks(manifest);
         findings.sort_by_key(|f| (ranks.get(f.file.as_str()).copied(), f.line));
         return nothing_but(findings, root_names);
     }
@@ -556,7 +600,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .unwrap_or(0);
         let Some(duplicates) = noduplicates::find(compared, per_run) else {
             let construct = Unsupported::NoDuplicatesLimit;
-            return too_many(files, findings, construct, root_names);
+            return too_many(manifest, root_name, findings, construct, root_names);
         };
         duplicate_findings = duplicates
             .iter()
@@ -576,7 +620,13 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
     }
     if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
-        return too_many(files, findings, Unsupported::SellGainsLimit, root_names);
+        return too_many(
+            manifest,
+            root_name,
+            findings,
+            Unsupported::SellGainsLimit,
+            root_names,
+        );
     }
     let sale_findings: Vec<Finding> = mismatches
         .iter()
@@ -596,7 +646,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         let missing = uses.missing();
         if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
             let construct = Unsupported::CheckCommodityLimit;
-            return too_many(files, findings, construct, root_names);
+            return too_many(manifest, root_name, findings, construct, root_names);
         }
         // No file of the journal holds these, as in the reference.
         commodity_findings = missing
@@ -611,12 +661,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .collect();
     }
     let price_findings =
-        match unique_prices::findings_by_line(&root_plugins, &items, implicit.as_ref(), files) {
+        match unique_prices::findings_by_line(root_plugins, &items, implicit.as_ref(), files) {
             Ok(found) => found,
-            Err(construct) => return too_many(files, findings, construct, root_names),
+            Err(construct) => {
+                return too_many(manifest, root_name, findings, construct, root_names);
+            }
         };
     let mut price_lines = price_findings.into_iter();
-    for plugin in &root_plugins {
+    for plugin in root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
@@ -637,14 +689,14 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         .iter()
         .map(|p| padding_transaction(name_of(p.at), p))
         .collect();
-    let ranks = ranks(files);
+    let ranks = ranks(manifest);
     let implied = match implicit {
         None => Vec::new(),
         Some(run) => match run.repeated(implicit_runs) {
             Some(implied) => implied,
             None => {
                 let construct = Unsupported::ImplicitPricesLimit;
-                return too_many(files, findings, construct, root_names);
+                return too_many(manifest, root_name, findings, construct, root_names);
             }
         },
     };
@@ -652,7 +704,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // finding" without looking through them.
     let amount_lines = reads
         .first()
-        .filter(|_| with_amount_lines)
+        .filter(|_| with_amount_lines && !has_includes)
         .map(amount_lines);
     let prices = listed_prices(files, &reads, &implied);
     // What reading and booking held is not needed any more. The flat rows built next stay in the
@@ -679,6 +731,17 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         let (a_rank, b_rank) = (ranks.get(&*a.source.file), ranks.get(&*b.source.file));
         (&a.date, a_rank, a.source.line).cmp(&(&b.date, b_rank, b.source.line))
     });
+    let holding_ranks = if discovery
+        .as_ref()
+        .is_some_and(|order| order.iter().copied().ne(0..manifest.len()))
+    {
+        self::ranks(files)
+            .into_iter()
+            .map(|(name, rank)| (name.to_string(), rank))
+            .collect()
+    } else {
+        HashMap::default()
+    };
     Loaded {
         roots: root_names,
         amount_lines,
@@ -686,6 +749,7 @@ fn load_for(files: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         postings,
         findings,
         prices,
+        holding_ranks,
     }
 }
 

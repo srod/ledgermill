@@ -8,7 +8,8 @@ with it". The rest of this note is as it was.
 
 ## Rule
 
-`pad` and `balance` are not refused: they are read (pad.md, balance-directive.md).
+`pad` and `balance` are read (pad.md, balance-directive.md). `include` resolves within the
+[supplied file set](../includes.md#beancount-includes); an absent target is `include-not-found`.
 
 ledgermill refuses what could change which transactions or postings come out, or their figures,
 and that it does not reproduce yet. It reports `unsupported-syntax` (`details.construct` names it,
@@ -21,7 +22,6 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `cost-merge` | rejects: "Cost merging is not supported yet" | `cost-merge` |
 | `cost-partial-per-unit`, `cost-partial-total` | accept: the missing part of `{2 # EUR}` / `{# 1 EUR}` is worked out | `cost-partial` |
 | `inferred-price-with-cost` | rejects: "Too many missing numbers" | `inferred-price` |
-| `include` | rejects here, the file is missing: "File glob ... does not match any files" | `include` |
 | `number-expression-stacked-sign` | accepts: `--4 EUR` is `4` (a sign in front of a sign, no parentheses) | `number-expression` |
 | `number-expression-tolerance-sum` | accepts: `0 ~ 1 + 2 EUR`, a tolerance that is a sum, no parentheses | `number-expression` |
 | `number-expression-operands-too-large` | accepts: operands of 28 and 29 digits, `(1234567890123456789012345678 + 0.5) EUR` is `1234567890123456789012345678` (a tie to the even digit) | `number-too-large` |
@@ -42,7 +42,7 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them
 that ledgermill refuses, for the parser it is built on cannot read them.
 
-Why each is refused: `include` brings in files, and a `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices` are built: auto-accounts.md, check-commodity.md, implicit-prices.md, noduplicates.md, sellgains.md and unique-prices.md). Any other module, with or without a configuration string, is refused, and `details.name` is its module name. `sellgains-config` is a configuration string on `sellgains`, and the other `probes/refused/sellgains-*` are the options and shapes that sellgains.md names. An option other than the ones in options-and-directives.md may
+A `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices` are built: auto-accounts.md, check-commodity.md, implicit-prices.md, noduplicates.md, sellgains.md and unique-prices.md). Any other module, with or without a configuration string, is refused, and `details.name` is its module name. `sellgains-config` is a configuration string on `sellgains`, and the other `probes/refused/sellgains-*` are the options and shapes that sellgains.md names. An option other than the ones in options-and-directives.md may
 change tolerances or booking; `cost-merge` (`{..., *}`) and AVERAGE booking merge
 lots. A sign in front of a sign and a tolerance that is a sum are read by the reference but not by the
 parser ledgermill is built on, which takes one sign and a plain number there; the same two inside
@@ -63,19 +63,16 @@ Also refused, without a probe because nothing needs a reference to confirm it:
 - `inferred-price`: a price with its number or currency left out, next to a cost on the same
   posting, or with zero units and no number. Costs to work out are booked; see
   inferred-cost-and-price.md, which lists what stays refused.
-- `include`: only a single root file is read, so an `include` cannot be followed. Several files in one
-  `load` are not refused any more: the Beancount files are one ledger (several-files.md).
 
 ## Probe
 
-`probes/refused/average-booking.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/include.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
+`probes/refused/average-booking.beancount`, `probes/refused/cost-merge.beancount`, `probes/refused/number-expression-operands-too-large.beancount`, `probes/refused/number-expression-stacked-sign.beancount`, `probes/refused/number-expression-tolerance-sum.beancount`, `probes/refused/option-tolerance.beancount`, `probes/refused/option-unknown.beancount`, `probes/refused/plugin-auto-accounts-config.beancount`, `probes/refused/plugin-escaped-control.beancount`, `probes/refused/plugin-escaped-name.beancount`, `probes/refused/plugin-implicit-prices-config.beancount`, `probes/refused/plugin-unknown-module.beancount`, `probes/refused/sellgains-config.beancount`
 
 Command:
 
 ```sh
 spec/beancount/show.sh spec/beancount/probes/refused/average-booking.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/cost-merge.beancount
-spec/beancount/show.sh spec/beancount/probes/refused/include.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-operands-too-large.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-stacked-sign.beancount
 spec/beancount/show.sh spec/beancount/probes/refused/number-expression-tolerance-sum.beancount
@@ -107,12 +104,6 @@ bean-check: cost-merge.beancount:5: Cost merging is not supported yet
 77b54e,transaction,4,2026-01-02,*,,a merge marker
 77b54e,Assets:Stock,,1,BTC,10,EUR,2026-01-02,,,,5
 77b54e,Assets:Bank,,-10,EUR,,,,,,,6
-```
-
-include:
-
-```text
-bean-check: <load>:0: File glob "other.beancount" does not match any files
 ```
 
 number-expression-operands-too-large:

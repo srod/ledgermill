@@ -31,7 +31,7 @@ describe("paths are compared whole", () => {
       // The default of a flat case is the basename, under which the two are one.
       expect(diffTransactions(theirs, [row("right/part.journal")], false)).toBeNull();
 
-      const finding = { code: "parse-error", severity: "error" as const, file: "right/part.journal", line: 1, details: {} };
+      const finding = { code: "parse-error", severity: "error" as const, file: "right/part.journal", line: 1, message: "Invalid posting", details: {} };
       const first = { file: "left/part.journal", line: 1 };
       expect(compareRejection({ message: "", first }, [finding], name).status).toBe("FAIL");
       // A flat case names the reference's file by its basename too, under which the wrong file passes.

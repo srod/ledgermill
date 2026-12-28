@@ -3,6 +3,7 @@
 // and multi-file pair and diffs typed values.
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { runBeanIncludeCases } from "./bean-include-cases.ts";
 import { childrenFirst, parityTrees, runDifferences, writeCase } from "./includes.ts";
 import { runCases } from "./lib.ts";
 
@@ -241,8 +242,10 @@ cases.push(...written);
 const only = process.argv.includes("--only") ? (process.argv[process.argv.indexOf("--only") + 1] ?? "") : "";
 const quiet = process.argv.includes("--quiet");
 try {
-  await runCases(cases.filter((c) => c.name.includes(only)), quiet);
+  const selected = cases.filter((c) => c.name.includes(only));
+  if (selected.length > 0) await runCases(selected, quiet);
   await runDifferences(quiet, only);
+  await runBeanIncludeCases(only, quiet);
 } finally {
   for (const t of written) t.dispose();
 }

@@ -4,7 +4,9 @@
 //! mix inside a mix, cannot be built. `at_cost`, `value` and `holdings` of each are in the module
 //! of the question.
 
-use crate::diagnostic::UNSUPPORTED_SYNTAX;
+use crate::diagnostic::{
+    INCLUDE_CONFLICT, INCLUDE_CYCLE, INCLUDE_NOT_FOUND, INCLUDE_OUTSIDE_SET, UNSUPPORTED_SYNTAX,
+};
 use crate::exact::Exact;
 use crate::model::{
     AccountRoots, Finding, FlatPosting, PriceDirective, Quantity, Severity, SourceFile, Transaction,
@@ -53,6 +55,7 @@ pub(crate) struct Hledger {
 pub(crate) struct Beancount {
     pub lists: Lists,
     pub roots: AccountRoots,
+    pub holding_ranks: HashMap<String, usize>,
 }
 
 /// One ledger of each format (spec/beancount/several-files.md): the merged lists, and the two
@@ -174,6 +177,7 @@ impl Beancount {
                     findings: loaded.findings,
                 },
                 roots: loaded.roots,
+                holding_ranks: loaded.holding_ranks,
             },
             postings: loaded.postings,
             first_file,
@@ -181,13 +185,22 @@ impl Beancount {
         }
     }
 
-    /// A Beancount ledger lists nothing when a construct was refused, so an answer from it would
-    /// look complete and be empty: the first refusal is the answer instead.
+    /// A refusal or a failed include leaves no Beancount ledger to value.
     pub fn refusal(&self) -> Option<Finding> {
         self.lists
             .findings
             .iter()
-            .find(|f| f.code == UNSUPPORTED_SYNTAX && f.severity == Severity::Error)
+            .find(|f| {
+                f.severity == Severity::Error
+                    && matches!(
+                        f.code.as_str(),
+                        UNSUPPORTED_SYNTAX
+                            | INCLUDE_NOT_FOUND
+                            | INCLUDE_OUTSIDE_SET
+                            | INCLUDE_CYCLE
+                            | INCLUDE_CONFLICT
+                    )
+            })
             .cloned()
     }
 }

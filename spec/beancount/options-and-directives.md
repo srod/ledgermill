@@ -20,9 +20,9 @@ These change no transaction and no posting, and ledgermill reads past them:
 - `pushtag`/`poptag` and `pushmeta`/`popmeta`: a transaction inside them has the same rows as one
   outside.
 
-Every other option is refused (refused.md), as are `include` and every `plugin` line except a bare
-`beancount.plugins.auto_accounts` or `beancount.plugins.implicit_prices`, with no configuration string and no
-backslash in the name (auto-accounts.md, implicit-prices.md). `pad` and `balance` are
+Every other option is refused (refused.md). Only the plugins listed in [syntax.md](syntax.md) are
+supported, without a configuration string or a backslash in the name. `include` resolves within
+the [supplied file set](../includes.md#beancount-includes). `pad` and `balance` are
 read (pad.md, balance-directive.md), and `document` is skipped with a warning (check-errors.md).
 
 A harmless option may be given more than once, and the **last** one counts: two `booking_method` lines with

@@ -2,17 +2,19 @@
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), hledger 1.52.4, 2026-11-14.
 
-Status: **built**. This note replaces the earlier rule of one ledger per Beancount file. The merge order of the two
-ledgers and the sums are ours: no reference tool loads a Beancount file and a journal together, so there is nothing to
-compare them with. Inside the Beancount ledger the reference is the one that `include` builds, as below.
+This note replaces the earlier rule of one ledger per Beancount file.
+[Includes in a supplied set](../includes.md#beancount-includes) change how files are discovered, not the
+public list order below. The merge order of the two ledgers
+and the sums are ours: no reference tool loads a Beancount file and a journal together. Inside the
+Beancount ledger the reference is the one that `include` builds, as below.
 
 ## Rule
 
 `load` takes a list of files (the manifest). The ledgers in it are:
 
-- **all the Beancount files** (`.beancount`, `.bean`) together are **one ledger**, read in the order given. Accounts,
-  `open` and `close`, pads, balance assertions, commodity declarations, lots and prices apply across the files as if the
-  text were one file. `include` is still refused (refused.md), so a file never pulls another in; the manifest does it;
+- **all the Beancount files** (`.beancount`, `.bean`) together are **one ledger**. Accounts, `open` and
+  `close`, pads, balance assertions, commodity declarations, lots and prices apply across files. The loader
+  reads the files in the order given unless `include` sets their discovery order;
 - **all the hledger files together** are **one ledger**, exactly as before (hledger/ordering.md,
   hledger/assertion-failures.md), wherever its files sit in the list.
 
@@ -21,18 +23,20 @@ With both formats the two ledgers merge as below. `format()` stays one file at a
 
 ### What the reference does with several files
 
-The reference reads several files only through `include`. A set of Beancount files is therefore what a root that
-includes them reads. The first Beancount file of the manifest stands for the **root**, and the others for the included files in
-the order given. The harness builds that root: the text of the first file, then an `include` line for each other file
+The reference reads several files only through `include`. To compare a flat manifest, the first Beancount
+file stands for the **root**, and the others for its included files in the order given. The harness builds
+that root: the text of the first file, then an `include` line for each other file
 (`harness/README.md`, "Several ledgers"). What `bean-check` and `bean-query` print for it (`show-several-files.sh`) is
 what we match.
 
 **The walk.** The reference sorts the entries of all the files together by date, then by directive kind (`open` first,
 then `balance`, then the rest, and `close` and `document` last), then by **line number alone**; the file is not in the
-key, so entries of two files on one date and one line stay in the order the files were loaded. Each check walks the entries
-in that order, whichever file an entry is in. The checks themselves run one after another (pads, balances, `open` and
-`close`, accounts used, currencies, duplicate assertions, duplicate commodities), and their findings come in that
-sequence, so findings of different checks are not in walk order:
+key, so entries of two files tied on date, kind and line stay in the order the files were loaded. The
+[explicit include controls](includes.md#glob-order) reverse a tie by swapping two includes without changing
+any entry. The supplied-set loader uses discovery order for that tie, with manifest order within each
+wildcard. Each check walks the entries in that order, whichever file an entry is in. The checks themselves
+run one after another (pads, balances, `open` and `close`, accounts used, currencies, duplicate assertions,
+duplicate commodities), so findings from different checks are not in walk order:
 
 - A `balance` sees the postings of both files that are dated before it, and none of its own day
   (`bal-a`, `bal-b`); `bal-wrong-b` expects 100, the first file's sum alone, and fails on the second file's line.
@@ -63,8 +67,8 @@ file nothing is reported, and a line in an included file as well as in the root 
 sellgains.md). `check_commodity` is the same: with the line in the root, the uses of every file are checked and a `commodity` directive in any file declares
 (`check-commodity-a`, `-b`, `-c`; check-commodity.md), the finding is on `<check_commodity>`:0 whichever file the use is in, and with the line only in an included file nothing is reported. `unique_prices` is the same: with the line in the root the price entries of every file are compared, the error can point into an included file (the last entry in walk order whose rate is the group's first entry's rate), on a line two files share the file loaded first comes first, and with the line only in an included file nothing is reported (`unique-prices-a`, `-b`, `-c`, `-d`; unique-prices.md). The same holds for each plugin a later note adds. `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
-price is added), and as the root it applies to `lots-a`. So ledgermill takes the options and plugins of the first Beancount file of the
-manifest for the whole ledger and ignores those of the others. (The names of the account roots are the exception: a file
+price is added), and as the root it applies to `lots-a`. ledgermill takes the ledger-wide options and plugins of the first
+starting Beancount file, which is the first Beancount file in a manifest without includes. (The names of the account roots are the exception: a file
 is read with its own `name_assets` and the like, whether it is the root or not, and the ledger's names are the root's:
 `include-rename`, root-names.md.)
 
@@ -86,10 +90,25 @@ key** (a line shared by two files in file order), where `transactions()` goes by
 adds the postings by date and then line, whichever file they are in: 10^18 on line 5 of one file and three amounts of
 4e-10 on lines 2-4 of another, on one day, give `1000000000000000000.000000001` (the small ones add up to 1.2e-9 first
 and survive; the big one first, with nine places left, swallows each of them), in either order of the files (`sum-order-a`, `sum-order-b`).
-The units, cost, cost value and market value columns all follow it.
+The units, cost, cost value and market value columns all follow it. On a shared date and line,
+use discovery order, not the manifest order of the public transaction list.
 
-`prices()` of the Beancount ledger is the **table's own order**: by date, then line, a line shared by two files in file
-order. That order is not a detail: with two prices of a pair on one day, a valuation takes the later one of the table
+A tie control on Beancount 3.2.3 / beanquery 0.2.0 uses the journals in the Rust test
+`holdings_add_tied_transactions_in_discovery_order_not_public_order`. Write `main.bean`,
+`tiny1.bean`, `tiny2.bean` and `large.bean` with the test contents. The root includes the two tiny
+receipts before the large one; all three transactions are on line 1 of their file. Run:
+
+```sh
+spec/beancount/run-ref.sh bean-check "$tmp/main.bean"
+spec/beancount/run-ref.sh bean-query -f csv "$tmp/main.bean" \
+  "SELECT account, str(sum(units(position))) AS units, str(sum(convert(position, 'EUR'))) AS value WHERE account = 'Assets:Cash' GROUP BY account"
+```
+
+The check exits 0 and the query returns `Assets:Cash` with both sums
+`(1000000000000000000.000000001 EUR)`. In the test manifest the large receipt is listed first,
+so adding in public list order would lose each of the tiny amounts.
+
+`prices()` of the Beancount ledger is the **table's own order**: by date, then line, with discovery order for ties. That order is not a detail: with two prices of a pair on one day, a valuation takes the later one of the table
 (`implicit-a`, `implicit-b`: a transaction priced at 10 on line 6 of the first file follows one priced at 11 on line 4 of
 the second, and `convert` on that day gives 10). For one file every key agrees with the reference's own order.
 
@@ -100,7 +119,8 @@ A construct ledgermill refuses in any Beancount file (`unsupported-syntax`: a pl
 Beancount ledger**: it lists no transaction, row or price and runs no check, and `check()` holds the refusals, as for a
 single refused file. The files next to it are not read on their own: what they would give without the refused file's
 accounts and lots would not be the answer. A parse error in a file does the same, with its own findings (parse-error
-and the like), for every file that has one. The hledger ledger of a mixed set is not affected.
+and the like), for every file that has one. An include resolution failure also leaves no Beancount entries.
+The hledger ledger of a mixed set is not affected.
 
 ## Merge order
 
@@ -312,7 +332,7 @@ name_assets: Assets | entries: 6 | errors: 1
 
 ## Not settled
 
-- A manifest that names the same file twice is read twice, and the second read duplicates every `open`. Two Beancount
+- A flat manifest that names the same file twice is read twice, and the second read duplicates every `open`. Two Beancount
   files with the same name share one manifest index, so their items on one date come in file order.
 - A `plugin` that cannot be imported is reported by the reference when it is in the root and not when it is in an
   included file, where no plugin is run. ledgermill refuses a plugin it does not build, and an option it does not read,

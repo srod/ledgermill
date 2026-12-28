@@ -532,22 +532,49 @@ fn said_in_the_text(text: &str, taken: &foldhash::HashSet<u32>) -> Vec<ParseIssu
         .collect()
 }
 
-/// Read one file's text. `text` has no `include` line (the caller refuses those first).
-/// `bad_root_names` are the lines of a `name_*` option whose value is not a root name.
+// The pinned parser does not export its token enum. Obtain its Include variant from the same
+// lexer the source constructor uses, so a metadata key (`include:`) is not mistaken for one.
+fn remaining_includes(text: &str, starts: &[usize]) -> Vec<ParseIssue> {
+    if !text.contains("include") {
+        return Vec::new();
+    }
+    let keyword = parser::lex_with_source(Default::default(), "include");
+    let mut issues: Vec<_> = parser::lex_with_source(Default::default(), text)
+        .into_iter()
+        .filter(|(token, span)| {
+            text.get(span.start..span.end) == Some("include")
+                && keyword.first().is_none_or(|(include, _)| token == include)
+        })
+        .map(|(_, span)| ParseIssue {
+            line: line_of(starts, span.start),
+            reason: "include must be a top-level directive with one quoted path".into(),
+            kind: IssueKind::Syntax,
+        })
+        .collect();
+    issues.dedup_by_key(|issue| issue.line);
+    issues
+}
+
+/// Read one file after its recognised includes have been resolved.
 /// `fingerprints` asks for what a plugin that compares entries needs.
 pub(super) fn read(
     text: &str,
-    bad_root_names: &[u32],
+    scan: &super::text::Prescan<'_>,
     fingerprints: bool,
 ) -> Result<Read, Vec<ParseIssue>> {
     // Offsets from the parser refer to the rewritten text, so lines are counted in it too.
-    let rewritten = super::text::normalize(text);
+    let rewritten = super::text::normalize(text, &scan.includes);
     let (normalized, found, negative_tolerance) = (
         rewritten.text,
         rewritten.expressions,
         rewritten.negative_tolerance,
     );
     let starts = line_starts(&normalized);
+    // The source constructor can follow any Include token, even in otherwise invalid syntax.
+    let includes = remaining_includes(&normalized, &starts);
+    if !includes.is_empty() {
+        return Err(includes);
+    }
     let entries = OnceCell::new();
     let sources = parser::BeancountSources::from(normalized.as_str());
     let reader = parser::BeancountParser::new(&sources);
@@ -646,7 +673,7 @@ pub(super) fn read(
             reason: "an indented line after a blank line or a comment".into(),
             kind: IssueKind::Syntax,
         }))
-        .chain(bad_root_names.iter().map(|&line| ParseIssue {
+        .chain(scan.bad_root_names.iter().map(|&line| ParseIssue {
             line,
             reason: "the value of a name_* option is not an account root name".into(),
             kind: IssueKind::Syntax,

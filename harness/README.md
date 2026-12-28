@@ -37,13 +37,14 @@ harness with an error.
 ```sh
 bun harness/compare.ts            # every corpus journal and pair, one line each
 bun harness/compare.ts --quiet    # only the lines that are not PASS
+bun harness/compare.ts --only bean-includes # only the Beancount include trees
 bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,000 with a new seed each run
                                   # (--save DIR writes the journals that fail to DIR, with their holdings questions)
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
-bun harness/fuzz.ts --multi [N] [SEED]   # N random sets of 2 to 4 files, then N random include trees (see "Include trees"); CI runs 60
+bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets and N include trees of each format; CI runs 60 of each
 bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
-bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or a tree `--multi --save` wrote
+bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or an hledger tree `--multi --save` wrote
 bun test harness/                 # the harness's own checks
 bun harness/stress.ts [N]         # N (default 100,000) generated transactions per format through every call of the wasm
 bun harness/bench.ts [--runs N] [--against DIR | --against-npm VERSION]   # desktop timing bench, see below
@@ -463,6 +464,8 @@ questions; `real.ts` loads them in that order.
 
 ## Include trees
 
+### hledger include trees
+
 An hledger journal's `include`s are read from the files supplied to `load` (`spec/includes.md`). A case can therefore be a
 **tree** (`include-tree.ts`): files with relative paths in directories. Our wasm is given all of them under those paths, in
 the manifest's order; hledger runs on the **start files** only, in a temporary directory that holds the same tree. A child is
@@ -490,7 +493,40 @@ balance spans files, files shared by several parents and starts, and a shuffled 
 of itself), and four in ten sit next to Beancount files. The reference is always the control tree. The summary counts the
 invalid trees by kind (made and rejected), the trees with each shape, and the share of valid trees hledger accepts.
 `--save DIR` writes a failing tree as `DIR/tree-SEED-N/` (`set/`, `reference/`, `case.json`); `real.ts` takes that directory.
-The functions of `include-tree.ts` know no format.
+
+### Beancount include trees
+
+Run `bun harness/compare.ts --only bean-includes`. The tree comparisons need `timeout` on `PATH`.
+The reference runs on the main file in a copy of the original directory layout. Wasm receives the
+supplied paths in manifest order, which can differ from the walk on disk. The comparison strips
+only the temporary directory prefix and keeps each relative path and line, including duplicate
+basenames.
+
+The cases in `bean-include-cases.ts` check the raw reference walk before sorting the public
+transactions and postings. They compare booked lots, prices in reference order, check findings,
+and the EUR cost, value, and holdings of accepted trees. A FIFO sale distinguishes a sibling's
+lot from a grandchild's lot on a tied date and line. Explicit include controls force both wildcard
+orders without moving dated entries. Repeat and shared-target controls blank only redundant
+includes. The mixed case checks each format separately, then checks the merged Wasm result.
+
+The summary counts whole trees, not individual queries. An unexpected finding, row, order, value,
+missing tool, timeout, malformed output, or wrapper report of stripped output fails the tree.
+The checked differences and their reference evidence are in [the includes spec](../spec/includes.md#how-to-compare).
+
+`--multi` also compares one generated Beancount tree per flat set. It cycles through nested
+literal includes, component wildcards, and recursive wildcards. The generator shuffles full paths
+and varies units, lots, dates, and tied prices. The tree stream is keyed by seed and zero-based
+index, so it leaves the flat sets for that seed byte-identical. The summary counts each topology
+separately. A failure prints the complete case. `--save DIR` saves failed trees in
+`DIR/bean-tree-SEED-INDEX/` with files under `set/` and `reference/`, and metadata for each control.
+`--keep` also saves passing trees in the temporary run directory.
+
+`real.ts` replays saved hledger trees only. For a Beancount tree, use the seed and index from
+its directory name to regenerate the case and its control. For example, for `bean-tree-23-2`:
+
+```sh
+bun -e 'import { compareGeneratedBeanTree } from "./harness/bean-tree-fuzz.ts"; const { verdict } = await compareGeneratedBeanTree(23, 2); console.log(verdict); if (verdict.status !== "PASS") process.exitCode = 1'
+```
 
 ## Stress test
 

@@ -307,6 +307,7 @@ struct Group {
 pub(crate) fn holdings(
     transactions: &[Transaction],
     prices: &[PriceDirective],
+    discovery_ranks: &foldhash::HashMap<String, usize>,
     target: &str,
     through: Option<&str>,
 ) -> Vec<Holding> {
@@ -316,10 +317,17 @@ pub(crate) fn holdings(
         .iter()
         .filter(|t| through.is_none_or(|through| t.date.as_str() <= through))
         .collect();
-    // The reference adds in the order of its entries: by date and line, the file not in the key.
-    // `transactions` is by date and file, so this stable sort puts a line shared by two files in
-    // file order and no more (spec/beancount/several-files.md).
-    counted.sort_by_key(|t| (t.date.as_str(), t.source.line));
+    // The reference adds in entry order: by date and line, ties in discovery order. For a flat
+    // set the public list already provides the right tie order (spec/beancount/several-files.md).
+    counted.sort_by(|a, b| {
+        (&a.date, a.source.line)
+            .cmp(&(&b.date, b.source.line))
+            .then_with(|| {
+                discovery_ranks
+                    .get(&a.source.file)
+                    .cmp(&discovery_ranks.get(&b.source.file))
+            })
+    });
     for t in counted {
         for posting in &t.postings {
             let Some(leg) = leg(posting) else {

@@ -292,10 +292,6 @@ fn beancount_refused_constructs() {
         "x.beancount",
         &[
             (
-                "include \"y.beancount\"\n",
-                r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":1,"details":{"construct":"include"},"message":"Including other files is not supported."}"#,
-            ),
-            (
                 "option \"tolerance_multiplier\" \"1\"\n",
                 r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":1,"details":{"construct":"option","name":"tolerance_multiplier"},"message":"This option is not supported yet."}"#,
             ),
@@ -743,9 +739,13 @@ fn a_zero_price_both_ways_is_refused_on_its_line() {
 }
 
 #[test]
-fn a_refused_beancount_ledger_answers_with_its_refusal() {
+fn a_beancount_ledger_with_a_failed_include_answers_with_its_finding() {
     let ledger = one("x.beancount", "include \"y.beancount\"\n");
-    let expected = r#"{"code":"unsupported-syntax","severity":"error","file":"x.beancount","line":1,"details":{"construct":"include"},"message":"Including other files is not supported."}"#;
+    let expected = r#"{"code":"include-not-found","severity":"error","file":"x.beancount","line":1,"details":{"path":"y.beancount"},"message":"The included file y.beancount is not among the files given."}"#;
+    assert_eq!(
+        reported("x.beancount", "include \"y.beancount\"\n"),
+        [expected]
+    );
     assert_eq!(refusal(ledger.value("2026-01-01", "EUR")), expected);
     assert_eq!(refusal(ledger.at_cost()), expected);
     assert_eq!(

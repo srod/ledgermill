@@ -44,6 +44,13 @@ pub(crate) type Resolved = Result<Vec<Target>, Failure>;
 const EXPANSION_FLOOR: usize = 4 * 1024 * 1024;
 const EXPANSION_PER_INPUT_BYTE: usize = 16;
 
+/// The work allowed for include matching, in path bytes and matcher steps.
+pub(crate) fn expansion_budget(input_bytes: usize) -> usize {
+    input_bytes
+        .saturating_mul(EXPANSION_PER_INPUT_BYTE)
+        .saturating_add(EXPANSION_FLOOR)
+}
+
 /// The target of an `include` line: what follows the directive word, without its comment.
 pub(crate) fn written(rest: &str) -> &str {
     trim_blank(rest.split(';').next().unwrap_or(""))
@@ -100,7 +107,7 @@ struct Place {
 
 /// `path` without empty and `.` components, `..` taking back the component before it. A `..`
 /// with nothing to take back stays in a relative path.
-fn normalise(path: &str) -> String {
+pub(crate) fn normalise(path: &str) -> String {
     let absolute = path.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
@@ -374,8 +381,23 @@ fn dot_name(name: &str) -> bool {
     name.starts_with('.') && !matches!(name, "." | "..")
 }
 
+/// The components of the directory `file` is in.
+pub(crate) fn directory(file: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = file.split('/').filter(|p| !p.is_empty()).collect();
+    parts.pop();
+    parts
+}
+
+/// Takes a `..`, unless that leaves the set.
+pub(crate) fn climb(parts: &mut Vec<&str>) -> Result<(), Failure> {
+    match parts.pop() {
+        Some(dir) if dir != ".." => Ok(()),
+        _ => Err(Failure::OutsideSet),
+    }
+}
+
 /// A path that ends in `/`, `.` or `..` names a directory.
-fn names_directory(path: &str) -> bool {
+pub(crate) fn names_directory(path: &str) -> bool {
     matches!(path.rsplit('/').next(), Some("" | "." | ".."))
 }
 
@@ -393,12 +415,7 @@ pub(crate) struct Graph {
 pub(crate) fn graph(files: &[&SourceFile], journal: &[bool]) -> Graph {
     let names: Vec<String> = files.iter().map(|f| normalise(&f.name)).collect();
     let paths = Paths::new(&names);
-    let mut budget = files
-        .iter()
-        .map(|f| f.content.len())
-        .sum::<usize>()
-        .saturating_mul(EXPANSION_PER_INPUT_BYTE)
-        .saturating_add(EXPANSION_FLOOR);
+    let mut budget = expansion_budget(files.iter().map(|f| f.content.len()).sum());
     let mut directives = HashMap::new();
     let count = files.len();
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); count];

@@ -1,8 +1,8 @@
 //! Reading the raw text around the parser: line numbers, and the lines that are refused before
-//! the parser sees them (it would read the filesystem for `include`, and a few number
-//! expressions would make it panic).
+//! the parser sees them. Includes are resolved separately from the disk-aware parser.
 
 use super::expr::{self, Expressions};
+use super::includes::Directive;
 use super::plugins::{self, Plugin};
 use super::roots::{self, Roots};
 use crate::diagnostic::{BookingReason, Diagnostic};
@@ -255,7 +255,8 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
 
 /// What `prescan` found: the lines to refuse, the plugins asked for (one entry per `plugin` line, in
 /// line order) and what the `name_*` options did.
-pub(super) struct Prescan {
+pub(super) struct Prescan<'a> {
+    pub includes: Vec<Directive<'a>>,
     pub refusals: Vec<Refusal>,
     pub plugins: Vec<Plugin>,
     /// The names of the account roots, line by line.
@@ -265,11 +266,13 @@ pub(super) struct Prescan {
 }
 
 /// Lines to refuse, found without the parser.
-pub(super) fn prescan(text: &str) -> Prescan {
+pub(super) fn prescan(text: &str) -> Prescan<'_> {
+    let mut includes = Vec::new();
     let mut out = Vec::new();
     let mut asked: Vec<Plugin> = Vec::new();
     let mut roots = Roots::new();
     let mut bad_root_names = Vec::new();
+    let bom = text.starts_with('\u{feff}');
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut offset = 0;
     let mut in_string = false;
@@ -286,7 +289,14 @@ pub(super) fn prescan(text: &str) -> Prescan {
         let refuse = |diagnostic| Refusal { line, diagnostic };
         let unsupported = |construct| refuse(Diagnostic::unsupported(construct));
         if !was_in_string && starts_with_keyword(raw, "include") {
-            out.push(unsupported(Unsupported::Include));
+            // A byte-order mark spoils the directive's first token, so that line includes nothing.
+            if let Some(include) = from_line
+                .strip_prefix("include")
+                .filter(|_| !(bom && index == 0))
+                .and_then(|rest| Directive::read(line, rest))
+            {
+                includes.push(include);
+            }
         } else if !was_in_string && starts_with_keyword(raw, "plugin") {
             // Any configuration string makes the reference fail to apply the plugin.
             match plugin_line(from_line) {
@@ -350,6 +360,7 @@ pub(super) fn prescan(text: &str) -> Prescan {
         }
     }
     Prescan {
+        includes,
         refusals: out,
         plugins: asked,
         roots,
@@ -1256,7 +1267,8 @@ fn superseded_options(text: &str) -> HashSet<usize> {
 /// capital-letter flags get the parser's quote (`P` becomes `'P`), and `{{ total }}` becomes
 /// `{# total}`. Both are accepted by the reference tool (spec/beancount/header-flags.md,
 /// spec/beancount/lots-costs.md).
-pub(super) fn normalize(text: &str) -> Normalized {
+pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
+    let mut includes = includes.iter().peekable();
     let mut out = String::with_capacity(text.len() + 16);
     let mut expressions = Expressions::default();
     let mut negative_tolerance = HashSet::new();
@@ -1281,8 +1293,19 @@ pub(super) fn normalize(text: &str) -> Normalized {
         } else {
             ("", body)
         };
-        // A comment line (or an option set again later, or an accepted single-line plugin which
-        // `prescan` already read) becomes a `;` comment of the same length.
+        let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        if includes
+            .peek()
+            .is_some_and(|i| (i.line..=i.last_line).contains(&number))
+        {
+            includes.next_if(|i| i.last_line == number);
+            out.push_str(bom);
+            out.push(';');
+            out.push_str(end);
+            continue;
+        }
+        // A comment line (or a superseded option or an accepted single-line plugin) becomes
+        // a `;` comment.
         let was_in_string = in_string;
         let accepted_plugin = !was_in_string
             && starts_with_keyword(body, "plugin")
@@ -1292,6 +1315,8 @@ pub(super) fn normalize(text: &str) -> Normalized {
             );
         if !was_in_string
             && (is_margin_comment(body)
+                // The parser does not skip a `!` note, and would read this one's `include`.
+                || starts_with_keyword(body, "!include")
                 // `*\r` and `#\r`: the `\r` is the character after it (`body` has none).
                 || (end.starts_with('\r') && matches!(body, "*" | "#"))
                 || superseded.contains(&index)
@@ -1329,7 +1354,6 @@ pub(super) fn normalize(text: &str) -> Normalized {
         let indented = line.starts_with([' ', '\t']);
         // Arithmetic is cut out first: what is left is plain numbers.
         if Expressions::wants(&line) {
-            let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
             let replaced = if indented || (!was_in_string && is_amount_header(&line)) {
                 expressions.line(number, &line, was_in_string, |left| {
                     operator_left(left, indented)
@@ -1362,7 +1386,7 @@ pub(super) fn normalize(text: &str) -> Normalized {
         }
         if !was_in_string && let Some(at) = negative_tolerance_at(&line) {
             line.to_mut().replace_range(at..=at, " ");
-            negative_tolerance.insert(u32::try_from(index + 1).unwrap_or(u32::MAX));
+            negative_tolerance.insert(number);
         }
         out.push_str(bom);
         out.push_str(&line);

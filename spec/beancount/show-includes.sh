@@ -110,6 +110,80 @@ wildcard() (
   printf '%s\n' "$listing" | grep '\.bean$'
   probe_prefix=$dir
   show "wildcard ($1 then $2)" "$dir" main.bean transactions
+
+  # Keep the root, target files, dates and lines fixed; force only the traversal order.
+  {
+    awk 'NR < 3' "$probes/wildcard/main.bean"
+    printf 'include "parts/%s.bean"\n' "$1" "$2"
+  } >"$dir/main.bean"
+  show "explicit includes ($1 then $2)" "$dir" main.bean transactions
+  paths=$(awk -F, 'NR > 1 { print $2 }' "$tmp/rows")
+  [ "$paths" = "$(printf 'parts/%s.bean\n' "$1" "$2")" ] || fail 'explicit include tie order changed'
+)
+
+marker() {
+  printf '2034-05-03 * "%s"\n  Assets:Drawer  1 EUR\n  Equity:Drawer\n' "$1"
+}
+
+pattern() (
+  directive=$1
+  shift
+  printf '2034-05-01 open Assets:Drawer\n2034-05-01 open Equity:Drawer\n%s\n' \
+    "$directive" >"$probe_prefix/main.bean"
+  show "$directive" "$probe_prefix" main.bean transactions "$@"
+)
+
+globs() (
+  probe_prefix="$tmp/globs"
+  cd "$tmp"
+  mkdir -p globs/parts/shelf1/deep globs/parts/shelf2 globs/parts/shelf3 globs/parts/.shelf
+  cd globs
+  for path in parts/a parts/b parts/c parts/aa parts/.a 'parts/[tag]' 'parts/[open' \
+      parts/shelf1/a parts/shelf1/b parts/shelf1/deep/a parts/shelf2/a parts/shelf3/a parts/.shelf/a; do
+    marker "$path" >"$path.bean"
+  done
+  pattern 'include "parts/*.bean"'
+  pattern 'include "parts/*/*.bean"'
+  pattern 'include "parts/**/*.bean"'
+  pattern 'include "parts/**.bean"'
+  pattern 'include "parts/shelf[1-2]/[!b].bean"'
+  pattern 'include "parts/[a].bean"'
+  pattern 'include "parts/?.bean"'
+  pattern 'include "parts/.*.bean"'
+  pattern 'include "parts/.*/?.bean"'
+  pattern 'include "parts/[.]a.bean"' 'does not match any files'
+  pattern 'include "parts/[[]tag].bean"'
+  pattern 'include "parts/[open.bean"'
+)
+
+escaped_paths() (
+  probe_prefix="$tmp/escaped"
+  mkdir "$probe_prefix"
+  cd "$probe_prefix"
+  marker 'Quote and semicolon in name' >'quote"; room.bean'
+  marker 'Backslash in name' >'back\slash.bean'
+  marker 'Without backslash' >plainq.bean
+  marker 'With backslash' >'plain\q.bean'
+  marker 'Tab in name' >"$(printf 'room\treceipt.bean')"
+  marker 'Literal star' >'star*.bean'
+  marker 'Other star match' >starfish.bean
+  pattern 'include "quote\"; room.bean" ; comment'
+  pattern 'include "back\\slash.bean"'
+  pattern 'include "plain\q.bean"'
+  pattern 'include "room\treceipt.bean"'
+  pattern 'include "star\*.bean"'
+  pattern 'include "star[*].bean"'
+)
+
+self_match() (
+  probe_prefix="$tmp/self"
+  mkdir "$probe_prefix"
+  cd "$probe_prefix"
+  for target in main.bean '*.bean'; do
+    printf '2034-05-01 open Assets:Drawer\n2034-05-01 open Equity:Drawer\ninclude "%s"\n' "$target" >main.bean
+    marker 'Main only' >>main.bean
+    show "self match ($target)" "$probe_prefix" main.bean transactions 'Duplicate filename parsed'
+  done
 )
 
 bounded bean-check --version
@@ -124,6 +198,9 @@ show 'child balance finding' "$probes/findings" main.bean transactions 'Balance 
 show 'child parse finding' "$probes/findings/parse" main.bean transactions 'Invalid token'
 wildcard z a
 wildcard a z
+globs
+escaped_paths
+self_match
 show 'empty glob' "$probes/empty-glob" main.bean transactions 'does not match any files'
 show missing "$probes/missing" main.bean transactions 'does not match any files'
 show repeats "$probes/repeats" main.bean transactions 'Duplicate filename parsed'

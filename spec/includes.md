@@ -1,9 +1,7 @@
 # Includes in a supplied file set
 
-**Shipped for hledger, not for Beancount.** The loader reads hledger `include` and `!include`,
-literal and wildcard, as written here, and the harness compares them with hledger
-([include trees](../harness/README.md#include-trees)). It still refuses every Beancount include
-(`unsupported-syntax`, construct `include`): what this note says about them is the target. The
+The loader resolves literal and wildcard includes within the supplied set. The harness
+compares [include trees](../harness/README.md#include-trees) with the reference tools. The
 [hledger probes](hledger/includes.md) and [Beancount probes](beancount/includes.md) describe
 what the reference tools do on disk. Neither tool knows which files a caller supplied.
 
@@ -39,14 +37,16 @@ child listed first is still a child. Keep the manifest order of the starts.
 
 ## Findings
 
-An include failure is a finding with severity error on the directive's own file and line.
-`details.path` holds the target as written.
+An include directive that fails produces an error on its own file and line.
+`details.path` holds the target as written. A manifest conflict instead names the conflicting
+Beancount file at line 0, with the first supplied spelling in `details.path`.
 
 | Code | When |
 | --- | --- |
-| `include-not-found` | A literal target that is not a supplied hledger file, or a wildcard with no match |
+| `include-not-found` | A literal target that is not a supplied file of the same format, or a wildcard with no match |
 | `include-outside-set` | An absolute target, `~`, or a path that climbs above the set root |
 | `include-cycle` | The edge that closes a cycle |
+| `include-conflict` | A later Beancount input has the same normalised path as an earlier one but different contents, in a set with Beancount includes |
 
 One difference from hledger is deliberate here: a file that includes itself by its literal name,
 in any spelling, is `include-cycle`. hledger [skips that line](hledger/includes.md#repeats-and-cycles)
@@ -130,16 +130,76 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
   traversal order. `P` lines are kept in traversal order.
 - An alias without `=`, a `comment` block and an `apply account` block end with their file.
 
+## Beancount includes
+
+Parse a top-level `include` with one double-quoted string and an optional `;` comment.
+`!include` is ignored, not a way to make an include optional: a line at the margin that starts
+with `!include` and then a blank, a quote or nothing is skipped whole. That rule covers no other
+`!` note. On the first line of a file, or on a last line without a newline, a note such as
+`! This includes a coffee` is still a parse error here, although
+[the reference accepts it](beancount/includes.md#directive-spellings). Decode the string before
+resolving or matching the path: `\"`, `\\` and `\t` give a quote, a backslash and a tab in the
+name; `\q` gives `q`. A semicolon inside the string is part of the name. A string escape does not
+turn off glob matching: use a character class such as `[*]` to match a literal `*`. A quoted path
+can span lines. Keep the spelling inside the quotes in `details.path`, not the decoded or resolved
+path, and report resolution errors on the opening line. Malformed directives are parse errors in
+their own file; an indented `include` is not accepted just because the disk reference recovers
+and loads its target. A line that starts with a byte-order mark, and a path with an odd number of
+backslashes before a line feed, are malformed: they ask for no file and are a parse error. See
+the [spelling probes](beancount/includes.md#directive-spellings).
+
+If any supplied Beancount file contains an include directive, compare supplied Beancount
+paths after normalisation. Files with the same normalised path and identical contents count
+once. Keep the first supplied spelling and position. Later copies cannot add directives or
+entries, or become starts. If the contents differ, report the first conflicting copy as
+`include-conflict`. Return no Beancount transactions, postings or prices. `at_cost()`,
+`value()` and `holdings()` return the finding. Flat Beancount sets and hledger sets are unchanged.
+
+Use Beancount's component matching, not the hledger rules above. `/` separates components.
+Within a file or directory component, `*` can match any number of characters and `?` matches
+one. A bracket class also matches one character. It can list characters, use ranges or
+start with `!` to negate the class. A singleton class works; an unclosed `[` is literal.
+A whole `**/` matches zero or more directories;
+`**` joined to other characters (as in `**.bean`) is not recursive. A component with a
+leading dot matches dot names; otherwise wildcards skip them, including in recursive descent.
+`[.]` is not an explicit leading dot for this purpose. Match supplied Beancount files only;
+folders are not themselves targets. See the [pattern probes](beancount/includes.md#glob-components).
+
+Expand each wildcard in **manifest order** among its eligible matches, not in name order or
+grouped by directory or depth. Keep include directives in source order. The matches fill
+that directive's slots in the breadth-first file discovery walk. The first visit to a file
+sets its position in that walk. Among entries tied on date, directive kind and source line,
+booking and validation use this discovery order. The public transaction and posting lists
+still use their [existing order](beancount/several-files.md#our-order). Other starts are discovered
+as if they were included at the end of the first start. The first start supplies ledger-wide
+options and plugins; every file still uses its own account names when parsed.
+
+One load shares a search budget of 4 MiB plus 16 per input byte (names and contents), charged for
+path bytes and matching work. Going past it gives `unsupported-syntax`, construct `include-limit`,
+on the directive. `format()` stays single-file and returns a Beancount file with an include unchanged.
+
+An include that does not resolve, or closes a cycle, leaves the ledger incomplete. Every
+supplied Beancount file is still read, and what cannot be read is reported with the include
+findings, as [the reference does](beancount/includes.md#repeats-and-cycles). Nothing is booked or
+checked, and no transaction, posting or price is returned. A refused construct in any file, or
+the include limit, stops before the files are read.
+
+The shared set rules still apply. In particular, skip a wildcard's own file without a
+finding, even when it is the only match. A literal self-include or an edge to another file
+that closes a cycle is still `include-cycle`. Do not replace graph cycle checks with a
+check for files already seen: a repeat on another branch is not a cycle.
+
 ## Expected results
 
-These cases use paths relative to the named probe directory. A manifest lists each file
-once, even when several directives reach it.
+These cases use paths relative to the named probe directory. Each manifest below lists each
+file once, even when several directives reach it.
 
 | Input | Expected result |
 | --- | --- |
 | Flat set, no directives | Keep the current [hledger order](hledger/ordering.md) and [Beancount rules](beancount/several-files.md). The first Beancount file supplies ledger-wide options and plugins. No new sorting by filename. |
 | hledger `order`, supplied as `branch/deep/part.journal`, `branch/entry.journal`, `main.journal` | Start at main. Return the six rows in the [measured order](hledger/includes.md#order-paths-and-source-locations), including the earlier date first. The child rows on the shared date fall between the parent's rows. |
 | Beancount `controls`, supplied as `activity.bean`, `root-main.bean` | Start at `root-main.bean`. Its FIFO setting books the sale at 10 EUR and its plugin opens the missing account. Supplying the child first must not turn this into the failing child-settings case. |
+| Beancount `wildcard`, supplied as `parts/a.bean`, `main.bean`, `parts/z.bean` | Start at `main.bean`. Its wildcard visits `parts/a.bean` then `parts/z.bean`; the tied entries walk in that order. Swap the target positions in the manifest and the tie reverses. |
 | hledger `shared` without `main.journal`, supplied as `receipt.journal`, `right.journal`, `left.journal` | The starts are right then left. Each starts with its own directive scope. Expect `Right branch`, `Shared receipt`, `Left branch`, in that order. |
 | Beancount `controls`, supplied as `activity.bean`, `root-main.bean`, `child-main.bean`, `settings.bean` | The starts are `root-main.bean` then `child-main.bean`. They share accounts, lots, checks and prices. Only settings declared directly in the first start supply FIFO and the plugin. Book one sale at 10 EUR. Reversing the starts gives the [two child-settings errors](beancount/includes.md#directive-scope) instead. |
 | Mixed set, the two `order` trees interleaved | Keep the two ledgers separate. The six hledger transactions of 2026 precede the seven Beancount transactions of 2034. Keep each source path and line. Do not book across formats. For the existing mixed-format output and valuation rules see [merge order](beancount/several-files.md#merge-order). |
@@ -158,18 +218,25 @@ manifest index before booking or checking them.
 | hledger `repeats` and `shared` | Three copies of the receipt in `repeats`, two in `shared` | One receipt. `repeats` gives the receipt then `Between repeats` for 2 EUR total in `assets:cash`. `shared` gives left, receipt, right for 3 EUR. |
 | Beancount `repeats` and `shared` | One copy with duplicate-filename errors | No duplicate error. One ticket for 1 EUR in `Assets:Tickets`. Both branches and one bolt for 6 EUR in `Assets:Bolts`. |
 | `missing` and `empty-glob` | hledger names the directive. Beancount reports `<load>:0`. | Error at `main.journal:5` or `main.bean:3`. No silent empty match. |
-| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal`, the hledger target stays inside the set and is `include-not-found`. |
+| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal` or `supplied/main.bean`, the target stays inside the set root but is not supplied, so the finding is `include-not-found`. |
 | `rooted-cycle` | hledger names the closing edge. Beancount reports a duplicate filename. | Cycle error at `second.journal:1` or `second.bean:1`. |
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
+| Beancount self-match, with only `main.bean` supplied | Literal and wildcard each report a duplicate filename. | Literal: `include-cycle` on `main.bean:3`. Wildcard: no finding, main is a start, and its transaction is read once. |
 
-Only an include failure belongs on the referring line. A bad date, parse error or failed
-balance in a child stays on the child's own line, as in the two `findings` directories.
+A bad date, parse error or failed balance in a child stays on the child's own line, as in the
+two `findings` directories.
+
+Test duplicate supplied paths against the in-memory loader, not the disk reference. A disk
+file cannot have two different contents at the same path in one load. Run
+`cargo test -p ledgermill --test beancount_includes` for the supplied-set cases.
 
 ## How to compare
 
 Run `spec/hledger/show-includes.sh` and `spec/beancount/show-includes.sh` from the repository
 root. These scripts show reference evidence, not an engine parity verdict. Check the rows
 and diagnostics against the linked notes. Never pass the children as extra command inputs.
+Run `bun harness/compare.ts --only bean-includes` to check the Beancount rules below
+against Wasm. See [the harness instructions](../harness/README.md#beancount-include-trees).
 
 For engine comparisons, keep the original tree and run the reference on its main. Compare
 accepted trees by ordered transactions, postings, balances, holdings, prices and diagnostics,
@@ -197,9 +264,12 @@ waive all duplicate diagnostics, all `<load>:0` locations or an entire journal. 
 row, amount, order, finding or location fails the comparison. A missing tool, timeout or
 unreadable result cannot count as a match.
 
-**Wildcard order needs a portable comparison.** hledger returned `a` before `z` in both
-runs. Beancount followed the directory listing, which a manifest cannot recover. For parity,
-record the actual match sequence and supply the matching files in that order. Test the
-opposite order with explicit includes as a control. A deterministic in-memory choice for
-Beancount, such as manifest order, is a proposal, not a measured filename sort or an
-approved exception. Report any difference in tied rows rather than sorting it away.
+**Compare wildcard match order separately.** hledger returned `a` before `z` in both
+runs. For Beancount the disk order can differ from the manifest order, and a single
+manifest need not reproduce the disk order of overlapping wildcards. When comparing the
+Beancount entry walk, use a reference control with literal includes of the targets in manifest
+order at each wildcard's position, without shifting any entry lines. In the
+[tie probe](beancount/includes.md#glob-order), the root's include is at the end, so this
+substitution leaves all entry lines intact. Run the control in both directions. Use tied
+entries or a check sensitive to their walk order; the public lists are sorted separately.
+Do not sort the reference walk to hide a tie difference.

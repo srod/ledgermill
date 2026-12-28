@@ -153,7 +153,7 @@ to. hledger rejects it too.
 
 `unsupported-syntax` (error): the line uses something ledgermill does not read yet.
 `details.construct` names it: `include` (an hledger wildcard of a form that is
-[refused](includes.md#hledger-wildcards), or a Beancount include),
+[refused](includes.md#hledger-wildcards)),
 `include-limit` (naming files that were already read has applied their declarations more often than a budget of
 256 KiB plus 16 bytes per input byte allows, or matching the wildcards of the load has looked at more than a budget
 of 4 MiB plus 16 bytes per input byte of paths and pattern steps), `date-without-year`, `control-character`,
@@ -177,8 +177,8 @@ postings has several priced postings or an assignment, so that which postings `-
 ([cost](hledger/cost.md)). [hledger/syntax.md](hledger/syntax.md) is the published list of
 every construct and its class.
 
-`include-not-found`, `include-outside-set`, `include-cycle` (error), for hledger: an `include` or `!include` that
-names no supplied hledger file; that names an absolute path, `~`, or a path climbing above the set root; or that
+`include-not-found`, `include-outside-set`, `include-cycle` (error): an `include` (or hledger `!include`)
+that names no supplied file of its format; that names an absolute path, `~`, or a path climbing above the set root; or that
 closes a cycle. Each sits on the directive's file and line, and `details.path` is the target as written
 ([includes](includes.md#findings)). A target in a format ledgermill does not read is `unsupported-syntax`
 (`csv`, `timeclock`, `timedot`) on the directive.
@@ -249,12 +249,16 @@ can differ from hledger's when a partial sum is exactly zero ([assignments](hled
 ### Beancount
 
 All the `.beancount` and `.bean` files of a `load` are one ledger, and so are all the hledger files; a `load` with
-both merges their lists ([several-files](beancount/several-files.md)). `include` is refused
-(see [refused](beancount/refused.md)).
+both merges their lists ([several-files](beancount/several-files.md)). Beancount `include` is resolved
+within the [supplied set](includes.md#beancount-includes). A failed include prevents a Beancount valuation.
+
+`include-conflict` (error): a Beancount set with includes supplies different contents for
+one normalised path. The finding is on the first conflicting copy, at line 0. `details.path`
+is the first supplied spelling. The Beancount ledger is refused.
 
 `unsupported-syntax` (error): `details.construct` is one of
 
-- `include`: refused before the parser runs;
+- `include-limit`: include resolution exceeds the [work budget](includes.md#beancount-includes);
 - `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices`, which are built
   ([auto-accounts](beancount/auto-accounts.md), [check-commodity](beancount/check-commodity.md), [implicit-prices](beancount/implicit-prices.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md), [unique-prices](beancount/unique-prices.md)), and any of them given a configuration string; refused before the parser runs;
 - `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the

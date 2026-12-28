@@ -53,7 +53,7 @@ export type FlatPosting = {
 };
 /** One `P` directive, as `prices()` lists it. */
 export type PriceDirective = { date: string; commodity: string; rate: Quantity; file: string; line: number };
-type Finding = { code: string; severity: "error" | "warning"; file: string; line: number; details: { construct?: string; reason?: string } };
+export type Finding = { code: string; severity: "error" | "warning"; file: string; line: number; message: string; details: Record<string, unknown> & { construct?: string; reason?: string; path?: string } };
 
 export type Verdict = { status: "PASS" | "FAIL" | "SKIP"; note: string };
 
@@ -199,18 +199,29 @@ const STRIPPED = "[run-ref.sh: Python source lines stripped";
 export async function runBeancountTool(
   tool: "bean-check" | "bean-query" | "bean-format" | "bean-python",
   args: string[],
+  treeDir?: string,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  // `env`, or Bun looks `sh` and the tool up on the PATH the process started with.
-  const proc = Bun.spawn(["sh", RUN_REF, tool, ...args], { stdout: "pipe", stderr: "pipe", env: process.env });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  // Kill the wrapper and its child together. The buffers are removed with the tree on timeout.
+  const bounded = treeDir === undefined ? [] : ["timeout", "-s", "KILL", "5"];
+  const env = treeDir === undefined ? process.env : { ...process.env, TMPDIR: treeDir };
+  const proc = Bun.spawn([...bounded, "sh", RUN_REF, tool, ...args], { stdout: "pipe", stderr: "pipe", env });
+  const read = (stream: ReadableStream<Uint8Array>) => {
+    const response = new Response(stream);
+    return treeDir === undefined ? response.text() : response.arrayBuffer();
+  };
+  const [out, err, exitCode] = await Promise.all([read(proc.stdout), read(proc.stderr), proc.exited]);
   // The shell's "not found" and "not executable": as an exit status they would read as the tool rejecting the journal.
   if (exitCode === 126 || exitCode === 127)
     throw new Error(`cannot run ${tool} (exit ${exitCode}): is it installed and on PATH? See harness/README.md, Set up`);
-  return { stdout, stderr, exitCode };
+  const decode = (output: string | ArrayBuffer) => {
+    if (typeof output === "string") return output;
+    try {
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(output);
+    } catch {
+      throw new Error(`${tool}: cannot decode reference output as UTF-8`);
+    }
+  };
+  return { stdout: decode(out), stderr: decode(err), exitCode };
 }
 
 // ───────────── our side ─────────────
@@ -225,11 +236,13 @@ type Loaded = {
 };
 type Ours = Loaded | { thrown: string };
 
+/** Load the manifest of a case, never the reference's disk paths. The caller frees the ledger. */
+export const loadCaseLedger = (paths: CasePaths): ReturnType<typeof wasm.load> => wasm.load(JSON.stringify(filesOf(paths)));
+
 export function runOurs(paths: CasePaths): Ours {
-  const files = filesOf(paths);
   let ledger: ReturnType<typeof wasm.load> | undefined;
   try {
-    ledger = wasm.load(JSON.stringify(files));
+    ledger = loadCaseLedger(paths);
     return {
       transactions: JSON.parse(ledger.transactions()),
       postings: JSON.parse(ledger.postings()),
@@ -341,7 +354,7 @@ export function ourAnswers(paths: CasePaths): Record<string, string> {
 }
 
 /** `unstableMethods` of the files of a case, valued at their last date. */
-function unstableFiles(paths: CasePaths): string[] {
+export function unstableFiles(paths: CasePaths): string[] {
   const files = filesOf(paths);
   const dates = files.flatMap((f) => f.content.match(/^\d{4}-\d\d-\d\d/gm) ?? []).sort();
   const c = { file: paths[0] ?? "", content: files[0]?.content ?? "", end: dates.at(-1) ?? localToday() };
@@ -441,15 +454,17 @@ const postingBasenames = (rows: FlatPosting[]): FlatPosting[] => postingNames(ro
  * a newline (quotes doubled inside). Fields come back as written: the padding bean-query adds to
  * numbers is for the caller to trim.
  */
-export function decodeCsv(text: string): string[][] {
+export function decodeCsv(text: string, strict = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let closed = false;
   let i = 0;
   const endField = () => {
     row.push(field);
     field = "";
+    closed = false;
   };
   while (i < text.length) {
     const c = text[i] as string;
@@ -461,10 +476,12 @@ export function decodeCsv(text: string): string[][] {
           continue;
         }
         quoted = false;
+        closed = true;
       } else {
         field += c;
       }
     } else if (c === '"') {
+      if (strict && (field !== "" || closed)) throw new Error("malformed CSV: unexpected quote");
       quoted = true;
     } else if (c === ",") {
       endField();
@@ -474,10 +491,13 @@ export function decodeCsv(text: string): string[][] {
       rows.push(row);
       row = [];
     } else {
+      if (strict && closed) throw new Error("malformed CSV: text after closing quote");
       field += c;
     }
     i++;
   }
+  if (strict && text !== "" && !text.endsWith("\n")) throw new Error("malformed CSV: incomplete row");
+  if (strict && quoted) throw new Error("malformed CSV: unclosed quote");
   if (field !== "" || row.length > 0) {
     endField();
     rows.push(row);
@@ -658,7 +678,7 @@ export function listsComparable(errors: Finding[], text = ""): boolean {
 }
 
 /** What our side reports for a Beancount journal, in the shape the reference gives. */
-function normalizeOurs(txs: Transaction[]): Transaction[] {
+export function normalizeOurs(txs: Transaction[]): Transaction[] {
   return txs.map((t) => {
     const { payee, ...rest } = t;
     return payee ? { ...rest, payee } : rest;
@@ -1722,6 +1742,13 @@ async function beanRows(path: string, query: string): Promise<string[][]> {
   return rows.filter((r) => r.length > 1).map((r) => r.map((c) => c.trim()));
 }
 
+/** Shared queries for the tree runner, whose CSV and diagnostic handling is strict. */
+export const beanQueries = {
+  entries: ENTRIES_QUERY, postings: POSTINGS_QUERY, flat: FLAT_POSTINGS_QUERY,
+  prices: PRICE_QUERY, priceLines: PRICE_LINES_QUERY, cost: COST_QUERY, value: convertedQuery,
+  units: unitsQuery, holdings: holdingsQuery,
+};
+
 type BeanRuns = Map<string, Promise<string[][]>>;
 
 const beanRowsCached = (runs: BeanRuns, path: string, query: string): Promise<string[][]> => {
@@ -1760,7 +1787,7 @@ export async function compareBeanPrices(path: string, ours: PriceDirective[], ru
  * that starts with POSTING_COLUMNS, row by row. `before` are the postings as booked: the account, units and commodity
  * columns must agree with them, so that a row cannot be matched to the wrong posting.
  */
-function diffPostingAmounts(rows: string[][], before: Transaction[], after: Transaction[]): string | null {
+export function diffPostingAmounts(rows: string[][], before: Transaction[], after: Transaction[]): string | null {
   const [was, now] = [before.flatMap((t) => t.postings), after.flatMap((t) => t.postings)];
   if (rows.length !== was.length || rows.length !== now.length) return `length bean-query=${rows.length} ours=${now.length} (booked ${was.length})`;
   for (const [i, row] of rows.entries()) {
@@ -1852,7 +1879,7 @@ export function oursAsExactRows(holdings: Holding[]): Map<string, HoldingRow> {
 /** A question for the Beancount holdings: `through` is Plainledger's `asOfDate` (inclusive), null for none. */
 export type BeanHoldingQuestion = { through: string | null; commodity: string };
 
-const nextDay = (date: string): string => isoDate(Date.parse(`${date}T00:00:00Z`) + DAY);
+export const nextDay = (date: string): string => isoDate(Date.parse(`${date}T00:00:00Z`) + DAY);
 const previousDay = (date: string): string => isoDate(Date.parse(`${date}T00:00:00Z`) - DAY);
 
 /**
@@ -1876,18 +1903,28 @@ export async function compareBeanHoldings(path: string, q: BeanHoldingQuestion, 
 }
 
 /** What the units query and the holdings query print, as rows, exactly; they must agree on the units. A row with nothing in it is left out. */
-async function beanHoldingRows(path: string, q: BeanHoldingQuestion, runs: BeanRuns): Promise<Map<string, HoldingRow>> {
+function beanHoldingRows(path: string, q: BeanHoldingQuestion, runs: BeanRuns): Promise<Map<string, HoldingRow>> {
+  return projectBeanHoldings(q, (query) => beanRowsCached(runs, path, query));
+}
+
+/** Project the two holdings queries; strict readers require a row of each query for every key. */
+export async function projectBeanHoldings(q: BeanHoldingQuestion, read: (query: string) => Promise<string[][]>, strict = false): Promise<Map<string, HoldingRow>> {
   const theirs = new Map<string, HoldingRow>();
   const units = new Map<string, string>();
-  for (const [account, currency, cell] of await beanRowsCached(runs, path, unitsQuery(q.through)))
-    units.set(rowKey(account as string, currency as string), cellUnits(cell as string));
-  for (const row of await beanRowsCached(runs, path, holdingsQuery(q.commodity, q.through))) {
+  for (const [account, currency, cell] of await read(unitsQuery(q.through))) {
+    const key = rowKey(account as string, currency as string);
+    if (strict && units.has(key)) throw new Error(`duplicate units row: ${account} [${currency}]`);
+    units.set(key, cellUnits(cell as string));
+  }
+  for (const row of await read(holdingsQuery(q.commodity, q.through))) {
     const [account, currency, unitsCell, cost, costValue, value] = row as [string, string, string, string, string, string];
     const key = rowKey(account, currency);
     if (units.get(key) !== cellUnits(unitsCell)) throw new Error(`${account} [${currency}] units: the two queries disagree`);
+    if (strict) units.delete(key);
     const mine = { units: cellUnits(unitsCell), cost: decodeCell(cost), value: decodeCell(value), costValue: decodeCell(costValue) };
     if (!isEmptyRow(mine)) theirs.set(key, mine);
   }
+  if (strict && units.size) throw new Error(`units rows missing from holdings: ${[...units.keys()].join(", ")}`);
   return theirs;
 }
 

@@ -13,6 +13,11 @@ use serde_json::{Value, json};
 /// The code of everything ledgermill refuses, which callers look for among the findings.
 pub(crate) const UNSUPPORTED_SYNTAX: &str = "unsupported-syntax";
 
+pub(crate) const INCLUDE_NOT_FOUND: &str = "include-not-found";
+pub(crate) const INCLUDE_OUTSIDE_SET: &str = "include-outside-set";
+pub(crate) const INCLUDE_CYCLE: &str = "include-cycle";
+pub(crate) const INCLUDE_CONFLICT: &str = "include-conflict";
+
 /// One kind of finding, without its location.
 pub(crate) enum Diagnostic {
     /// A line hledger rejects.
@@ -36,17 +41,22 @@ pub(crate) enum Diagnostic {
         /// `None` when the line names no option that can be read.
         name: Option<String>,
     },
-    /// An hledger `include` of a file that is not in the set.
+    /// An include target with no eligible file in the set.
     IncludeNotFound {
         /// The target as written.
         path: String,
     },
-    /// An hledger `include` of an absolute path, or of one that climbs out of the set.
+    /// An include target that is absolute, starts with `~`, or climbs out of the set.
     IncludeOutsideSet {
         path: String,
     },
-    /// An hledger `include` of a file that is still being read.
+    /// An include that closes a cycle.
     IncludeCycle {
+        path: String,
+    },
+    /// Two Beancount inputs with one normalised path and different contents.
+    IncludeConflict {
+        /// The first supplied spelling of the path.
         path: String,
     },
     /// A Beancount account booked with AVERAGE.
@@ -443,9 +453,10 @@ impl Diagnostic {
             Diagnostic::HledgerParseError { .. } | Diagnostic::BeancountParseError { .. } => {
                 "parse-error"
             }
-            Diagnostic::IncludeNotFound { .. } => "include-not-found",
-            Diagnostic::IncludeOutsideSet { .. } => "include-outside-set",
-            Diagnostic::IncludeCycle { .. } => "include-cycle",
+            Diagnostic::IncludeNotFound { .. } => INCLUDE_NOT_FOUND,
+            Diagnostic::IncludeOutsideSet { .. } => INCLUDE_OUTSIDE_SET,
+            Diagnostic::IncludeCycle { .. } => INCLUDE_CYCLE,
+            Diagnostic::IncludeConflict { .. } => INCLUDE_CONFLICT,
             Diagnostic::UnsupportedSyntax { .. }
             | Diagnostic::UnsupportedPlugin { .. }
             | Diagnostic::UnsupportedOption { .. }
@@ -491,6 +502,7 @@ impl Diagnostic {
             | Diagnostic::IncludeNotFound { .. }
             | Diagnostic::IncludeOutsideSet { .. }
             | Diagnostic::IncludeCycle { .. }
+            | Diagnostic::IncludeConflict { .. }
             | Diagnostic::InvalidArgument { .. }
             | Diagnostic::HledgerAssertionFailed { .. }
             | Diagnostic::AssignmentWithPostingDate { .. }
@@ -540,7 +552,8 @@ impl Diagnostic {
             }
             Diagnostic::IncludeNotFound { path }
             | Diagnostic::IncludeOutsideSet { path }
-            | Diagnostic::IncludeCycle { path } => json!({ "path": path }),
+            | Diagnostic::IncludeCycle { path }
+            | Diagnostic::IncludeConflict { path } => json!({ "path": path }),
             Diagnostic::IgnoredSyntax(ignored) => json!({ "construct": ignored.id() }),
             Diagnostic::InvalidArgument { argument, value } => {
                 json!({ "argument": argument.id(), "value": value })
@@ -686,6 +699,9 @@ impl Diagnostic {
             }
             Diagnostic::IncludeCycle { path } => {
                 format!("Including {path} leads back to a file that is still being read.")
+            }
+            Diagnostic::IncludeConflict { path } => {
+                format!("This file and {path:?} have the same normalised path but different contents.")
             }
             Diagnostic::IgnoredSyntax(ignored) => ignored.message().into(),
             Diagnostic::InvalidArgument { argument, .. } => match argument {

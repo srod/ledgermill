@@ -155,11 +155,11 @@ fn every_row_is_a_regular_posting_and_no_price_is_listed() {
 }
 
 #[test]
-fn a_refused_journal_gives_no_postings() {
+fn a_journal_with_a_missing_include_gives_no_postings() {
     let ledger = load(&[file(
         "b.beancount",
         "2026-01-01 open Assets:A\ninclude \"x.beancount\"\n",
     )]);
-    assert!(!ledger.check().is_empty());
+    assert_eq!(ledger.check()[0].code, "include-not-found");
     assert!(ledger.postings().is_empty());
 }

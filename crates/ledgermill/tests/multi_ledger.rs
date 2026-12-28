@@ -626,7 +626,7 @@ fn an_error_of_the_first_ledger_wins_and_a_refused_file_makes_every_valuation_fa
     );
     assert_eq!(l.at_cost().unwrap_err().file, "refused.beancount");
     assert_eq!(l.holdings(&query()).unwrap_err().file, "refused.beancount");
-    // Two refused files: the first in ledger order.
+    // A refusal and a failed include: the first in ledger order.
     let l = load(&[
         probe!("refused.beancount"),
         file(

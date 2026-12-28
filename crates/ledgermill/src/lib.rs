@@ -53,11 +53,11 @@ impl Ledger {
     /// The names of the five account roots (`Assets`, `Liabilities`, `Equity`, `Income`, `Expenses`
     /// unless the file renames them), so a caller can tell which root of an account is which.
     ///
-    /// Beancount: the names the root file (the first Beancount file of `files`) ends with, as
+    /// Beancount: the names the root file (the first Beancount start, see [`load`]) ends with, as
     /// `option "name_assets" "Actifs"` and the four like it set them; the ledger's, whatever the
     /// other files say, though each file's accounts are checked against its own names
     /// (spec/beancount/root-names.md). They are read from the text, so they are there even when the
-    /// ledger has findings. The only name option left out is one with a backslash in the value
+    /// ledger has findings. If there is no root, the default names are used. The only name option left out is one with a backslash in the value
     /// (ledgermill refuses it and cannot read the name); the other refused ones, a name two roots hold at
     /// once or one that starts with a capital outside ASCII, are counted as the reference sets them. hledger has no roots: `None`, and so for a set of no file. A set of both ledgers
     /// gives the Beancount ledger's.
@@ -69,12 +69,13 @@ impl Ledger {
         }
     }
 
-    /// Transactions in the order the reference tool prints them: by date, then source order. For
-    /// hledger, source order is the order read: each included file where its directive stands.
+    /// Transactions by date, then source order. For hledger, source order is the order read:
+    /// each included file where its directive stands. For Beancount, ties are in manifest order
+    /// of the source file, then by line, independent of include discovery order.
     ///
     /// A set of several ledgers (see [`load`]): by date, then the position in `files` of the
-    /// transaction's file, then the order of its own ledger. A file read through an `include`
-    /// takes the position of the file its reading started from.
+    /// transaction's file, then the order of its own ledger. An included hledger file takes
+    /// the position of the starting file that read it.
     pub fn transactions(&self) -> &[Transaction] {
         &self.lists().transactions
     }
@@ -99,8 +100,8 @@ impl Ledger {
     /// taken from the transactions. A directive whose rate is followed by a price, a lot or a label
     /// is refused with an `unsupported-syntax` finding (`price-annotation`) and not listed.
     ///
-    /// Beancount: the `price` directives, sorted by date, the same date in the order written (a stable
-    /// sort, as the `prices` table lists them: spec/beancount/price-table.md). Nothing is dropped:
+    /// Beancount: the `price` directives, sorted by date, then line, then discovery order (as
+    /// the `prices` table lists them: spec/beancount/price-table.md). Nothing is dropped:
     /// a directive written twice is listed twice. `rate.quantity` is the number as `number(amount)`
     /// prints it, so a rate below 0.000001 has an exponent (`1E-7`). Empty when the file has an
     /// `unsupported-syntax` finding: a Beancount file with a refused construct lists nothing.
@@ -129,7 +130,9 @@ impl Ledger {
     /// warning on its header line (`automated-rule`, `periodic-rule`), in line order with the
     /// errors of that file; it never changes the verdict (spec/hledger/rules-ignored.md).
     ///
-    /// Beancount: in the order `bean-check` prints them, which is not line order: by step (parsing,
+    /// Beancount: include failures are reported on the referring line, except `include-conflict`,
+    /// which names the conflicting file at line 0. Otherwise findings are in the order
+    /// `bean-check` prints them, which is not line order: by step (parsing,
     /// booking, pads, balance assertions, then the validations), and within a step by date, with a
     /// `balance` before the rest of its day (spec/beancount/check-order.md). A warning
     /// (`ignored-syntax`) comes before the errors.
@@ -173,23 +176,29 @@ impl From<Loaded<Beancount>> for Ledger {
 
 /// Parse the given files, in order.
 ///
-/// `.beancount` and `.bean` files are Beancount, everything else is hledger. All the Beancount
-/// files together are one ledger, read in the order given (an `include` is still refused): `open` and
-/// `close`, pads, balance assertions and prices apply across them; the first is the root, and only
-/// its options and `plugin` lines count, for all the files. All the hledger files together are
-/// one ledger: an `include` or `!include` is read from the files given, never from disk, the
-/// path taken from the including file, and each file is read once. A wildcard matches the files
-/// given, read in the order of their paths. Refused as `unsupported-syntax` (construct
+/// `.beancount` and `.bean` files form one Beancount ledger; the rest form one hledger ledger.
+/// Both resolve relative includes from the supplied files of the same format, never from disk.
+/// Reading starts from the files no other file includes, in manifest order. Each file counts once.
+///
+/// Beancount resolves `include` breadth-first, with wildcard matches in manifest order.
+/// Only the first start supplies ledger-wide options and plugins. Each file retains its own
+/// source locations and account names. In a Beancount set with includes, identical copies with
+/// one normalised path keep their first supplied name and position. Different contents at that
+/// path cause `include-conflict`. `!include` is ignored in Beancount.
+///
+/// hledger resolves `include` and `!include` where written, with wildcard matches in path order.
+/// Refused as `unsupported-syntax` (construct
 /// `include`): numeric ranges `<n-m>`, classes of one character, classes that name `/`, a POSIX
 /// class or a negation followed by `-`, `**` other than one `**/` or last `**.EXT`, two directories after `**/`, a dot
 /// wildcard naming a directory, `..` after a wildcard, and `**` next to dot names. A set that
-/// makes wildcards match more than a budget allows gets `include-limit`. Reading starts from
-/// the files no other includes, in the order given (spec/includes.md). With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
+/// makes includes exceed their work budget gets `include-limit` (spec/includes.md).
+///
+/// With two ledgers, `transactions()`, `postings()` and `prices()` are sorted by date,
 /// ties by the position of the item's file in `files`, then in the order of its own ledger;
 /// `check()` lists each ledger's findings sorted by the position of their file in `files`;
 /// `at_cost`, `value` and `holdings` are answered by each ledger and combined (see their docs).
-/// A refused construct or a parse error in a Beancount file refuses the Beancount ledger, which
-/// lists nothing (spec/beancount/several-files.md).
+/// A failed include, a refused construct or a parse error in a Beancount file leaves the
+/// Beancount ledger with findings but no entries (spec/beancount/several-files.md).
 pub fn load(files: &[SourceFile]) -> Ledger {
     let mut beancount: Vec<&SourceFile> = Vec::new();
     let mut hledger: Vec<&SourceFile> = Vec::new();
