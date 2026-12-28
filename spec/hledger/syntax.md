@@ -23,14 +23,13 @@ Three classes, as for Beancount ([syntax](../beancount/syntax.md)).
   (`details.construct` names it). The rest of the file is read as if the lines were not there. Only the
   `=` and `~` rules are in this class, by design ([rules-ignored](rules-ignored.md)): hledger applies
   them only with `--auto` and `--forecast`, which ledgermill does not offer.
-- **unsupported (error)**: `unsupported-syntax` (`details.construct`). For what hledger accepts and could
-  change a transaction or a posting that ledgermill does not reproduce. The lines that cannot be read are
-  not returned as transactions. It is never used for what hledger rejects: that is a `parse-error` (or
-  another finding) on the line hledger blames.
+- **unsupported (error)**: `unsupported-syntax` (`details.construct`). For syntax ledgermill does not
+  reproduce or an input format it does not read. A refused format is reported without checking its contents.
+  The lines that cannot be read are not returned as transactions. An error in supported syntax gets a
+  `parse-error` (or another finding) on the line hledger blames.
 
-The harness runs the top-level journals in `probes/`. See `probes/refused/` for the unsupported ones (not run by
-the harness: hledger accepts them, ledgermill reports an error; the Rust test `hledger_refused_probes.rs`
-checks that each gives an `unsupported-syntax` error). `rule-*` probes belong to
+The harness runs the top-level journals in `probes/`. It skips `probes/refused/`, where the Rust test
+`hledger_refused_probes.rs` checks that each refusal probe gives an `unsupported-syntax` error. `rule-*` probes belong to
 [rules-ignored](rules-ignored.md). A probe name is a file of `probes/` without its `.journal`; `refused/NAME` is in `probes/refused/`
 and `app/NAME` is in `../../harness/journals/app/`.
 
@@ -89,7 +88,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | periodic rule `~` with its postings | ignored (warning) | `rule-periodic-basic`, `rule-periodic-headers`, `rule-periodic-description`, `rule-periodic-postings` |
 | `include`, `!include` of a literal path or a wildcard, read from the supplied files ([includes](../includes.md)) | supported | `probes/includes/` |
 | `include` of a wildcard form whose matches are unusual or not settled ([the list](../includes.md#hledger-wildcards)) | unsupported | `refused/include-wildcard` |
-| a timeclock, timedot or CSV file (read by hledger by its extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv` |
+| a timeclock, timedot, CSV or CSV rules file (format selected by extension) | unsupported | `refused/timeclock.timeclock`, `refused/timedot.timedot`, `refused/csv.csv`, [`.rules` probe](#csv-rules-extension-probe) |
 | a timeclock line (`i`, `o`) in a journal, an unknown word at the margin (hledger rejects them) | supported | `directive-forms.txt` (lines `i ...`, `o ...`, `x`) |
 
 "supported" for a line that hledger rejects means that ledgermill rejects it too, with a `parse-error` on
@@ -115,10 +114,37 @@ line being the line of the file the error is on: `err:2:5` is an indented line a
 none). The rows that name a `directive-*` probe are the lines of this file where ledgermill used to differ.
 The reader needs the forms of the file, not only those probes.
 
+### CSV rules extension probe
+
+Put the same journal in `x.rules`, `upper/X.RULES`, and `bank.csv.rules`:
+
+```journal
+2026-07-14 Market stall
+    expenses:produce  7 EUR
+    assets:purse
+```
+
+Run from the directory above `upper`:
+
+```sh
+hledger --no-conf --version
+for f in x.rules bank.csv.rules upper/X.RULES; do hledger --no-conf -f "$f" print; done
+printf '; choose the input format\ninclude x.rules\n' > main.journal
+hledger --no-conf -f main.journal print
+printf '; choose the input format\ninclude journal:x.rules\n' > main.journal
+hledger --no-conf -f main.journal print
+```
+
+With hledger 1.52.4, each of the three direct reads exits 1 with a rules syntax error at line 1,
+column 1 and prints no transaction. `include x.rules` exits 1 because rules files cannot be included
+in that format. `include journal:x.rules` exits 0 and prints the `Market stall` transaction once.
+From the repository root, `hledger --no-conf -f spec/hledger/probes/refused/csv.csv.rules print`
+also exits 1: the CSV's companion rules file has no input source of its own.
+
 ## Output
 
-`probe-verdicts.sh` on the probes that are new in this note: hledger accepts every probe of `refused/`
-(`include-target` is the file `include-wildcard` includes):
+`probe-verdicts.sh` on the journal probes that are new in this note: hledger accepts every journal in
+`refused/` (`include-target` is the file `include-wildcard` includes):
 
 ```text
 $ for f in spec/hledger/probes/refused/*.journal; do spec/hledger/probe-verdicts.sh $f; done
@@ -186,7 +212,9 @@ err:1:1	x
 The flat corpus and rule pairs have no SKIP on the hledger side. What is left to know:
 
 - A timeclock, timedot or CSV file is refused by its extension (`timeclock`, `timedot`, `csv`), on line 1,
-  with no transaction; hledger reads it. A CSV file needs its rules file too, which ledgermill does not read.
+  with no transaction. A file ending in `.rules` is also refused as `csv`, in any letter case, even if its
+  contents are valid journal syntax. An include reports the refusal on the directive unless `journal:`
+  explicitly selects the journal format.
 - The `x.journal` in the directive table was missing. hledger accepts both `include` and `!include`
   with an existing target, and so does ledgermill; for a missing one it reports `include-not-found`.
 - The rules `=` and `~` are read in full and left out, with an `ignored-syntax` warning. A period expression
