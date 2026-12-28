@@ -21,6 +21,11 @@ child listed first is still a child. Keep the manifest order of the starts.
   working directory. Match wildcards against supplied paths of the same format only. Never
   consult the host filesystem or network. Reject absolute paths. A literal naming only a
   file of the other format has no eligible target. Report these errors on the directive.
+- The **set root**, for relative names, is the directory that the supplied paths are relative to.
+  `..` may reach it and may not go above it, even when the file name left over is a supplied one.
+  In `sub/a.journal`, `../b.journal` reads the supplied `b.journal` and `../../b.journal` is
+  `include-outside-set`. A `..` target that stays inside but names no supplied file is
+  `include-not-found`.
 - Use the full path within the set as identity. `ticket.bean` and `./ticket.bean` in one
   directory name the same file. `left/branch.bean` and `right/branch.bean` do not. In the
   Beancount `shared` probe both branches can reach `../bolt.bean` inside the set. Reject a
@@ -153,7 +158,7 @@ manifest index before booking or checking them.
 | hledger `repeats` and `shared` | Three copies of the receipt in `repeats`, two in `shared` | One receipt. `repeats` gives the receipt then `Between repeats` for 2 EUR total in `assets:cash`. `shared` gives left, receipt, right for 3 EUR. |
 | Beancount `repeats` and `shared` | One copy with duplicate-filename errors | No duplicate error. One ticket for 1 EUR in `Assets:Tickets`. Both branches and one bolt for 6 EUR in `Assets:Bolts`. |
 | `missing` and `empty-glob` | hledger names the directive. Beancount reports `<load>:0`. | Error at `main.journal:5` or `main.bean:3`. No silent empty match. |
-| `out-of-set`, only the file in `supplied/` provided | Both tools can read the outside receipt on disk. | Reject the escape at `supplied/main.journal:5` or `supplied/main.bean:7`. Never count the outside receipt. |
+| `out-of-set`, only the file in `supplied/` provided, its path given from there (`main.journal` or `main.bean`) | Both tools can read the outside receipt on disk. | Reject the escape at `main.journal:5` or `main.bean:7`. Never count the outside receipt. Supplied as `supplied/main.journal`, the hledger target stays inside the set and is `include-not-found`. |
 | `rooted-cycle` | hledger names the closing edge. Beancount reports a duplicate filename. | Cycle error at `second.journal:1` or `second.bean:1`. |
 | `rootless-cycle`, main listed before peer | The CLI needs an explicit main even here. | Cycle error at `peer.journal:1` or `peer.bean:1`, including when the set also contains an unrelated valid start. |
 
