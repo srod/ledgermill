@@ -49,6 +49,52 @@ Not the same, so never touched by a formatter:
   `Invalid token` on the first directive (`probes/refused/format-bom.beancount`). A formatter keeps
   the BOM and does not try to repair it.
 
+## A final bare carriage return
+
+`bean-check` accepts a single `\r` at the end of the file without a following `\n`. It does
+not add a source line or replace a missing token. `\r` still counts as a character after a
+margin marker, and it is not a separator for a one-letter currency. Drop only the final `\r`
+from the text fed to the parser, not from the source used for checks or formatting.
+
+[The probe generator](final-cr.py) writes the journals with LF and CRLF before the final bare
+`\r` and runs both reference tools through `run-ref.sh`. Both tools report `Beancount 3.2.3`.
+The `bean-query` results below are from beanquery 0.2.0 with Beancount 3.2.3.
+
+```sh
+probe_dir=$(mktemp -d)
+python3 spec/beancount/final-cr.py "$probe_dir"
+for case in lf-price lf-include lf-spaced-single-currency; do
+  spec/beancount/run-ref.sh bean-query -f csv "$probe_dir/$case.beancount" \
+    'SELECT date, currency, number(amount), currency(amount) FROM prices'
+done
+spec/beancount/run-ref.sh bean-query -f csv "$probe_dir/crlf-posting.beancount" \
+  'SELECT account, number(units(position)), currency(units(position)), lineno'
+spec/beancount/run-ref.sh bean-query -f csv "$probe_dir/lf-midline-cr-string.beancount" \
+  'SELECT narration, lineno'
+```
+
+`bean-check` gives the same results with either separator:
+
+| Ending or case | Result |
+| --- | --- |
+| File containing only `\r`; a final blank, posting, `open`, `price`, `option`, indented `;` comment, or margin comment | Exit 0, no findings. |
+| `include "child.beancount"\r` | Exit 0. The child's `ABC` price is `9 EUR`. |
+| `1 X\r` at the end of a `price` | Exit 1. Line 6 rejects `X`. With a space before `\r`, the price is `1 X`. |
+| Unclosed `option` string | Exit 1. The invalid tokens are on line 6. Ledgermill reports one parse error on that line. |
+| A lone `!`, `&`, `?`, `%`, `:`, `*`, or `#` followed by `\r` | Exit 0. Each line is a comment. |
+| Duplicate `open` and unknown account before a final `price` | Exit 1. Findings on lines 2 and 3. |
+| `note` with a number where a string belongs before a final `price` | Exit 1. A syntax error on line 1 only. |
+| `\r` inside a margin comment or a quoted narration | Exit 0. The comment continues and the narration keeps the `\r`. |
+| `\r` between `Assets:Cash` and ` EUR` in an `open`, or two bare `\r` bytes after the final posting | Exit 0. Ledgermill still rejects these on lines 1 and 5, respectively. The interior and extra final `\r` are outside this rule. |
+
+`bean-query` returns the final `ABC` price of `7 EUR` and, in the posting probe, `5 EUR` and
+`-5 EUR` on lines 4 and 5. The string probe returns `Open\ring` on both posting rows.
+
+For the posting probe, `bean-format` replaces the gaps before `5` and `-5` with four and two
+spaces, respectively, and uses LF throughout, including after the last posting. `format()`
+makes the same alignment changes and keeps the original separators and final bare `\r`.
+For the one-byte probe, `bean-format` returns `\n` and `format()` keeps `\r`.
+
 ## What ends an entry
 
 An indented line (metadata, a posting, an indented comment, anything) belongs to the entry above it.
