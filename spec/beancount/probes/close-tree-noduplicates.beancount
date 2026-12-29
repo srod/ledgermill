@@ -1,0 +1,14 @@
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.close_tree"
+plugin "beancount.plugins.noduplicates"
+
+2026-08-01 open Assets:Orchard:Press
+2026-08-01 open Assets:Cellar
+2026-08-01 open Assets:Cellar:Rack
+2026-08-07 open Assets:Cellar:Reserve
+
+2026-08-02 close Assets:Orchard
+2026-08-02 close Assets:Orchard
+2026-08-03 close Assets:Cellar
+2026-08-03 close Assets:Cellar
+2026-08-04 balance Assets:Cellar:Rack 1 USD

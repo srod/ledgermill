@@ -1,0 +1,7 @@
+plugin "beancount.plugins.close_tree" ""
+plugin "beancount.plugins.close_tree" "custom"
+
+2026-06-01 open Assets:Display
+2026-06-01 open Assets:Display:Case
+2026-06-03 close Assets:Display
+2026-06-04 note Assets:Display:Case "Still active"

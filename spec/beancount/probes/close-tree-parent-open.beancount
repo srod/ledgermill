@@ -1,0 +1,8 @@
+plugin "beancount.plugins.close_tree"
+
+2026-08-01 open Assets:Garden:Bed
+2026-08-05 open Assets:Garden
+2026-08-03 close Assets:Garden
+2026-08-03 close Assets:Unlisted
+2026-08-05 open Assets:Garden:Upper
+2026-08-06 open Assets:Garden:Lower

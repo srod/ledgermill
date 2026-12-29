@@ -1,0 +1,19 @@
+plugin "beancount.plugins.close_tree"
+
+2026-02-01 open Assets:Workshop USD
+2026-02-01 open Assets:Workshop:Zulu USD
+2026-02-03 open Assets:Workshop:Bay:Drawer USD
+2026-02-04 open Assets:Workshops:Spare USD
+2026-02-06 open Assets:Workshop:OnDay USD
+2026-02-01 open Equity:Seed USD
+
+2026-02-06 close Assets:Workshop
+2026-02-06 * "Stock the workshop"
+  Assets:Workshop:Zulu          15 USD
+  Assets:Workshop:Bay:Drawer     7 USD
+  Assets:Workshop:OnDay          3 USD
+  Equity:Seed                  -25 USD
+
+2026-02-09 * "Fund the separate workshop"
+  Assets:Workshops:Spare         4 USD
+  Equity:Seed                   -4 USD

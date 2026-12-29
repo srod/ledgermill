@@ -1,0 +1,18 @@
+plugin "beancount.plugins.close_tree"
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.close_tree"
+
+2026-05-01 open Assets:Market:Stall
+2026-05-01 open Equity:Seed
+
+2026-05-02 * "Fill the shelf"
+  Assets:Market:Shelf        1 USD
+  Equity:Seed               -1 USD
+
+2026-05-03 close Assets:Market
+
+2026-05-04 * "Refill the stalls and shelves"
+  Assets:Market:Stall        5 USD
+  Assets:Market:Shelf        2 USD
+  Assets:Market:Future       3 USD
+  Equity:Seed              -10 USD
