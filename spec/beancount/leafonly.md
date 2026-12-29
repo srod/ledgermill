@@ -2,7 +2,7 @@
 
 Reference: Beancount 3.2.3 and beanquery 0.2.0, 2026-12-29.
 
-Status: reference behavior probed. Not yet built in ledgermill.
+Status: implemented in ledgermill. See [the public API tests](../../crates/ledgermill/tests/beancount_leafonly.rs).
 
 ## Rule
 
@@ -37,8 +37,8 @@ component order: compare the names split on `:`, with a parent before its subtre
 `Assets:Z:Below`, then `Assets:Z-Other`, not the order of the postings, open lines, or raw account strings.
 
 The error points to the parent's first `open` in entry order, not to the use or the descendant. `bean-check` prints
-that `open` below the message. With duplicate opens, the earliest date wins, then the earliest line within the same
-file. If there is no `open`, the source is `<leafonly>:0` and no entry is printed.
+that `open` below the message. With duplicate opens, the earliest date wins, then the lowest line number,
+then include discovery order. If there is no `open`, the source is `<leafonly>:0` and no entry is printed.
 
 The plugin runs once per `plugin` line in the root file. It sees entries from included files, but ignores their plugin
 lines. The reported `open` can be in an included file. A configuration string, including `""`, makes that run fail with
@@ -101,5 +101,9 @@ stderr. Blanking the plugin line makes `bean-check` accept the journal. Both ver
 entries (24) and postings (18), including the repeated `Assets:Zulu` postings. The directives probe still produces
 the two `P` postings `Assets:PadTarget 8 USD` and `Equity:PadSource -8 USD`.
 
-Not probed: the choice of `open` when two files have duplicate opens on the same earliest date, and interactions with
-plugins other than `auto_accounts` and `noduplicates`.
+Run `spec/beancount/run-ref.sh bean-check root.beancount` on the three-file journal in
+`chooses_the_first_open_by_date_then_line_then_include_order` in the public API tests. The leafonly errors point to
+`a-second.beancount:4` for `Assets:Date` (earlier date), `a-second.beancount:2` for `Assets:Line` (lower line), and
+`z-first.beancount:1` for `Assets:Tie` (first include), in that order.
+
+Not probed: interactions with plugins other than `auto_accounts` and `noduplicates`.
