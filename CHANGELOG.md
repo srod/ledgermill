@@ -15,7 +15,8 @@ Upgrading from 0.3.0. No public Rust item, wasm function or type in `@ledgermill
 or given a new signature, and no finding code was removed or renamed. What a caller sees differently:
 
 - **A failed include has its own codes:** `include-not-found`, `include-outside-set`, `include-cycle` and
-  `include-conflict`. In 0.3.0 every include was `unsupported-syntax` (`include`). A failed Beancount include also
+  `include-conflict`. In 0.3.0 an `include` was `unsupported-syntax` (`include`) and hledger's `!include` a
+  `parse-error`; Beancount's `!include` was not and is not an include. A failed Beancount include also
   comes out of `atCost`, `value` and `holdings` as the thrown finding, so match these codes wherever
   `unsupported-syntax` meant a refused ledger. `include-conflict` is on line 0.
 - **A failed include in a set with both formats** (`check()` lists it in either case):
@@ -34,6 +35,8 @@ or given a new signature, and no finding code was removed or renamed. What a cal
 - **Journals accepted by 0.3.0 that now get an error:**
   - a cost and a price in two currencies (`{2 EUR} @ 9 USD`);
   - a negative price next to a cost (`{2 EUR} @ -9 EUR`);
+  - units left out at a cost that round to zero (`zero-amount-at-cost`): `AAA {3000 EUR}` that works out to
+    0.03 AAA, rounded to the one place of a `0.5 AAA` beside it;
   - a tag or link on an indented line after the first posting, or under a directive other than a transaction;
   - a lone `!`, `&`, `?`, `%` or `:` at the margin;
   - a STRICT sale of nearly all the units held, which is ambiguous;
@@ -41,9 +44,12 @@ or given a new signature, and no finding code was removed or renamed. What a cal
     price worked out used to allow;
   - a `.rules` file given to `load` (`unsupported-syntax`, `csv`).
 - **Different figures for accepted journals:** which lots a booking takes (so cost and gain), the digits and order
-  of booked rows, the sign of a negative price next to a cost, and hledger numbers without a commodity under `D`.
-  See Changed and Fixed below.
-- `format()` now aligns a Beancount file that names one of the four new plugins; 0.3.0 left it unchanged.
+  of booked rows, and hledger numbers without a commodity under `D`. A posting whose left-out units come to nothing
+  is no longer listed. See Changed and Fixed below.
+- `roots()` of a Beancount set with includes comes from the first file no other includes; 0.3.0 took the first
+  file.
+- `format()` now aligns a Beancount file that names one of the four new plugins; 0.3.0 left it unchanged. It now
+  returns a `.rules` file unchanged.
 
 ### Deliberate differences from the reference tools
 
@@ -51,6 +57,10 @@ For includes; [spec/includes.md](spec/includes.md) has the rules.
 
 - Each file counts once, however many includes reach it.
 - An include resolves only among the files given to `load`, never on disk, and cannot climb above the set.
+- A cycle that no starting file reaches is still an error for the set.
+- `..` is worked out from the path alone: `gone/../part.journal` is read, where hledger refuses it if there is no
+  `gone` directory.
+- A Beancount include error is on the directive's line; the reference names no line of a file.
 - An hledger file that includes itself by name is `include-cycle`; hledger skips the line.
 - Beancount wildcard matches follow the order of the supplied files.
 - Two Beancount inputs with one normalised path and different contents are `include-conflict`.
@@ -129,7 +139,6 @@ For includes; [spec/includes.md](spec/includes.md) has the rules.
 
 - Beancount: a `\r` alone at the very end of a file is ignored. It was a `parse-error`, and the ledger came back
   empty.
-
 - Beancount: a comment at the margin that starts with `!`, `&`, `?`, `%` or `:` is skipped on the first line of a
   file and on a last line without a newline, as `bean-check` skips it. It was a `parse-error`, and the ledger came
   back empty. A `:` comment with an odd `"` on the first line was worse: the ledger came back empty with no finding

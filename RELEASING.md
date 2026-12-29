@@ -34,8 +34,9 @@ owner's explicit yes for that release; an agent may run them once it has it.
       2026-10-26. ledgermill 0.4.0 pins booking 0.10.7, which changed after 0.10.6 (on crates.io since
       2026-12-02): 0.10.7 must be on crates.io, published from the pinned commit, before
       `ledgermill` 0.4.0. Check before a release: `cargo publish -p ledgermill --dry-run` fails while
-      a pinned version is not on crates.io, or when a pinned fork commit is newer than its published
-      version. A published version can't be replaced: bump the
+      a pinned version is not on crates.io. It can also fail to build when the pinned commit has code
+      that ledgermill uses and the published version lacks, but a pass does not prove that the published
+      crate matches the pinned commit. A published version can't be replaced: bump the
       fork's version, publish it, then pin the new commit and its exact version (`=X.Y.Z`) in
       `crates/ledgermill/Cargo.toml`;
    3. `cargo publish -p ledgermill`;
