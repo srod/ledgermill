@@ -28,7 +28,8 @@
 // set is compared as several ledgers (README, "Several ledgers"). A FAIL prints the files in manifest order; `--save DIR` writes them
 // as `multi-SEED-N-I.beancount|journal` (I is the position in the manifest) with a `multi-SEED-N.txt` that names the questions.
 // Then COUNT hledger include trees, alone or next to Beancount files (includes-fuzz.ts); `--save DIR` writes each as the
-// directory `tree-SEED-N`, which `real.ts` takes.
+// directory `tree-SEED-N`, which `real.ts` takes. Last, one set per 5 of COUNT that holds both an hledger tree and a Beancount one
+// (mixed-tree-fuzz.ts); a failing one is the directory `mixed-SEED-N`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +54,7 @@ import {
 import { fuzzBeanTrees } from "./bean-tree-fuzz.ts";
 import { bookingFuzzer } from "./booking.ts";
 import { fuzzTrees } from "./includes-fuzz.ts";
+import { fuzzMixedTrees } from "./mixed-tree-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
 import { rng } from "./rng.ts";
 
@@ -1401,4 +1403,9 @@ if (multi) {
   });
   await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions });
   await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
+  const mixedQuestions = (rand: () => number) => ({
+    queries: Array.from({ length: 1 + Math.floor(rand() * 2) }, () => randomQuery(MULTI_COMMODITIES, rand)),
+    holdings: [null, randomQuery(MULTI_COMMODITIES, rand).date].map((end) => ({ end, commodity: randomQuery(MULTI_COMMODITIES, rand).commodity })),
+  });
+  await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions: mixedQuestions });
 }

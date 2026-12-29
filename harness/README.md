@@ -517,7 +517,13 @@ transactions and postings. They compare booked lots, prices in reference order, 
 and the EUR cost, value, and holdings of accepted trees. A FIFO sale distinguishes a sibling's
 lot from a grandchild's lot on a tied date and line. Explicit include controls force both wildcard
 orders without moving dated entries. Repeat and shared-target controls blank only redundant
-includes. The mixed case checks each format separately, then checks the merged Wasm result.
+includes.
+
+The `mixed-` cases hold an hledger include tree and a Beancount one in one set (`mixed-include-cases.ts`
+and `mixed-order`). They check each format separately, then the merged Wasm result: the two ledgers' own
+lists merged by date and manifest position, their shared holdings summed, and the whole set against the
+merged references. Broken ones have a missing target, an escape or a cycle on one side and a valid tree
+on the other: the set gives the broken side's finding and no other.
 
 The summary counts whole trees, not individual queries. An unexpected finding, row, order, value,
 missing tool, timeout, malformed output, or wrapper report of stripped output fails the tree.
@@ -531,7 +537,15 @@ separately. A failure prints the complete case. `--save DIR` saves failed trees 
 `DIR/bean-tree-SEED-INDEX/` with files under `set/` and `reference/`, and metadata for each control.
 `--keep` also saves passing trees in the temporary run directory.
 
-`real.ts` replays saved hledger trees only. For a Beancount tree, use the seed and index from
+Last, `--multi` compares sets that hold both kinds of include tree (`mixed-tree-fuzz.ts`), one per five
+of N, rounded up (N = 60 gives 12; set K of a seed is the same whatever N is). Each holds a valid
+hledger tree from `includes-fuzz.ts` and a Beancount tree from `bean-tree-fuzz.ts`, moved to the same days
+and sharing a cash account, between each other in one manifest. Each is compared with the references per
+ledger, merged ("Several ledgers"). They have random streams of their own, and the summary counts the sets
+compared in full and the hledger trees drawn again because they were invalid. `--save DIR` writes a failing
+set as `DIR/mixed-SEED-K/`, which `real.ts` takes.
+
+`real.ts` replays saved hledger trees and mixed sets, not Beancount trees. For a Beancount tree, use the seed and index from
 its directory name to regenerate the case and its control. For example, for `bean-tree-23-2`:
 
 ```sh
