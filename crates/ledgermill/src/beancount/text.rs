@@ -269,7 +269,7 @@ pub(super) struct Prescan<'a> {
 pub(super) fn prescan(text: &str) -> Prescan<'_> {
     let mut includes = Vec::new();
     let mut out = Vec::new();
-    let mut asked: Vec<Plugin> = Vec::new();
+    let mut asked = plugins::Schedule::default();
     let mut roots = Roots::new();
     let mut bad_root_names = Vec::new();
     let bom = text.starts_with('\u{feff}');
@@ -303,18 +303,8 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
                 PluginLine::Named { module, config } => {
                     match plugins::named(module).filter(|_| !config) {
                         Some(supported) => {
-                            // Past its limit the ledger is refused, so the list stops growing.
-                            let past = supported.limit.as_ref().is_some_and(|limit| {
-                                plugins::lines_of(&asked, supported.plugin) > limit.lines
-                            });
-                            if !past && !(supported.once && asked.contains(&supported.plugin)) {
-                                asked.push(supported.plugin);
-                            }
-                            if let Some(limit) = &supported.limit
-                                && !past
-                                && plugins::lines_of(&asked, supported.plugin) > limit.lines
-                            {
-                                out.push(unsupported(limit.construct));
+                            if let Some(construct) = asked.record(supported) {
+                                out.push(unsupported(construct));
                             }
                         }
                         None => out.push(refuse(Diagnostic::UnsupportedPlugin {
@@ -362,7 +352,7 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
     Prescan {
         includes,
         refusals: out,
-        plugins: asked,
+        plugins: asked.plugins,
         roots,
         bad_root_names,
     }

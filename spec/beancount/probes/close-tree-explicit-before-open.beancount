@@ -1,0 +1,12 @@
+plugin "beancount.plugins.close_tree"
+2026-02-01 close Assets:Annex
+2026-02-02 close Assets:Annex
+2026-02-03 open Assets:Annex
+2026-02-03 open Equity:Seed
+2026-02-04 * "Reserve"
+  Assets:Annex  1 USD
+  Equity:Seed
+2026-02-06 close Assets:Annex
+2026-02-07 * "Restock"
+  Assets:Annex  1 USD
+  Equity:Seed
