@@ -66,10 +66,7 @@ fn offenses(ledger: &Ledger) -> Vec<(&str, u32, &str)> {
 #[test]
 fn directive_use_excludes_balances_and_only_reads_typed_custom_arguments() {
     let name = "leafonly-directives.beancount";
-    let journal = probe("leafonly-directives").replace(
-        "custom \"account-argument\" Assets:Custom",
-        "custom \"account-argument\" \"Assets:CustomMetadata\" Assets:Custom",
-    );
+    let journal = probe("leafonly-directives");
     let loaded = load(&[file(name, &journal)]);
     assert_eq!(
         offenses(&loaded),
@@ -266,27 +263,20 @@ fn the_257th_plugin_line_refuses_the_ledger() {
 
 #[test]
 fn chooses_the_first_open_by_date_then_line_then_include_order() {
-    let root = concat!(
-        "plugin \"beancount.plugins.leafonly\"\n",
-        "include \"z-first.beancount\"\ninclude \"a-second.beancount\"\n\n",
-        "2026-01-01 open Assets:Tie:Child\n2026-01-01 open Assets:Line:Child\n2026-01-01 open Assets:Date:Child\n",
-        "2026-01-03 note Assets:Tie \"used\"\n2026-01-03 note Assets:Line \"used\"\n2026-01-03 note Assets:Date \"used\"\n",
-    );
-    let z =
-        "2026-01-01 open Assets:Tie\n2026-01-02 open Assets:Date\n\n2026-01-01 open Assets:Line\n";
-    let a =
-        "2026-01-01 open Assets:Tie\n2026-01-01 open Assets:Line\n\n2026-01-01 open Assets:Date\n";
-    let loaded = load(&[
-        file("a-second.beancount", a),
-        file("z-first.beancount", z),
-        file("root.beancount", root),
-    ]);
+    let input = |name: &str| {
+        let stem = format!("leafonly-tie-{name}");
+        file(
+            &format!("{stem}.beancount"),
+            &probe(&format!("several-files/{stem}")),
+        )
+    };
+    let loaded = load(&[input("a-second"), input("z-first"), input("root")]);
     assert_eq!(
         offenses(&loaded),
         [
-            ("a-second.beancount", 4, "Assets:Date"),
-            ("a-second.beancount", 2, "Assets:Line"),
-            ("z-first.beancount", 1, "Assets:Tie"),
+            ("leafonly-tie-a-second.beancount", 4, "Assets:Date"),
+            ("leafonly-tie-a-second.beancount", 2, "Assets:Line"),
+            ("leafonly-tie-z-first.beancount", 1, "Assets:Tie"),
         ]
     );
 }

@@ -24,7 +24,7 @@ These references count as direct use when they name the parent itself:
 | Booked transaction posting | `open` |
 | `close`, `note`, `document` | `balance` |
 | `pad`, both target and source, even if it makes no padding transaction | An account value in metadata |
-| Account argument in a `custom` directive | |
+| Account argument in a `custom` directive | A quoted string that looks like an account in `custom` |
 
 A parent used only in a transaction rejected by booking did not produce a leafonly error in the two-elided-postings
 probe. A parent used in a transaction retained despite a later imbalance did produce one.
@@ -55,7 +55,11 @@ order. The ranking includes explicit opens, even unused ones, but not a name use
 In `leafonly-generated-lines`, `Assets:AAA` and `Assets:BBB` count and `Assets:CCC` does not. The sibling
 `Assets:Z-Other` ranks before `Assets:Z:Below` but its error comes after it.
 
-## Probes and output
+## Probes
+
+The journals are in `probes/leafonly*`, `probes/several-files/leafonly*`, and `probes/refused/leafonly-config.beancount`.
+
+## Command
 
 From the repository root:
 
@@ -69,6 +73,8 @@ For the full output including the entry attached to each error, run:
 ```sh
 spec/beancount/run-ref.sh bean-check spec/beancount/probes/leafonly.beancount
 ```
+
+## Output
 
 The script prints these diagnostics for `leafonly.beancount`:
 
@@ -101,9 +107,13 @@ stderr. Blanking the plugin line makes `bean-check` accept the journal. Both ver
 entries (24) and postings (18), including the repeated `Assets:Zulu` postings. The directives probe still produces
 the two `P` postings `Assets:PadTarget 8 USD` and `Equity:PadSource -8 USD`.
 
-Run `spec/beancount/run-ref.sh bean-check root.beancount` on the three-file journal in
-`chooses_the_first_open_by_date_then_line_then_include_order` in the public API tests. The leafonly errors point to
-`a-second.beancount:4` for `Assets:Date` (earlier date), `a-second.beancount:2` for `Assets:Line` (lower line), and
-`z-first.beancount:1` for `Assets:Tie` (first include), in that order.
+In `several-files/leafonly-tie-root.beancount`, the earlier date wins for `Assets:Date`, the lower line for
+`Assets:Line`, and the first include for `Assets:Tie`. The plugin reports these errors before the duplicate opens:
+
+```text
+leafonly-tie-a-second.beancount:4: Non-leaf account 'Assets:Date' has postings on it
+leafonly-tie-a-second.beancount:2: Non-leaf account 'Assets:Line' has postings on it
+leafonly-tie-z-first.beancount:1: Non-leaf account 'Assets:Tie' has postings on it
+```
 
 Not probed: interactions with plugins other than `auto_accounts` and `noduplicates`.

@@ -58,7 +58,7 @@ corpus runners. Run `spec/hledger/show-includes.sh` and `spec/beancount/show-inc
   `beancount/show-sellgains.sh` prints the errors of a journal, one line each (the transaction a copy of it is cut), and with `-d` whether the postings `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the sellgains note uses it).
   `beancount/show-check-commodity.sh` prints the errors of a journal one line each, and with `-d` whether what `bean-query` lists changed when the `plugin` lines were blanked; `-r` reads several files as one ledger (the check-commodity note uses it).
   `beancount/show-unique-prices.sh` prints the errors of a journal, the entries each error of the loader holds, the prices table and the line of each price entry, and with `-d` whether what `bean-query` lists changed when the `unique_prices` lines were blanked; `-r` reads several files as one ledger (the unique-prices note uses it).
-  `beancount/show-leafonly.sh` prints the leafonly probe verdicts and diagnostic headers, including the two include trees.
+  `beancount/show-leafonly.sh` prints the leafonly probe verdicts and diagnostic headers, including the three leafonly include trees.
   `beancount/verdicts.sh` prints bean-check's verdict and first error for every journal of the corpus, as a table; `--write` puts it into the check-verdicts note, and `--check` (run by CI) fails when a journal has no row there.
   `beancount/show-format.sh` prints what `bean-format` changes (a ruler, then the changed lines with their numbers), `beancount/format-same.sh` says whether it
   only moved whitespace and kept the ledger, and `beancount/format-model.py` is our model of it, checked against it on random journals (the format note uses all three).

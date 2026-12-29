@@ -795,10 +795,8 @@ function beanJournal(): { text: string; used: string[] } {
 }
 
 // ───────────── Beancount built-in plugins ─────────────
-// leafonly gets its own stream and is added after generation, so existing journals and queries keep their draws.
-// Each journal switches `implicit_prices`, `auto_accounts`, `noduplicates`, `sellgains` and `check_commodity` on now and then. Only these module names, never a configuration
-// string (the reference fails to apply the plugin with one, and ledgermill refuses it) and never another plugin. Its own stream,
-// so that the journals a seed gives stay the same apart from these lines.
+// Use only supported plugins without configuration strings. Separate streams keep plugin choices
+// from changing the journal entries and queries generated for a seed.
 const rg = rng(seed ^ 0x7a3b19d5);
 const gint = (n: number) => Math.floor(rg() * n);
 const gchance = (p: number) => rg() < p;
@@ -817,7 +815,7 @@ const uchance = (p: number) => ru() < p;
 const upick = <T>(xs: readonly T[]): T => xs[uint(xs.length)] as T;
 const UNIQUE_PRICES = 'plugin "beancount.plugins.unique_prices"';
 const LEAFONLY = 'plugin "beancount.plugins.leafonly"';
-const rl = rng(seed ^ 0x3c6ef372);
+const rl = rng(seed ^ 0xa739b6d1);
 const leafInt = (n: number) => Math.floor(rl() * n);
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {

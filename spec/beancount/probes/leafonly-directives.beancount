@@ -26,7 +26,7 @@ plugin "beancount.plugins.leafonly"
 2026-01-05 balance Assets:PadTarget 8 USD
 2026-01-06 document Assets:Document "leafonly-directives.beancount"
 2026-01-07 close Assets:Close
-2026-01-08 custom "account-argument" Assets:Custom
+2026-01-08 custom "account-argument" "Assets:CustomMetadata" Assets:Custom
 2026-01-09 note Equity:Offset "An account in metadata"
   related: Assets:CustomMetadata
 2026-01-10 pad Assets:UnusedPad Equity:Offset

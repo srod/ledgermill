@@ -1,0 +1,10 @@
+plugin "beancount.plugins.leafonly"
+include "leafonly-tie-z-first.beancount"
+include "leafonly-tie-a-second.beancount"
+
+2026-01-01 open Assets:Tie:Child
+2026-01-01 open Assets:Line:Child
+2026-01-01 open Assets:Date:Child
+2026-01-03 note Assets:Tie "used"
+2026-01-03 note Assets:Line "used"
+2026-01-03 note Assets:Date "used"

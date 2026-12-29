@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-574 journals: 243 accepted, 330 rejected, 1 crashed.
+577 journals: 245 accepted, 331 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -548,6 +548,9 @@ How to read it:
 | `spec/beancount/probes/several-files/leafonly-included.beancount` | accepts | |
 | `spec/beancount/probes/several-files/leafonly-root-off.beancount` | accepts | |
 | `spec/beancount/probes/several-files/leafonly-root.beancount` | rejects | `leafonly-included.beancount:3: Non-leaf account 'Assets:Other' has postings on it` |
+| `spec/beancount/probes/several-files/leafonly-tie-a-second.beancount` | accepts | |
+| `spec/beancount/probes/several-files/leafonly-tie-root.beancount` | rejects | `leafonly-tie-a-second.beancount:4: Non-leaf account 'Assets:Date' has postings on it` |
+| `spec/beancount/probes/several-files/leafonly-tie-z-first.beancount` | accepts | |
 | `spec/beancount/probes/several-files/lots-a.beancount` | rejects | `lots-a.beancount:14: Ambiguous matches for "-1 STOCK {}": 1 STOCK {10 EUR, 2026-01-02}, 1 STOCK {20 EUR, 2026-01-03}` |
 | `spec/beancount/probes/several-files/noduplicates-a.beancount` | rejects | `noduplicates-a.beancount:14: Duplicate entry: ...` |
 | `spec/beancount/probes/several-files/noduplicates-b.beancount` | rejects | `noduplicates-b.beancount:3: Invalid reference to unknown account 'Assets:A'` |

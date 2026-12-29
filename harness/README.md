@@ -525,8 +525,8 @@ lot from a grandchild's lot on a tied date and line. Explicit include controls f
 orders without moving dated entries. Repeat and shared-target controls blank only redundant
 includes.
 
-`bun harness/compare.ts --only leafonly` runs the single-file probes and both unchanged
-`several-files/leafonly-root*` include trees. The tree cases check every diagnostic header and Wasm finding in
+`bun harness/compare.ts --only leafonly` runs the single-file probes and three include trees:
+`several-files/leafonly-root*` and `several-files/leafonly-tie-root.beancount`. The tree cases check every diagnostic header and Wasm finding in
 order, plus the surviving transactions and postings. They distinguish enabling the plugin in the root from
 declaring it only in its included file.
 
