@@ -117,18 +117,18 @@ fn posting(
     found: &Expressions,
 ) -> Result<RawPosting, Unsupported> {
     let units = match p.amount() {
-        Some(value) => Some(literal(value.item(), found).ok_or(Unsupported::NumberExpression)?),
+        Some(value) => Some(literal(value.item(), found).ok_or(Unsupported::NUMBER_EXPRESSION)?),
         None => None,
     };
     let cost = match p.cost_spec() {
         Some(spec) => {
             let spec = spec.item();
             let per_unit = match spec.per_unit() {
-                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NumberExpression)?),
+                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NUMBER_EXPRESSION)?),
                 None => None,
             };
             let total = match spec.total() {
-                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NumberExpression)?),
+                Some(v) => Some(literal(v.item(), found).ok_or(Unsupported::NUMBER_EXPRESSION)?),
                 None => None,
             };
             Some(RawCost {
@@ -152,7 +152,7 @@ fn posting(
             parser::PriceSpec::CurrencyAmount(s, currency) => {
                 let (value, total) = scoped(s);
                 RawPrice {
-                    number: Some(literal(value, found).ok_or(Unsupported::NumberExpression)?),
+                    number: Some(literal(value, found).ok_or(Unsupported::NUMBER_EXPRESSION)?),
                     total,
                     currency: Some(owned(currency)),
                 }
@@ -160,7 +160,7 @@ fn posting(
             parser::PriceSpec::BareAmount(s) => {
                 let (value, total) = scoped(s);
                 RawPrice {
-                    number: Some(literal(value, found).ok_or(Unsupported::NumberExpression)?),
+                    number: Some(literal(value, found).ok_or(Unsupported::NUMBER_EXPRESSION)?),
                     total,
                     currency: None,
                 }
@@ -759,7 +759,7 @@ pub(super) fn read(
         .collect();
     items.extend(found.unsupported.iter().map(|&line| Item::Refused {
         line,
-        construct: Unsupported::NumberExpression,
+        construct: Unsupported::NUMBER_EXPRESSION,
     }));
     // By value: each directive is freed once converted, so the parse result and the items are
     // never both whole in memory (that was the peak on a big ledger).
@@ -864,7 +864,7 @@ pub(super) fn read(
                     }),
                     None => items.push(Item::Refused {
                         line,
-                        construct: Unsupported::NumberExpression,
+                        construct: Unsupported::NUMBER_EXPRESSION,
                     }),
                 }
             }
@@ -908,7 +908,7 @@ pub(super) fn read(
                     }),
                     None => items.push(Item::Refused {
                         line,
-                        construct: Unsupported::NumberExpression,
+                        construct: Unsupported::NUMBER_EXPRESSION,
                     }),
                 }
             }

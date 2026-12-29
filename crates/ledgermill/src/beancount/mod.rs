@@ -441,7 +441,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     .any(|p| p.cost.as_ref().is_some_and(|c| c.merge))
                 {
                     refused = true;
-                    let refusal = Diagnostic::unsupported(Unsupported::CostMerge);
+                    let refusal = Diagnostic::unsupported(Unsupported::COST_MERGE);
                     findings.push(refusal.at(&file.name, tx.line, None));
                     continue;
                 }
@@ -471,7 +471,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                             }
                             BookFailure::TooPrecise => {
                                 refused = true;
-                                let construct = Unsupported::NumberTooPrecise;
+                                let construct = Unsupported::NUMBER_TOO_PRECISE;
                                 let refusal = Diagnostic::unsupported(construct);
                                 findings.push(refusal.at(&file.name, tx.line, None));
                                 continue;
@@ -599,7 +599,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .checked_div(duplicate_runs)
             .unwrap_or(0);
         let Some(duplicates) = noduplicates::find(compared, per_run) else {
-            let construct = Unsupported::NoDuplicatesLimit;
+            let construct = Unsupported::NO_DUPLICATES_LIMIT;
             return too_many(manifest, root_name, findings, construct, root_names);
         };
         duplicate_findings = duplicates
@@ -624,7 +624,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             manifest,
             root_name,
             findings,
-            Unsupported::SellGainsLimit,
+            Unsupported::SELL_GAINS_LIMIT,
             root_names,
         );
     }
@@ -645,7 +645,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         }
         let missing = uses.missing();
         if missing.len().saturating_mul(commodity_runs) > plugins::MAX_FINDINGS {
-            let construct = Unsupported::CheckCommodityLimit;
+            let construct = Unsupported::CHECK_COMMODITY_LIMIT;
             return too_many(manifest, root_name, findings, construct, root_names);
         }
         // No file of the journal holds these, as in the reference.
@@ -695,7 +695,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         Some(run) => match run.repeated(implicit_runs) {
             Some(implied) => implied,
             None => {
-                let construct = Unsupported::ImplicitPricesLimit;
+                let construct = Unsupported::IMPLICIT_PRICES_LIMIT;
                 return too_many(manifest, root_name, findings, construct, root_names);
             }
         },

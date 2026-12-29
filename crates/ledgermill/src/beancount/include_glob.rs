@@ -93,7 +93,7 @@ fn name_matches(atoms: &[Atom], name: &str, budget: &mut usize) -> Parsed<bool> 
     let (mut token, mut at) = (0, 0);
     let mut star = None;
     loop {
-        charge(budget, 1, Unsupported::IncludeLimit)?;
+        charge(budget, 1, Unsupported::INCLUDE_LIMIT)?;
         match (atoms.get(token), chars.get(at)) {
             (None, None) => return Ok(true),
             (Some(Atom::Star), _) => {
@@ -106,7 +106,7 @@ fn name_matches(atoms: &[Atom], name: &str, budget: &mut usize) -> Parsed<bool> 
                     Atom::Char(value) => value == c,
                     Atom::Any => true,
                     Atom::Class { negated, ranges } => {
-                        charge(budget, ranges.len(), Unsupported::IncludeLimit)?;
+                        charge(budget, ranges.len(), Unsupported::INCLUDE_LIMIT)?;
                         ranges.iter().any(|range| range.contains(c)) != *negated
                     }
                     Atom::Star => false,
@@ -141,7 +141,7 @@ pub(super) fn matches(pattern: &[Component<'_>], path: &str, budget: &mut usize)
     let mut matched = vec![false; parts.len() + 1];
     matched[0] = true;
     for component in pattern {
-        charge(budget, parts.len(), Unsupported::IncludeLimit)?;
+        charge(budget, parts.len(), Unsupported::INCLUDE_LIMIT)?;
         if matches!(component, Component::Directories) {
             for (at, part) in parts.iter().enumerate() {
                 if matched[at] && !part.starts_with('.') {
@@ -157,7 +157,7 @@ pub(super) fn matches(pattern: &[Component<'_>], path: &str, budget: &mut usize)
                         charge(
                             budget,
                             name.len().min(part.len()),
-                            Unsupported::IncludeLimit,
+                            Unsupported::INCLUDE_LIMIT,
                         )?;
                         name == part
                     }
@@ -165,7 +165,7 @@ pub(super) fn matches(pattern: &[Component<'_>], path: &str, budget: &mut usize)
                         if part.starts_with('.') && !dot {
                             false
                         } else {
-                            charge(budget, part.len(), Unsupported::IncludeLimit)?;
+                            charge(budget, part.len(), Unsupported::INCLUDE_LIMIT)?;
                             name_matches(atoms, part, budget)?
                         }
                     }

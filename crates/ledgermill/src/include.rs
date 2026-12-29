@@ -135,9 +135,9 @@ pub(crate) fn normalise(path: &str) -> String {
 fn refused_extension(path: &str) -> Option<Unsupported> {
     let (_, extension) = path.rsplit_once('.')?;
     match extension.to_ascii_lowercase().as_str() {
-        "timeclock" => Some(Unsupported::Timeclock),
-        "timedot" => Some(Unsupported::Timedot),
-        "csv" | "tsv" | "ssv" | "rules" => Some(Unsupported::Csv),
+        "timeclock" => Some(Unsupported::TIMECLOCK),
+        "timedot" => Some(Unsupported::TIMEDOT),
+        "csv" | "tsv" | "ssv" | "rules" => Some(Unsupported::CSV),
         _ => None,
     }
 }
@@ -146,9 +146,9 @@ fn refused_extension(path: &str) -> Option<Unsupported> {
 fn prefix_format(prefix: &str) -> Option<Option<Unsupported>> {
     match prefix {
         "journal" => Some(None),
-        "csv" | "tsv" | "ssv" | "rules" => Some(Some(Unsupported::Csv)),
-        "timeclock" => Some(Some(Unsupported::Timeclock)),
-        "timedot" => Some(Some(Unsupported::Timedot)),
+        "csv" | "tsv" | "ssv" | "rules" => Some(Some(Unsupported::CSV)),
+        "timeclock" => Some(Some(Unsupported::TIMECLOCK)),
+        "timedot" => Some(Some(Unsupported::TIMEDOT)),
         _ => None,
     }
 }
@@ -277,7 +277,7 @@ impl<'a> Paths<'a> {
     ) -> Resolved {
         let Search { base, segments } = Search::new(self, from, path)?;
         // Finding where the directory's files start compares its path.
-        charge(budget, base.len(), Unsupported::IncludeLimit)?;
+        charge(budget, base.len(), Unsupported::INCLUDE_LIMIT)?;
         let deep = segments.iter().any(|s| matches!(s, Segment::AnyDirs));
         let sorted = self.sorted();
         let first = sorted.partition_point(|&file| self.names[file].as_str() < base);
@@ -288,7 +288,7 @@ impl<'a> Paths<'a> {
             let Some(below) = name.strip_prefix(base) else {
                 break;
             };
-            charge(budget, name.len() + 1, Unsupported::IncludeLimit)?;
+            charge(budget, name.len() + 1, Unsupported::INCLUDE_LIMIT)?;
             // An absolute path is not below the directory of a relative one.
             if below.starts_with('/') {
                 continue;
@@ -313,7 +313,7 @@ impl<'a> Paths<'a> {
     }
 }
 
-const REFUSED: Failure = Failure::Problem(Problem::Unsupported(Unsupported::IncludePattern));
+const REFUSED: Failure = Failure::Problem(Problem::Unsupported(Unsupported::INCLUDE_PATTERN));
 
 /// Where a wildcard looks, and what the paths below have to match.
 struct Search<'a> {

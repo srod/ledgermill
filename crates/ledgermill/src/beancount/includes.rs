@@ -163,7 +163,7 @@ impl<'a> Paths<'a> {
         charge(
             budget,
             own.len().saturating_add(path.len()),
-            Unsupported::IncludeLimit,
+            Unsupported::INCLUDE_LIMIT,
         )?;
         let mut parts = directory(own);
         let mut given_directory = parts.len();
@@ -230,7 +230,7 @@ impl<'a> Paths<'a> {
             charge(
                 budget,
                 name.len().saturating_add(1),
-                Unsupported::IncludeLimit,
+                Unsupported::INCLUDE_LIMIT,
             )?;
             if include_glob::matches(pattern, remainder, budget)? {
                 if name == own {
@@ -288,7 +288,7 @@ pub(super) fn discovery_order(
                 }
                 Err(failure) => {
                     findings.push(directive.failure(files[from], failure));
-                    if failure == Failure::Problem(Problem::Unsupported(Unsupported::IncludeLimit))
+                    if failure == Failure::Problem(Problem::Unsupported(Unsupported::INCLUDE_LIMIT))
                     {
                         return Err(Rejected {
                             root: None,

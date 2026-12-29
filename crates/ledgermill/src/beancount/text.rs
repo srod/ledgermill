@@ -344,18 +344,18 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
         } else if raw.starts_with([' ', '\t']) {
             let code = code_of(raw, was_in_string);
             if longest_number(&code) > MAX_NUMBER_CHARS {
-                out.push(unsupported(Unsupported::NumberTooLarge));
+                out.push(unsupported(Unsupported::NUMBER_TOO_LARGE));
             } else if has_partial_cost(&code) {
-                out.push(unsupported(Unsupported::CostPartial));
+                out.push(unsupported(Unsupported::COST_PARTIAL));
             } else if unreadable_sign(&code) {
-                out.push(unsupported(Unsupported::NumberExpression));
+                out.push(unsupported(Unsupported::NUMBER_EXPRESSION));
             }
         } else {
             let code = code_of(raw, was_in_string);
             if longest_number(&code) > MAX_NUMBER_CHARS {
-                out.push(unsupported(Unsupported::NumberTooLarge));
+                out.push(unsupported(Unsupported::NUMBER_TOO_LARGE));
             } else if !was_in_string && is_amount_header(&code) && unreadable_sign(&code) {
-                out.push(unsupported(Unsupported::NumberExpression));
+                out.push(unsupported(Unsupported::NUMBER_EXPRESSION));
             }
         }
     }

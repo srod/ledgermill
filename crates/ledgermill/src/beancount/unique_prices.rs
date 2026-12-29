@@ -290,7 +290,7 @@ pub(super) fn findings_by_line(
         return Ok(Vec::new());
     }
     if implicit.is_some_and(|run| !run.fits(before)) {
-        return Err(Unsupported::ImplicitPricesLimit);
+        return Err(Unsupported::IMPLICIT_PRICES_LIMIT);
     }
     let mut lines_left: HashMap<usize, usize> = HashMap::default();
     for runs in &runs_before {
@@ -304,7 +304,7 @@ pub(super) fn findings_by_line(
         let limit = budget.checked_div(lines).unwrap_or(0);
         let found = walk
             .report(runs, limit)
-            .ok_or(Unsupported::UniquePricesLimit)?;
+            .ok_or(Unsupported::UNIQUE_PRICES_LIMIT)?;
         let held: usize = found.iter().map(|d| d.entries.len()).sum();
         budget = budget.saturating_sub(held.saturating_mul(lines));
         reports.insert(runs, found.iter().map(|d| to_finding(d, files)).collect());

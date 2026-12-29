@@ -158,7 +158,7 @@ impl Parents {
         let outer = self.prefix.len();
         let colon = usize::from(outer > 0);
         if outer.saturating_add(colon).saturating_add(name.len()) > MAX_ACCOUNT_LEN {
-            return Err(Problem::Unsupported(Unsupported::AccountTooLarge));
+            return Err(Problem::Unsupported(Unsupported::ACCOUNT_TOO_LARGE));
         }
         if outer > 0 {
             self.prefix.push(':');
@@ -626,7 +626,7 @@ impl<'a> TreeParser<'_, 'a> {
                 Effect::Conversion(name) => name.len(),
                 Effect::Included(_) => 0,
             };
-            charge(replay_budget, cost + 1, Unsupported::IncludeLimit)?;
+            charge(replay_budget, cost + 1, Unsupported::INCLUDE_LIMIT)?;
             match effect {
                 Effect::Mark(commodity, mark) => {
                     if marked.insert(commodity) {
@@ -686,7 +686,7 @@ impl<'a> TreeParser<'_, 'a> {
             self.report(
                 line_no,
                 None,
-                Problem::Unsupported(Unsupported::ControlCharacter),
+                Problem::Unsupported(Unsupported::CONTROL_CHARACTER),
                 None,
             );
             return State::Skipping;
@@ -723,7 +723,7 @@ impl<'a> TreeParser<'_, 'a> {
                 Verdict::Invalid => Some(Problem::Invalid(
                     "A periodic rule needs a valid period expression.",
                 )),
-                Verdict::Unsettled => Some(Problem::Unsupported(Unsupported::PeriodExpression)),
+                Verdict::Unsettled => Some(Problem::Unsupported(Unsupported::PERIOD_EXPRESSION)),
             };
             if let Some(problem) = problem {
                 self.report(line_no, None, problem, None);
@@ -932,7 +932,7 @@ impl<'a> TreeParser<'_, 'a> {
         if matches!(parsed, Alias::Regex { .. })
             && self.st.aliases.regex_count() >= MAX_REGEX_ALIASES
         {
-            return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+            return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
         }
         self.st.aliases.push(parsed);
         Ok(DirectiveBody::Plain)
@@ -1049,7 +1049,7 @@ impl<'a> TreeParser<'_, 'a> {
         // The reference tool reads what follows as a price, a lot or a label and lists it.
         cur.skip_blanks();
         if matches!(cur.peek(), Some('@' | '{' | '[' | '(')) {
-            return Err(Problem::Unsupported(Unsupported::PriceAnnotation));
+            return Err(Problem::Unsupported(Unsupported::PRICE_ANNOTATION));
         }
         let places = if price.named {
             price.quantity.places()
@@ -1175,9 +1175,9 @@ impl<'a> TreeParser<'_, 'a> {
         // costing 7 GB of copying per MB, also when what is left is between the prefix and the name.
         if self.st.parents.joined_len(name) > self.load.out.work_budget {
             return Err(Problem::Unsupported(if self.st.aliases.is_empty() {
-                Unsupported::AccountTooLarge
+                Unsupported::ACCOUNT_TOO_LARGE
             } else {
-                Unsupported::AliasTooLarge
+                Unsupported::ALIAS_TOO_LARGE
             }));
         }
         let prefixed = self.st.parents.join(name);
@@ -1188,7 +1188,7 @@ impl<'a> TreeParser<'_, 'a> {
         charge(
             &mut self.load.out.work_budget,
             full.len(),
-            Unsupported::AccountTooLarge,
+            Unsupported::ACCOUNT_TOO_LARGE,
         )?;
         Ok(full)
     }
@@ -1209,7 +1209,7 @@ impl<'a> TreeParser<'_, 'a> {
             self.report(
                 line_no,
                 None,
-                Problem::Unsupported(Unsupported::ControlCharacter),
+                Problem::Unsupported(Unsupported::CONTROL_CHARACTER),
                 None,
             );
             return Self::mark_refused(state);

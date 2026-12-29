@@ -28,7 +28,7 @@ pub(crate) fn both_ways_refusal(prices: &[PriceDirective]) -> Option<Finding> {
             Num::parse(&p.rate.quantity).is_some_and(|n| n.is_zero())
                 && pairs.contains(&(p.rate.commodity.as_str(), p.commodity.as_str()))
         })
-        .map(|p| Diagnostic::unsupported(Unsupported::PriceBothWays).at(&p.file, p.line, None))
+        .map(|p| Diagnostic::unsupported(Unsupported::PRICE_BOTH_WAYS).at(&p.file, p.line, None))
 }
 
 /// The rates the `price` directives make: for each ordered pair, its entries in the order of the

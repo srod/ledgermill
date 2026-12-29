@@ -134,7 +134,7 @@ pub(crate) fn parse_date(cur: &mut Cursor, year: Option<u32>) -> Parsed<Date> {
         Some(year) => year,
         // 2000 is a leap year: a date wrong in 2000 is wrong in every year.
         None if !valid(2000, month, day) => return invalid("This is not a valid date."),
-        None => return Err(Problem::Unsupported(Unsupported::DateWithoutYear)),
+        None => return Err(Problem::Unsupported(Unsupported::DATE_WITHOUT_YEAR)),
     };
     if !valid(year, month, day) {
         return invalid("This is not a valid date.");
@@ -168,7 +168,7 @@ pub(crate) fn check_date(cur: &mut Cursor, source: YearSource) -> Parsed<Option<
         (None, _) if !valid(2000, month, day) => return invalid("This is not a valid date."),
         // 29 February is right in some years only, and the current one is not read.
         (None, YearSource::Current) if (month, day) == (2, 29) => {
-            return Err(Problem::Unsupported(Unsupported::DateWithoutYear));
+            return Err(Problem::Unsupported(Unsupported::DATE_WITHOUT_YEAR));
         }
         (None, YearSource::Current) => return Ok(None),
         (None, YearSource::Missing) => return invalid("This date has no year to take."),

@@ -121,7 +121,9 @@ impl Graph {
                 PathRate::Found(rate) => Some(rate),
                 PathRate::None => None,
                 PathRate::TooLarge => {
-                    return Err(Diagnostic::unsupported(Unsupported::PricePathTooLarge).unlocated());
+                    return Err(
+                        Diagnostic::unsupported(Unsupported::PRICE_PATH_TOO_LARGE).unlocated()
+                    );
                 }
             };
             rates.insert(from.to_string(), resolved);

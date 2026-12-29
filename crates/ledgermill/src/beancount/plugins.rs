@@ -51,7 +51,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: Unsupported::CheckCommodityLimit,
+            construct: Unsupported::CHECK_COMMODITY_LIMIT,
         }),
     },
     Supported {
@@ -60,7 +60,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: Unsupported::ImplicitPricesLimit,
+            construct: Unsupported::IMPLICIT_PRICES_LIMIT,
         }),
     },
     Supported {
@@ -69,7 +69,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: Unsupported::NoDuplicatesLimit,
+            construct: Unsupported::NO_DUPLICATES_LIMIT,
         }),
     },
     Supported {
@@ -78,7 +78,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: Unsupported::SellGainsLimit,
+            construct: Unsupported::SELL_GAINS_LIMIT,
         }),
     },
     Supported {
@@ -87,7 +87,7 @@ pub(super) const SUPPORTED: &[Supported] = &[
         once: false,
         limit: Some(Limit {
             lines: 256,
-            construct: Unsupported::UniquePricesLimit,
+            construct: Unsupported::UNIQUE_PRICES_LIMIT,
         }),
     },
 ];
