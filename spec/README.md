@@ -272,7 +272,7 @@ is the first supplied spelling. The Beancount ledger is refused.
 - `implicit-prices-limit`: more than 256 `implicit_prices` plugin lines, or more than 1,000,000 price entries
   from them;
 - `check-commodity-limit`: more than 256 `check_commodity` plugin lines, or more than 1,000,000 errors from them;
-- `leafonly-limit`: more than 256 `leafonly` plugin lines in the root, or more than 1,000,000 findings from those runs;
+- `leafonly-limit`: more than 256 `leafonly` plugin lines in one file, or more than 1,000,000 findings from the root's runs;
 - `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
 - `sellgains-limit`: more than 256 `sellgains` plugin lines, or more than 1,000,000 errors from them;
 - `unique-prices-limit`: more than 256 `unique_prices` plugin lines, or errors that hold more than 1,000,000 price entries in all (each line copies the entries of its errors);

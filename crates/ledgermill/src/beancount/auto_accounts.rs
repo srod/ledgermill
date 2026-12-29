@@ -2,82 +2,114 @@
 //! none (spec/beancount/auto-accounts.md).
 
 use super::check::Kept;
-use super::plain::{Day, Item};
-use std::collections::{BTreeMap, HashSet};
+use super::plain::{Day, Item, Read};
+use foldhash::HashMap;
 
 /// The module name that turns the plugin on.
 pub(super) const MODULE: &str = "beancount.plugins.auto_accounts";
 
-/// Note a use of `account` on `date`, keeping the earliest.
-fn used<'a>(first_use: &mut BTreeMap<&'a str, Day>, account: &'a str, date: Day) {
-    first_use
-        .entry(account)
-        .and_modify(|first| *first = (*first).min(date))
-        .or_insert(date);
+/// The location of an account's first written or generated open.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Open {
+    Written { date: Day, line: u32, file: usize },
+    Generated(u32),
 }
 
-/// Account uses from directives (apart from transactions, which must be booked first).
-pub(super) fn uses_in(item: &Item) -> impl Iterator<Item = (&str, Day)> {
-    let (first, second) = match item {
-        Item::Pad {
-            date,
-            account,
-            source,
-            ..
-        } => (
-            Some((account.as_str(), *date)),
-            Some((source.as_str(), *date)),
-        ),
-        Item::Balance { date, account, .. }
-        | Item::Note { date, account, .. }
-        | Item::Document { date, account, .. }
-        | Item::Close { date, account, .. } => (Some((account.as_str(), *date)), None),
-        Item::Open { .. }
-        | Item::Commodity { .. }
-        | Item::Price { .. }
-        | Item::Transaction(_)
-        | Item::Refused { .. } => (None, None),
-    };
-    first.into_iter().chain(second)
+/// An account named before padding, as seen by both account plugins.
+#[derive(Default)]
+pub(super) struct Account {
+    /// The earliest written open, or the generated open if there was none.
+    pub(super) open: Option<Open>,
+    /// Whether a non-leaf account warrants a finding in `leafonly`.
+    pub(super) directly_used: bool,
+    /// Balances count here, but custom account arguments do not.
+    first_use: Option<Day>,
 }
 
-/// The directive passed to the checks; the plugin's diagnostic rank is not a journal line.
-pub(super) fn open(account: &str, date: Day) -> Item {
-    Item::Open {
-        date,
-        line: 0,
-        account: account.to_owned(),
-        currencies: vec![],
-        method: None,
+impl Account {
+    fn used(&mut self, date: Day, directly: bool) {
+        self.first_use = Some(self.first_use.map_or(date, |first| first.min(date)));
+        self.directly_used |= directly;
     }
 }
 
-/// The `open` directives the plugin adds, each on the day its account is first used. A use is a
-/// posting of a transaction booking kept (one it rejected is not seen), either account of a `pad`,
-/// and a `balance`, `note`, `document` or `close`. An account with an `open` anywhere in the files
-/// is left alone, even if the `open` comes late: the error that follows is the reference's own.
-pub(super) fn opens(files: &[&[Item]], kept: &[Kept]) -> Vec<Item> {
-    let mut first_use: BTreeMap<&str, Day> = BTreeMap::new();
-    let mut declared: HashSet<&str> = HashSet::new();
-    for item in files.iter().flat_map(|items| items.iter()) {
-        if let Item::Open { account, .. } = item {
-            declared.insert(account);
+/// Index the account names borrowed from the parsed directives and kept postings.
+pub(super) fn collect<'a>(reads: &'a [Read], kept: &'a [Kept]) -> Vec<(&'a str, Account)> {
+    let mut accounts: HashMap<&str, Account> = HashMap::default();
+    for (file, read) in reads.iter().enumerate() {
+        for item in &read.items {
+            match item {
+                Item::Open {
+                    account,
+                    date,
+                    line,
+                    ..
+                } => {
+                    let entry = accounts.entry(account).or_default();
+                    let next = Open::Written {
+                        date: *date,
+                        line: *line,
+                        file,
+                    };
+                    entry.open = Some(entry.open.map_or(next, |first| first.min(next)));
+                }
+                Item::Pad {
+                    date,
+                    account,
+                    source,
+                    ..
+                } => {
+                    accounts.entry(account).or_default().used(*date, true);
+                    accounts.entry(source).or_default().used(*date, true);
+                }
+                Item::Balance { date, account, .. } => {
+                    accounts.entry(account).or_default().used(*date, false);
+                }
+                Item::Note { date, account, .. }
+                | Item::Document { date, account, .. }
+                | Item::Close { date, account, .. } => {
+                    accounts.entry(account).or_default().used(*date, true);
+                }
+                Item::Commodity { .. }
+                | Item::Price { .. }
+                | Item::Transaction(_)
+                | Item::Refused { .. } => {}
+            }
         }
-        for (account, date) in uses_in(item) {
-            used(&mut first_use, account, date);
+        for account in &read.custom_accounts {
+            accounts.entry(account).or_default().directly_used = true;
         }
     }
-    for transaction in kept {
-        for posting in &transaction.postings {
-            used(&mut first_use, &posting.account, transaction.date);
+    for tx in kept {
+        for posting in &tx.postings {
+            accounts
+                .entry(&posting.account)
+                .or_default()
+                .used(tx.date, true);
         }
     }
+    accounts.into_iter().collect()
+}
+
+/// Generate opens dated to first use, leaving existing opens alone even if dated later.
+pub(super) fn opens(accounts: &mut [(&str, Account)]) -> Vec<Item> {
+    accounts.sort_unstable_by_key(|&(account, _)| account);
+    let ranked = accounts
+        .iter_mut()
+        .filter(|(_, state)| state.open.is_some() || state.first_use.is_some());
     let mut added = Vec::new();
-    for (account, date) in first_use {
-        if declared.contains(account) {
-            continue;
+    for (rank, (account, state)) in ranked.enumerate() {
+        if let (None, Some(date)) = (state.open, state.first_use) {
+            state.open = Some(Open::Generated(u32::try_from(rank).unwrap_or(u32::MAX)));
+            added.push(Item::Open {
+                date,
+                // The diagnostic rank is not a journal line.
+                line: 0,
+                account: (*account).to_owned(),
+                currencies: vec![],
+                method: None,
+            });
         }
-        added.push(open(account, date));
     }
     added
 }

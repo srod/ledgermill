@@ -569,13 +569,14 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
     let items: Vec<&[Item]> = reads.iter().map(|read| read.items.as_slice()).collect();
-    let mut leafonly = (leafonly_runs > 0).then(|| leafonly::Index::new(&reads, &kept));
+    let mut accounts = if auto_accounts_asked || leafonly_runs > 0 {
+        auto_accounts::collect(&reads, &kept)
+    } else {
+        Vec::new()
+    };
     // The checks must see the `open` directives the plugin adds.
     let added = if auto_accounts_asked {
-        match &mut leafonly {
-            Some(index) => index.opens(),
-            None => auto_accounts::opens(&items, &kept),
-        }
+        auto_accounts::opens(&mut accounts)
     } else {
         Vec::new()
     };
@@ -590,13 +591,12 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     );
     // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
     // same again, in the order of the lines.
-    let leafonly_per_run = plugins::MAX_FINDINGS
-        .checked_div(leafonly_runs)
-        .unwrap_or(0);
-    let Some(leafonly_offenses) = leafonly.map_or_else(
-        || Some(Vec::new()),
-        |index| index.offenses(leafonly_per_run),
-    ) else {
+    let leafonly_offenses = if leafonly_runs > 0 {
+        leafonly::offenses(accounts, plugins::MAX_FINDINGS / leafonly_runs)
+    } else {
+        Some(Vec::new())
+    };
+    let Some(leafonly_offenses) = leafonly_offenses else {
         return too_many(
             manifest,
             root_name,
