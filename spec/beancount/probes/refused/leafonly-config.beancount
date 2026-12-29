@@ -1,0 +1,10 @@
+plugin "beancount.plugins.leafonly" ""
+plugin "beancount.plugins.leafonly" "unused"
+
+2026-01-01 open Assets:Main USD
+2026-01-01 open Assets:Main:Child USD
+2026-01-01 open Equity:Offset USD
+
+2026-01-02 * "Otherwise nonleaf"
+  Assets:Main    1 USD
+  Equity:Offset -1 USD

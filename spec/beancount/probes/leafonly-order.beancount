@@ -1,0 +1,33 @@
+plugin "beancount.plugins.leafonly"
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.leafonly"
+
+2026-01-01 open Assets:Before USD
+  label: "Explicit open"
+2026-01-01 open Assets:Before:Child USD
+2026-01-01 open Equity:Offset USD
+
+2026-01-02 * "No balancing posting"
+  Assets:Before 1 USD
+  Equity:Offset -2 USD
+
+2026-01-03 note Equity:Offset "Same twice"
+2026-01-03 note Equity:Offset "Same twice"
+
+2026-01-04 document Equity:Offset "leafonly-never-created.pdf"
+2026-01-05 balance Assets:Before 100 USD
+
+2026-01-03 open Assets:Before USD
+  label: "Later by date and by line"
+2025-12-31 open Assets:Before USD
+  label: "Earlier by date, later by line"
+
+2026-01-01 open Assets:Booking USD
+2026-01-01 open Assets:Booking:Child USD
+
+2026-01-06 * "Two elided amounts"
+  Assets:Booking
+  Equity:Offset
+
+2025-12-31 open Assets:Before USD
+  label: "Same earliest date, later line"

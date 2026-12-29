@@ -1,0 +1,54 @@
+plugin "beancount.plugins.leafonly"
+
+2026-01-01 open Assets:Zulu USD
+2026-01-01 open Assets:Alpha USD
+2026-01-01 open Equity:Offset USD
+2026-01-01 open Assets:Idle USD
+2026-01-01 open Assets:Idle:Child USD
+2026-01-01 open Assets:Deep USD
+2026-01-01 open Assets:Prefix USD
+2026-01-01 open Assets:Prefixes:Child USD
+2026-01-02 open Assets:Deep:Middle:Leaf USD
+
+2026-01-05 * "Same parent again"
+  Assets:Zulu   3 USD
+  Equity:Offset -3 USD
+
+2026-01-04 * "Parent posting order"
+  Assets:Zulu    2 USD
+  Assets:Alpha   4 USD
+  Assets:Zulu    1 USD
+  Equity:Offset -7 USD
+
+2026-01-03 * "Deep descendant is only opened"
+  Assets:Deep    1 USD
+  Equity:Offset -1 USD
+
+2026-01-06 open Assets:Alpha:Child USD
+2026-01-06 open Assets:Zulu:Child USD
+
+2026-01-08 * "Use before closing child"
+  Assets:Alpha:Child 5 USD
+  Equity:Offset     -5 USD
+
+2026-01-09 close Assets:Alpha:Child
+
+2026-01-10 * "Parent after child closes"
+  Assets:Alpha   6 USD
+  Equity:Offset -6 USD
+
+2026-01-11 * "Account component is not a string prefix"
+  Assets:Prefix  1 USD
+  Equity:Offset -1 USD
+
+2026-01-01 open Assets:Z-Other USD
+2026-01-01 open Assets:Z-Other:Child USD
+2026-01-01 open Assets:Z:Below USD
+2026-01-01 open Assets:Z:Below:Child USD
+2026-01-01 open Assets:Z USD
+
+2026-01-12 * "Order by account components"
+  Assets:Z-Other 1 USD
+  Assets:Z:Below 2 USD
+  Assets:Z       3 USD
+  Equity:Offset -6 USD

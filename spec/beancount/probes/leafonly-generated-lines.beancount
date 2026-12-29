@@ -1,0 +1,15 @@
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.leafonly"
+
+2025-01-01 open Assets:AAA
+2025-01-01 open Assets:BBB
+2025-01-01 custom "check" Assets:CCC
+2025-01-02 note Expenses:Start "first"
+2025-01-03 * "Several parents"
+  Assets:Z         1 EUR
+  Assets:A        -2 EUR
+  Assets:Z:Below   1 EUR
+2025-01-05 note Assets:A:Below "second"
+2025-01-06 note Assets:Z-Other "sibling"
+2025-01-07 note Assets:Z-Other:Below "child"
+2025-01-07 note Assets:Z:Below:Deep "grandchild"

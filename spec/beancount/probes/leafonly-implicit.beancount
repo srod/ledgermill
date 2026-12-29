@@ -1,0 +1,32 @@
+plugin "beancount.plugins.leafonly"
+
+2026-01-01 open Equity:Offset USD
+2026-01-01 open Assets:OnlyChild:Child USD
+2026-01-01 open Assets:AbsentParent:Child USD
+2026-01-01 open Assets:UndeclaredChild USD
+2026-01-01 open Assets:ChildNote USD
+2026-01-01 open Assets:ChildBalance USD
+
+2026-01-03 * "Used but unopened parent"
+  Assets:AbsentParent 2 USD
+  Equity:Offset      -2 USD
+
+2026-01-04 * "Used but unopened child"
+  Assets:UndeclaredChild:Child 1 USD
+  Equity:Offset              -1 USD
+
+2026-01-05 * "Opened parent of unopened child"
+  Assets:UndeclaredChild 1 USD
+  Equity:Offset        -1 USD
+
+2026-01-06 * "Opened parent of unopened note account"
+  Assets:ChildNote 1 USD
+  Equity:Offset   -1 USD
+
+2026-01-07 note Assets:ChildNote:Child "No open"
+
+2026-01-08 * "Opened parent of unopened balance account"
+  Assets:ChildBalance 1 USD
+  Equity:Offset      -1 USD
+
+2026-01-09 balance Assets:ChildBalance:Child 0 USD

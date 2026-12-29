@@ -1,0 +1,15 @@
+plugin "beancount.plugins.leafonly"
+plugin "beancount.plugins.auto_accounts"
+plugin "beancount.plugins.leafonly"
+
+2026-01-01 open Assets:Declared USD
+2026-01-01 open Assets:Declared:Child USD
+
+2026-01-02 * "Both accounts synthesized"
+  Assets:Generated:Child  1 USD
+  Equity:Offset          -1 USD
+
+2026-01-03 * "Synthesized parent and declared parent"
+  Assets:Generated  2 USD
+  Assets:Declared   3 USD
+  Equity:Offset    -5 USD
