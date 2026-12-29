@@ -58,6 +58,8 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    transactions (sellgains.md). **Plugin errors follow the order of the `plugin` lines**: each line is a run at the point where it is
    written, so with `noduplicates` first its errors come before those of `sellgains`, and with `sellgains` first the other way
    round (`sellgains-plugins`, `sellgains-plugins-reversed`); a line written twice runs twice, in place (`sellgains-twice`).
+   [`close_tree`](close-tree.md) changes the closes that subsequent plugins and validation see. Invalid generated
+   closes are reported in step 6, not at the plugin line.
 4. **Pad**, walking the entries: first, in walking order, "Attempt to pad an entry with cost" (on
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
    The padding transactions are added here.

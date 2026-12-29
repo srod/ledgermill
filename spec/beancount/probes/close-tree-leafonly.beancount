@@ -1,0 +1,6 @@
+plugin "beancount.plugins.close_tree"
+plugin "beancount.plugins.leafonly"
+
+2026-07-01 open Assets:Library:Wing
+2026-07-01 open Assets:Library:Wing:Cart
+2026-07-03 close Assets:Library

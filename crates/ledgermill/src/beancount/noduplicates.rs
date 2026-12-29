@@ -6,8 +6,12 @@
 //! text as written, places included.
 
 use super::book::BookedPosting;
+use super::check::At;
+use super::close_tree;
 use super::plain::{Day, Fingerprint, RawTransaction};
-use crate::diagnostic::EntryKind;
+use super::plugins::MAX_FINDINGS;
+use crate::diagnostic::{Diagnostic, EntryKind};
+use crate::model::Finding;
 use foldhash::HashMap;
 
 /// The module name that turns the plugin on.
@@ -17,15 +21,6 @@ pub(super) const MODULE: &str = "beancount.plugins.noduplicates";
 pub(super) struct Seen {
     pub file: usize,
     pub print: Fingerprint,
-}
-
-/// A copy and the copy just before it.
-pub(super) struct Duplicate {
-    pub file: usize,
-    pub line: u32,
-    pub kind: EntryKind,
-    pub previous_file: usize,
-    pub previous_line: u32,
 }
 
 /// Where an entry stands in the walk of the checks (spec/beancount/check-order.md): `open`, then
@@ -88,29 +83,43 @@ pub(super) fn key(kind: EntryKind, fields: &[String]) -> String {
     format!("{}{fields:?}", kind.id())
 }
 
-/// Walk the entries in the order of the checks and report each one equal to an earlier one,
-/// naming the copy just before it. Nothing is changed: the entries are only looked at. `None` when
-/// there are more than `limit` of them, found without collecting more than that.
-pub(super) fn find(mut entries: Vec<Seen>, limit: usize) -> Option<Vec<Duplicate>> {
+/// Duplicate findings before and after the first `close_tree` run. A set of equal closes is
+/// kept or removed together, and generated opens and closes cannot duplicate existing entries.
+/// Walk once, but pay for each finding as many times as it will be emitted.
+pub(super) fn reports<'a>(
+    mut entries: Vec<Seen>,
+    runs: [usize; 2],
+    closes: Option<close_tree::View<'_>>,
+    name_of: impl Fn(At) -> &'a str,
+) -> Option<[Vec<Finding>; 2]> {
     // Stable: entries of one date, group and line in two files keep the order of the files.
     entries.sort_by_key(|e| (e.print.date, group(e.print.kind), e.print.line, e.file));
-    let mut last: HashMap<(Day, &str), (usize, u32)> = HashMap::default();
-    let mut found = Vec::new();
+    let mut last: HashMap<(Day, &str), At> = HashMap::default();
+    let mut found = [Vec::new(), Vec::new()];
+    let mut budget = MAX_FINDINGS;
     for entry in &entries {
-        let here = (entry.file, entry.print.line);
-        if let Some((previous_file, previous_line)) =
-            last.insert((entry.print.date, &entry.print.key), here)
-        {
-            if found.len() == limit {
-                return None;
+        let here = At {
+            file: entry.file,
+            line: entry.print.line,
+        };
+        let Some(previous) = last.insert((entry.print.date, &entry.print.key), here) else {
+            continue;
+        };
+        let retained = !matches!(entry.print.kind, EntryKind::Close)
+            || closes.is_none_or(|closes| closes.retains(here.file, here.line));
+        let visible = [runs[0], if retained { runs[1] } else { 0 }];
+        budget = budget.checked_sub(visible.iter().sum())?;
+        for (report, runs) in found.iter_mut().zip(visible) {
+            if runs > 0 {
+                report.push(
+                    Diagnostic::DuplicateEntry {
+                        kind: entry.print.kind,
+                        previous: previous.line,
+                        previous_file: name_of(previous).to_owned(),
+                    }
+                    .at(name_of(here), here.line, None),
+                );
             }
-            found.push(Duplicate {
-                file: entry.file,
-                line: entry.print.line,
-                kind: entry.print.kind,
-                previous_file,
-                previous_line,
-            });
         }
     }
     Some(found)

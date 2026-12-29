@@ -1,0 +1,10 @@
+plugin "beancount.plugins.close_tree"
+
+2026-09-01 open Assets:Gallery:Prints
+2026-09-01 open Assets:Archive
+2026-09-01 open Equity:Seed
+2026-09-03 close Assets:Archive
+
+2026-09-04 * "Register new inventory"
+  Assets:Gallery:Prints       6 USD
+  Equity:Seed                -6 USD

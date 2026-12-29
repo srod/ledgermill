@@ -3,6 +3,7 @@
 //! both written and generated opens.
 
 use super::check::Kept;
+use super::close_tree;
 use super::plain::{Day, Item, Read};
 use foldhash::HashMap;
 
@@ -35,10 +36,18 @@ impl Account {
 }
 
 /// Index the account names borrowed from the parsed directives and kept postings.
-pub(super) fn collect<'a>(reads: &'a [Read], kept: &'a [Kept]) -> Vec<(&'a str, Account)> {
+pub(super) fn collect<'a>(
+    reads: &'a [Read],
+    kept: &'a [Kept],
+    closes: Option<close_tree::View<'_>>,
+) -> Vec<(&'a str, Account)> {
     let mut accounts: HashMap<&str, Account> = HashMap::default();
     for (file, read) in reads.iter().enumerate() {
-        for item in &read.items {
+        for item in read
+            .items
+            .iter()
+            .filter(|item| closes.is_none_or(|closes| closes.retains_item(file, item)))
+        {
             match item {
                 Item::Open {
                     account,
@@ -88,6 +97,14 @@ pub(super) fn collect<'a>(reads: &'a [Read], kept: &'a [Kept]) -> Vec<(&'a str, 
                 .entry(&posting.account)
                 .or_default()
                 .used(tx.date, true);
+        }
+    }
+    for item in closes.into_iter().flat_map(|closes| closes.generated) {
+        // Every generated close belongs to a written open or an existing use that auto-opened it.
+        if let Item::Close { account, .. } = item
+            && let Some(state) = accounts.get_mut(account.as_str())
+        {
+            state.directly_used = true;
         }
     }
     accounts.into_iter().collect()

@@ -11,6 +11,9 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount: `plugin "beancount.plugins.leafonly"` reports a `non-leaf-account` error for each directly
   used account that has a descendant, including across included files. Transactions and postings are retained.
   See [the leafonly spec](spec/beancount/leafonly.md).
+- Beancount: `plugin "beancount.plugins.close_tree"` closes opened descendants of a closed account, including
+  across included files. Explicit descendant closes take precedence. Validation uses the generated closes without
+  dropping transactions or postings. See [the close_tree spec](spec/beancount/close-tree.md).
 
 ## 0.4.0 – 2026-12-29
 

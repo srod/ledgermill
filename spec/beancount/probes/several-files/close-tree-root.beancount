@@ -1,0 +1,11 @@
+plugin "beancount.plugins.close_tree"
+
+include "close-tree-included.beancount"
+
+2026-09-01 open Assets:Gallery
+2026-09-01 open Assets:Archive:Ledger
+2026-09-02 close Assets:Gallery
+
+2026-09-04 * "Register archival stock"
+  Assets:Archive:Ledger       2 USD
+  Equity:Seed                -2 USD

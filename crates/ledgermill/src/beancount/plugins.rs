@@ -2,7 +2,7 @@
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
 use super::{
-    auto_accounts, check_commodity, implicit_prices, leafonly, noduplicates, sellgains,
+    auto_accounts, check_commodity, close_tree, implicit_prices, leafonly, noduplicates, sellgains,
     unique_prices,
 };
 use crate::problem::Unsupported;
@@ -16,6 +16,7 @@ pub(super) const MAX_FINDINGS: usize = 1_000_000;
 pub(super) enum Plugin {
     AutoAccounts,
     CheckCommodity,
+    CloseTree,
     ImplicitPrices,
     LeafOnly,
     NoDuplicates,
@@ -23,20 +24,20 @@ pub(super) enum Plugin {
     UniquePrices,
 }
 
-/// How many `plugin` lines naming one module are read before the ledger is refused, so that
-/// repeating a line thousands of times cannot exhaust memory.
-pub(super) struct Limit {
-    pub lines: usize,
-    /// The `construct` of the refusal.
-    pub construct: Unsupported,
+enum Repeat {
+    Once,
+    /// Only a new open from `auto_accounts` can make another run change anything.
+    PerOpenStage,
+    Limited {
+        lines: usize,
+        construct: Unsupported,
+    },
 }
 
 pub(super) struct Supported {
     pub module: &'static str,
-    pub plugin: Plugin,
-    /// Naming it again changes nothing: one entry in the list of plugins asked for is enough.
-    pub once: bool,
-    pub limit: Option<Limit>,
+    plugin: Plugin,
+    repeat: Repeat,
 }
 
 /// Every supported module, in the order the refusal text names them.
@@ -44,62 +45,60 @@ pub(super) const SUPPORTED: &[Supported] = &[
     Supported {
         module: auto_accounts::MODULE,
         plugin: Plugin::AutoAccounts,
-        once: true,
-        limit: None,
+        repeat: Repeat::Once,
     },
     Supported {
         module: check_commodity::MODULE,
         plugin: Plugin::CheckCommodity,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::CHECK_COMMODITY_LIMIT,
-        }),
+        },
+    },
+    Supported {
+        module: close_tree::MODULE,
+        plugin: Plugin::CloseTree,
+        repeat: Repeat::PerOpenStage,
     },
     Supported {
         module: implicit_prices::MODULE,
         plugin: Plugin::ImplicitPrices,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::IMPLICIT_PRICES_LIMIT,
-        }),
+        },
     },
     Supported {
         module: leafonly::MODULE,
         plugin: Plugin::LeafOnly,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::LEAF_ONLY_LIMIT,
-        }),
+        },
     },
     Supported {
         module: noduplicates::MODULE,
         plugin: Plugin::NoDuplicates,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::NO_DUPLICATES_LIMIT,
-        }),
+        },
     },
     Supported {
         module: sellgains::MODULE,
         plugin: Plugin::SellGains,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::SELL_GAINS_LIMIT,
-        }),
+        },
     },
     Supported {
         module: unique_prices::MODULE,
         plugin: Plugin::UniquePrices,
-        once: false,
-        limit: Some(Limit {
+        repeat: Repeat::Limited {
             lines: 256,
             construct: Unsupported::UNIQUE_PRICES_LIMIT,
-        }),
+        },
     },
 ];
 
@@ -108,7 +107,42 @@ pub(super) fn named(module: &str) -> Option<&'static Supported> {
     SUPPORTED.iter().find(|s| s.module == module)
 }
 
-/// How many times `plugin` is asked for in `plugins` (one entry per `plugin` line).
+/// The effective plugin schedule, bounded even if the journal repeats a line indefinitely.
+#[derive(Default)]
+pub(super) struct Schedule {
+    pub(super) plugins: Vec<Plugin>,
+    expanded: bool,
+}
+
+impl Schedule {
+    /// Record a plugin at its declaration, returning a refusal only on the first excess line.
+    pub(super) fn record(&mut self, supported: &Supported) -> Option<Unsupported> {
+        let plugin = supported.plugin;
+        match supported.repeat {
+            Repeat::Once if !self.plugins.contains(&plugin) => {
+                self.plugins.push(plugin);
+                if plugin == Plugin::AutoAccounts {
+                    self.expanded = false;
+                }
+            }
+            Repeat::PerOpenStage if !self.expanded => {
+                self.plugins.push(plugin);
+                self.expanded = true;
+            }
+            Repeat::Limited { lines, construct } => {
+                let seen = lines_of(&self.plugins, plugin);
+                if seen <= lines {
+                    self.plugins.push(plugin);
+                    return (seen == lines).then_some(construct);
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+/// How many scheduled runs of `plugin` appear in `plugins`.
 pub(super) fn lines_of(plugins: &[Plugin], plugin: Plugin) -> usize {
     plugins.iter().filter(|&&p| p == plugin).count()
 }

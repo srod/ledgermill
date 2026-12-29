@@ -1,0 +1,24 @@
+plugin "beancount.plugins.close_tree"
+
+2026-03-01 open Assets:Studio
+2026-03-01 open Assets:Studio:Earlier
+2026-03-01 open Assets:Studio:Later
+2026-03-01 open Assets:Studio:SameBefore
+2026-03-01 open Assets:Studio:SameAfter
+2026-03-01 open Equity:Seed
+
+2026-03-06 close Assets:Studio:SameBefore
+2026-03-06 close Assets:Studio
+2026-03-06 close Assets:Studio:SameAfter
+2026-03-08 close Assets:Studio:Later
+2026-03-04 close Assets:Studio:Earlier
+
+2026-03-05 * "Deposit in remaining accounts"
+  Assets:Studio:Later        8 USD
+  Assets:Studio:Earlier      1 USD
+  Equity:Seed               -9 USD
+
+2026-03-07 * "Between parent and later hand close"
+  Assets:Studio:Later        2 USD
+  Assets:Studio:SameAfter    3 USD
+  Equity:Seed               -5 USD

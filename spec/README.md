@@ -132,6 +132,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [indented-tags](beancount/indented-tags.md) | tags and links on an indented line of their own: read before the first posting (any mix with metadata and comments), an error after it, an error under any other directive, what `noduplicates` makes of them |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
 | [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"`: which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
+| [close-tree](beancount/close-tree.md) | `plugin "beancount.plugins.close_tree"`: generated descendant closes, explicit close precedence, plugin order, and includes |
 | [leafonly](beancount/leafonly.md) | `plugin "beancount.plugins.leafonly"`: what counts as direct use of a parent, diagnostic order and location, interaction with `auto_accounts`, and includes |
 | [unique-prices](beancount/unique-prices.md) | `plugin "beancount.plugins.unique_prices"`: when two price entries of a pair on one day disagree (equal in value, not in places), one error per group and the entry it points at, what `implicit_prices` lines before and after it change, that nothing is dropped from `prices()` and `value()`, where the error stands, several files, the configuration string (refused) |
 | [syntax](beancount/syntax.md) | every directive and construct: supported, ignored with a warning, or refused |
@@ -261,8 +262,8 @@ is the first supplied spelling. The Beancount ledger is refused.
 `unsupported-syntax` (error): `details.construct` is one of
 
 - `include-limit`: include resolution exceeds the [work budget](includes.md#beancount-includes);
-- `plugin` (`details.name`: the module as written): any plugin but `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.implicit_prices`, `beancount.plugins.leafonly`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices`, which are built
-  ([auto-accounts](beancount/auto-accounts.md), [check-commodity](beancount/check-commodity.md), [implicit-prices](beancount/implicit-prices.md), [leafonly](beancount/leafonly.md), [noduplicates](beancount/noduplicates.md), [sellgains](beancount/sellgains.md), [unique-prices](beancount/unique-prices.md)), and any of them given a configuration string; refused before the parser runs;
+- `plugin` (`details.name`: the module as written): any plugin not listed as supported in
+  [Beancount syntax](beancount/syntax.md), or a supported plugin given a configuration string; refused before the parser runs;
 - `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
   `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
   starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
@@ -288,6 +289,10 @@ the plugin ([auto-accounts](beancount/auto-accounts.md)).
 
 `plugin "beancount.plugins.check_commodity"` is read and adds `missing-commodity` findings only ([check-commodity](beancount/check-commodity.md)); with a configuration string it is refused
 (`refused/check-commodity-config-*`: the reference accepts one, but it is a Python literal of regular expressions, which cannot be settled by probes).
+
+`plugin "beancount.plugins.close_tree"` adds descendant closes for validation without dropping transactions or
+postings. A finding on a generated close uses `<beancount.plugins.close_tree>:0`. Configuration strings are
+refused ([close-tree](beancount/close-tree.md)).
 
 `plugin "beancount.plugins.leafonly"` adds `non-leaf-account` findings only. With a configuration string, even
 `""`, the plugin is refused ([leafonly](beancount/leafonly.md)).

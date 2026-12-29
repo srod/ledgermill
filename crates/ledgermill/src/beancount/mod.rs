@@ -9,11 +9,13 @@
 //! refused with `unsupported-syntax`, and then no transaction is returned: a partial answer would
 //! look complete.
 
+mod account_plugins;
 mod align;
 mod auto_accounts;
 mod book;
 mod check;
 mod check_commodity;
+mod close_tree;
 mod expr;
 mod figure;
 mod implicit_prices;
@@ -335,7 +337,6 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let root_name = files.first().map_or("", |file| file.name.as_str());
     let root_names = root.map_or_else(AccountRoots::default, |scan| scan.roots.finished());
     let root_plugins = root.map_or(&[][..], |scan| scan.plugins.as_slice());
-    let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
     let implicit_runs = plugins::lines_of(root_plugins, Plugin::ImplicitPrices);
     let leafonly_runs = plugins::lines_of(root_plugins, Plugin::LeafOnly);
     let duplicate_runs = plugins::lines_of(root_plugins, Plugin::NoDuplicates);
@@ -569,33 +570,27 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
     let items: Vec<&[Item]> = reads.iter().map(|read| read.items.as_slice()).collect();
-    let mut accounts = if auto_accounts_asked || leafonly_runs > 0 {
-        auto_accounts::collect(&reads, &kept)
-    } else {
-        Vec::new()
+    let mut accounts = account_plugins::AccountPlugins::new(root_plugins, &items, &reads, &kept);
+    let checked = check::run(
+        &items,
+        &accounts.added,
+        accounts.closes_at(root_plugins.len()),
+        &kept,
+    );
+    let name_of = |at: check::At| {
+        if at.file == check::At::CLOSE_TREE_FILE {
+            close_tree::SOURCE
+        } else {
+            files.get(at.file).map_or("", |file| file.name.as_str())
+        }
     };
-    // The checks must see the `open` directives the plugin adds.
-    let added = if auto_accounts_asked {
-        auto_accounts::opens(&mut accounts)
-    } else {
-        Vec::new()
-    };
-    // The checks come in the order the reference prints them, not in line order.
-    let checked = check::run(&items, &added, &kept);
-    let name_of = |at: check::At| files.get(at.file).map_or("", |file| file.name.as_str());
     findings.extend(
         checked
             .documents
             .iter()
             .map(|&at| Diagnostic::IgnoredSyntax(Ignored::Document).at(name_of(at), at.line, None)),
     );
-    // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
-    // same again, in the order of the lines.
-    let leafonly_offenses = match plugins::MAX_FINDINGS.checked_div(leafonly_runs) {
-        Some(per_run) => leafonly::offenses(accounts, per_run),
-        None => Some(Vec::new()),
-    };
-    let Some(leafonly_offenses) = leafonly_offenses else {
+    let Some(leafonly_offenses) = accounts.leaf_reports(root_plugins, &reads, &kept) else {
         return too_many(
             manifest,
             root_name,
@@ -604,8 +599,8 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             root_names,
         );
     };
-    let mut duplicate_findings: Vec<Finding> = Vec::new();
-    if duplicate_runs > 0 {
+    let duplicate_stage = |line| usize::from(accounts.closes_at(line).is_some());
+    let duplicate_findings = if duplicate_runs > 0 {
         compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
             read.fingerprints
                 .iter()
@@ -614,31 +609,25 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     print: print.clone(),
                 })
         }));
-        // More than MAX_FINDINGS errors over all the runs is refused, and the walk stops at that many.
-        let per_run = plugins::MAX_FINDINGS
-            .checked_div(duplicate_runs)
-            .unwrap_or(0);
-        let Some(duplicates) = noduplicates::find(compared, per_run) else {
+        let mut runs = [0; 2];
+        for (line, &plugin) in root_plugins.iter().enumerate() {
+            if plugin == Plugin::NoDuplicates {
+                runs[duplicate_stage(line)] += 1;
+            }
+        }
+        let Some(reports) = noduplicates::reports(
+            compared,
+            runs,
+            accounts.closes_at(root_plugins.len()),
+            name_of,
+        ) else {
             let construct = Unsupported::NO_DUPLICATES_LIMIT;
             return too_many(manifest, root_name, findings, construct, root_names);
         };
-        duplicate_findings = duplicates
-            .iter()
-            .map(|d| {
-                let previous_file = files.get(d.previous_file).map_or("", |f| f.name.as_str());
-                let file = name_of(check::At {
-                    file: d.file,
-                    line: d.line,
-                });
-                Diagnostic::DuplicateEntry {
-                    kind: d.kind,
-                    previous: d.previous_line,
-                    previous_file: previous_file.to_string(),
-                }
-                .at(file, d.line, None)
-            })
-            .collect();
-    }
+        reports
+    } else {
+        [Vec::new(), Vec::new()]
+    };
     if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
         return too_many(
             manifest,
@@ -689,22 +678,26 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         };
     let mut price_lines = price_findings.into_iter();
     let mut auto_accounts_ran = false;
-    for plugin in root_plugins {
+    for (line, plugin) in root_plugins.iter().enumerate() {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::LeafOnly => findings.extend(
                 leafonly_offenses
-                    .iter()
+                    .get(&accounts.stage(line))
+                    .into_iter()
+                    .flatten()
                     .map(|offense| offense.finding(name_of, auto_accounts_ran)),
             ),
-            Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
+            Plugin::NoDuplicates => {
+                findings.extend(duplicate_findings[duplicate_stage(line)].iter().cloned())
+            }
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
             Plugin::UniquePrices => findings.extend(price_lines.next().into_iter().flatten()),
             Plugin::AutoAccounts => auto_accounts_ran = true,
-            Plugin::ImplicitPrices => {}
+            Plugin::CloseTree | Plugin::ImplicitPrices => {}
         }
     }
-    drop(leafonly_offenses);
+    drop((leafonly_offenses, accounts));
     findings.extend(
         checked
             .problems
@@ -739,7 +732,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     // ledger; built while those are alive, they raise the peak and wasm memory never shrinks
     // (3.2 MB more for 10,000 transactions).
     drop(items);
-    drop((reads, kept, books, added, implied));
+    drop((reads, kept, books, implied));
     // The rows of a padding stand in the file of its `balance`, not of its `pad`.
     let postings = flatten(
         &ranks,

@@ -7,6 +7,7 @@
 //! The entries of several files are one list: the walk sorts by date, group and line, and only
 //! then by the position of the file, as the reference does (spec/beancount/several-files.md).
 
+use super::close_tree;
 use super::plain::{Day, Item, Lot};
 use super::pydec::Num;
 use crate::diagnostic::{CurrencyUse, Diagnostic, Inactive};
@@ -20,6 +21,11 @@ use std::ops::Bound;
 pub(super) struct At {
     pub file: usize,
     pub line: u32,
+}
+
+impl At {
+    /// A synthetic source that cannot be an index into the loaded files.
+    pub(super) const CLOSE_TREE_FILE: usize = usize::MAX;
 }
 
 /// One posting of a kept transaction: what an account gained, and the lot it went into.
@@ -249,13 +255,24 @@ pub(super) fn within_tolerance(difference: &Num, tolerance: &Num) -> bool {
 
 /// Run the checks that come after booking, in the order the reference prints them. `added` are
 /// the directives a plugin made; they are checked like the ones written.
-pub(super) fn run(files: &[&[Item]], added: &[Item], kept: &[Kept]) -> Checked {
+pub(super) fn run(
+    files: &[&[Item]],
+    added: &[Item],
+    closes: Option<close_tree::View<'_>>,
+    kept: &[Kept],
+) -> Checked {
     let mut entries: Vec<Entry> = files
         .iter()
         .enumerate()
         .flat_map(|(file, items)| items.iter().map(move |item| (file, item)))
-        // The reference gives the entries a plugin makes no place of their own.
+        .filter(|&(file, item)| closes.is_none_or(|closes| closes.retains_item(file, item)))
         .chain(added.iter().map(|item| (0, item)))
+        .chain(closes.into_iter().flat_map(|closes| {
+            closes
+                .generated
+                .iter()
+                .map(|item| (At::CLOSE_TREE_FILE, item))
+        }))
         .filter_map(|(file, item)| {
             item.place()
                 .map(|(date, line)| Entry::Directive(item, date, At { file, line }))
@@ -323,7 +340,10 @@ impl<'a> Accounts<'a> {
                 ) => {
                     accounts.opens.entry(account).or_insert((*date, currencies));
                 }
-                Entry::Directive(Item::Close { account, .. }, date, _) => {
+                // A close before the first open cannot deactivate the later open.
+                Entry::Directive(Item::Close { account, .. }, date, _)
+                    if accounts.opens.contains_key(account.as_str()) =>
+                {
                     accounts.closes.entry(account).or_insert(*date);
                 }
                 _ => {}
@@ -540,19 +560,21 @@ fn open_and_close(entries: &[Entry], problems: &mut Vec<Problem>) {
                 }
             }
             Entry::Directive(Item::Close { account, .. }, _, at) => {
-                if !opened.contains(account.as_str()) {
-                    let account = account.clone();
-                    problems.push(Problem {
-                        at: *at,
-                        diagnostic: Diagnostic::CloseWithoutOpen { account },
-                    });
-                } else if !closed.insert(account) {
-                    let account = account.clone();
-                    problems.push(Problem {
-                        at: *at,
-                        diagnostic: Diagnostic::DuplicateClose { account },
-                    });
-                }
+                let diagnostic = if !closed.insert(account) {
+                    Diagnostic::DuplicateClose {
+                        account: account.clone(),
+                    }
+                } else if !opened.contains(account.as_str()) {
+                    Diagnostic::CloseWithoutOpen {
+                        account: account.clone(),
+                    }
+                } else {
+                    continue;
+                };
+                problems.push(Problem {
+                    at: *at,
+                    diagnostic,
+                });
             }
             _ => {}
         }
