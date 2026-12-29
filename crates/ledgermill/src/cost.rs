@@ -100,7 +100,7 @@ impl Hledger {
         match refused {
             None => Ok(()),
             Some((t, _)) => Err(
-                Diagnostic::unsupported(Unsupported::CostConversionPostings).at(
+                Diagnostic::unsupported(Unsupported::COST_CONVERSION_POSTINGS).at(
                     &t.source.file,
                     t.source.line,
                     None,

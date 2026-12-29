@@ -255,7 +255,7 @@ pub(crate) fn parse_alias(text: &str) -> Parsed<Alias> {
                 Ok(regex) => break regex,
                 Err(err) if err.to_string().contains("size limit") => {
                     if weight * 1024 >= MAX_REGEX_NFA_BYTES {
-                        return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+                        return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
                     }
                     weight *= 4;
                 }
@@ -283,13 +283,13 @@ impl Alias {
     fn apply(&self, account: &mut String, budget: &mut usize) -> Parsed<()> {
         match self {
             Alias::Plain { old, new } => {
-                charge(budget, account.len().max(1), Unsupported::AliasTooLarge)?;
+                charge(budget, account.len().max(1), Unsupported::ALIAS_TOO_LARGE)?;
                 let rest_len = match account.strip_prefix(old.as_str()) {
                     Some(rest) if rest.is_empty() || rest.starts_with(':') => rest.len(),
                     _ => return Ok(()),
                 };
                 if new.len().saturating_add(rest_len) > MAX_ACCOUNT_LEN {
-                    return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+                    return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
                 }
                 account.replace_range(..old.len(), new);
             }
@@ -301,7 +301,7 @@ impl Alias {
                 charge(
                     budget,
                     account.len().saturating_mul(*weight),
-                    Unsupported::AliasTooLarge,
+                    Unsupported::ALIAS_TOO_LARGE,
                 )?;
                 *account = replace_all(regex, replacement, account)?;
             }
@@ -312,7 +312,7 @@ impl Alias {
 
 fn push_bounded(out: &mut String, piece: &str) -> Parsed<()> {
     if out.len().saturating_add(piece.len()) > MAX_ACCOUNT_LEN {
-        return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+        return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
     }
     out.push_str(piece);
     Ok(())
@@ -335,7 +335,7 @@ fn replace_all(regex: &Regex, replacement: &str, text: &str) -> Parsed<String> {
                 break;
             };
             if out.len().saturating_add(c.len_utf8()) > MAX_ACCOUNT_LEN {
-                return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+                return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
             }
             out.push(c);
             pos += c.len_utf8();
@@ -365,7 +365,7 @@ fn expand(replacement: &str, caps: &regex_lite::Captures, out: &mut String) -> P
             }
             _ => {
                 if out.len().saturating_add(c.len_utf8()) > MAX_ACCOUNT_LEN {
-                    return Err(Problem::Unsupported(Unsupported::AliasTooLarge));
+                    return Err(Problem::Unsupported(Unsupported::ALIAS_TOO_LARGE));
                 }
                 out.push(c);
             }

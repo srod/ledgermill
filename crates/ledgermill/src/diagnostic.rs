@@ -827,7 +827,7 @@ impl From<Unbalanced> for Diagnostic {
             Unbalanced::TwoElided { group } => Diagnostic::TwoElidedAmounts { group },
             Unbalanced::ConversionWithCost => Diagnostic::ConversionPostingWithCost,
             Unbalanced::UnsupportedConversion => {
-                Diagnostic::unsupported(Unsupported::ConversionPostings)
+                Diagnostic::unsupported(Unsupported::CONVERSION_POSTINGS)
             }
         }
     }

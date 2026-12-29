@@ -1,9 +1,10 @@
 import { dirname, join } from "node:path";
 import { treeCase, type CaseFiles, type TreeCase, type TreeFile } from "./include-tree.ts";
 import {
-  alignTo, beanQueries, compareAll, decodeCsv, diffHoldingRows, diffPostingAmounts,
+  alignTo, beanQueries, compareAll, decodeCsv, diffHoldingRows, diffPostingAmounts, diffSetHoldings,
   firstDiff, holdingsInOrder, inSetOrder, layoutOf, loadCaseLedger, mergeLists, mergeOrder, nextDay, normalizeOurs,
-  oursAsExactRows, projectBeancount, projectBeanHoldings, projectFlatPostings, runBeancountTool, summarize, unstableFiles,
+  oursAsExactRows, projectBeancount, projectBeanHoldings, projectFlatPostings, runBeancountTool, runHledger, summarize,
+  summedShape, sumHoldingRows, unstableFiles,
   type Finding, type FlatPosting, type Holding, type PriceDirective, type Transaction, type Verdict,
 } from "./lib.ts";
 
@@ -21,9 +22,28 @@ export type BeanTree = {
   /** Omit row comparisons only when the supplied set refuses the entire Beancount ledger. */
   refused?: true;
   date?: string;
-  mixed?: { main: string; files: TreeFile[]; order: string[] };
+  mixed?: MixedTree;
 };
 
+/** An hledger tree loaded in the same set as the Beancount one. */
+type MixedTree = {
+  main: string;
+  files: TreeFile[];
+  /** The manifest order of both trees' files. */
+  order: string[];
+  /** The accounts and commodities (`account commodity`) both ledgers hold, whose holdings are summed. */
+  shared?: string[];
+  /** `FILE:LINE` of the merged prices: the reference gives no location for an hledger price. */
+  prices?: string[];
+  /** The hledger tree is the broken one: `error FILE:LINE` or the rows of hledger on main, and the set's one finding. */
+  broken?: { hledger: string[]; finding: ExpectedFinding; outside?: TreeFile[]; ours: BrokenRows };
+};
+
+/**
+ * What ledgermill reads of a broken hledger tree, written by hand: the set is only compared with that ledger alone, which
+ * would pass with a row lost in both. `rows` are `FILE:LINE description`, `units` are `ACCOUNT UNITS COMMODITY`.
+ */
+export type BrokenRows = { rows: string[]; postings: number; units: string[] };
 type ExpectedFinding = Pick<Finding, "code" | "file" | "line" | "details">;
 type Snapshot = { transactions: Transaction[]; postings: FlatPosting[]; prices: PriceDirective[] };
 type ReferenceSnapshot = Snapshot & { booked: string[][] };
@@ -53,7 +73,7 @@ function checkedOutput(run: ReferenceRun, expectedExit: number, expected: string
   return run.stdout;
 }
 
-export function beanCaseFiles(tree: BeanTree, control = false): CaseFiles {
+export function beanCaseFiles(tree: BeanTree, control = false): Required<Pick<CaseFiles, "manifest" | "reference" | "starts">> {
   const files = new Map(tree.files.map((file) => [file.name, file]));
   equal("unique tree paths", tree.files.length, files.size);
   const fileAt = (name: string) => {
@@ -188,12 +208,21 @@ async function compareValuation(ledger: LoadedLedger, read: ReadReference, ref: 
   if (diff) throw new Error(`holdings through ${date}: ${diff}`);
 }
 
+const reported = (findings: Finding[]) => findings.map((f) => ({
+  code: f.code, file: f.file, line: f.line, severity: f.severity, details: f.details,
+}));
+const errors = (findings: ExpectedFinding[]) => findings.map((f) => ({ ...f, severity: "error" }));
+
+/** `bean` is the Beancount tree as the set holds it, `beanReference` what the reference reads for it. */
 async function compareMixed(
-  mixed: NonNullable<BeanTree["mixed"]>,
+  tree: BeanTree & { mixed: MixedTree },
   bean: CaseFiles,
+  beanReference: TreeFile[],
   beanLedger: LoadedLedger,
   date: string,
 ): Promise<void> {
+  const { mixed } = tree;
+  const { broken } = mixed;
   const files = [...bean.manifest, ...mixed.files];
   const manifest = mixed.order.map((name) => {
     const file = files.find((f) => f.name === name);
@@ -202,30 +231,56 @@ async function compareMixed(
   });
   equal("mixed manifest membership", files.map((f) => f.name).sort(), [...mixed.order].sort());
   const startOf = Object.fromEntries(mixed.files.map(({ name }) => [name, mixed.main]));
-  const hl = treeCase({ manifest: mixed.files, starts: [mixed.main], startOf });
+  const hlReference = [...mixed.files, ...(broken?.outside ?? [])];
+  const hl = treeCase({ manifest: mixed.files, reference: hlReference, starts: [mixed.main], startOf });
   let both: TreeCase | undefined;
   let hledger: LoadedLedger | undefined;
   let joined: LoadedLedger | undefined;
   try {
     const q = { commodity: "EUR", end: nextDay(date), today: date };
-    const standalone = summarize(await compareAll(hl.paths, false, [{ date, commodity: q.commodity }], { holdings: [q] }));
-    if (standalone.status !== "PASS") throw new Error(`hledger tree ${standalone.status}: ${standalone.note}`);
-    both = treeCase({ manifest, starts: [...bean.starts, mixed.main], startOf });
+    const compare = async (label: string, paths: TreeCase["paths"]) => {
+      const verdict = summarize(await compareAll(paths, false, [{ date, commodity: q.commodity }], { holdings: [q] }));
+      if (verdict.status !== "PASS") throw new Error(`${label} ${verdict.status}: ${verdict.note}`);
+    };
+    both = treeCase({ manifest, reference: [...beanReference, ...hlReference], starts: [...bean.starts, mixed.main], startOf });
+    if (broken) {
+      const theirs = await runHledger(hl.paths);
+      const { name } = layoutOf(hl.paths);
+      equal("hledger on the broken tree", broken.hledger, theirs.ok
+        ? theirs.transactions.map((t) => `${name(t.source.file)}:${t.source.line} ${t.description}`)
+        : [`error ${theirs.first?.file}:${theirs.first?.line}`]);
+    } else {
+      await compare("hledger tree", hl.paths);
+      // The reference per ledger, merged, holdings summed.
+      if (!tree.refused) await compare("mixed tree against the references", both.paths);
+    }
     const { position } = layoutOf(both.paths);
     hledger = loadCaseLedger(hl.paths);
     joined = loadCaseLedger(both.paths);
     const single = wasmLists(hledger);
     const beancount = wasmLists(beanLedger);
-    equal("hledger tree check", [], JSON.parse(hledger.check()));
+    const hledgerFindings = broken ? [broken.finding] : [];
+    equal("hledger tree check", errors(hledgerFindings), reported(JSON.parse(hledger.check())));
+    const queryJson = JSON.stringify(q);
+    const held = (ledger: typeof beanLedger): Holding[] => JSON.parse(ledger.holdings(queryJson));
+    if (broken) {
+      equal("our rows on the broken tree", broken.ours.rows, single.transactions.map(location));
+      equal("our posting count on the broken tree", broken.ours.postings, single.postings.length);
+      equal("our units on the broken tree", broken.ours.units, held(hledger).map((h) => `${h.account} ${h.units} ${h.commodity}`));
+    }
     const merge = <T>(lists: T[][], dateFile: (item: T) => [string, string]) => mergeLists(lists, mergeOrder(lists.map((items) => items.map((item) => {
       const [date, file] = dateFile(item);
       return { date, file: position(file) };
     }))));
     const combined = wasmLists(joined);
-    equal("mixed tree check", [], JSON.parse(joined.check()));
+    // Exactly the broken side's findings: the other format adds none.
+    equal("mixed tree check", errors([...hledgerFindings, ...(tree.findings ?? [])]), reported(JSON.parse(joined.check())));
     equal("mixed tree transactions", merge([single.transactions, beancount.transactions], (t) => [t.date, t.source.file]), combined.transactions);
     equal("mixed tree postings", merge([single.postings, beancount.postings], (p) => [p.date, p.file]), combined.postings);
     equal("mixed tree prices", merge([single.prices, beancount.prices], (p) => [p.date, p.file]), combined.prices);
+    if (mixed.prices) equal("mixed tree price locations", mixed.prices, combined.prices.map((p) => `${p.file}:${p.line}`));
+    // A failed Beancount include refuses the valuations of the whole set.
+    if (tree.refused) return checkIncludeRefusal(joined, JSON.parse(beanLedger.check())[0]);
     for (const [label, read] of [
       ["atCost", (ledger: typeof beanLedger) => ledger.atCost()],
       ["value", (ledger: typeof beanLedger) => ledger.value(date, "EUR")],
@@ -233,14 +288,12 @@ async function compareMixed(
       const parts: Transaction[][] = [hledger, beanLedger].map((ledger) => JSON.parse(read(ledger)));
       equal(`mixed tree ${label}`, merge(parts, (t) => [t.date, t.source.file]), JSON.parse(read(joined)));
     }
-    const queryJson = JSON.stringify(q);
-    const held = (ledger: typeof beanLedger): Holding[] => JSON.parse(ledger.holdings(queryJson));
-    // The two probes have disjoint accounts. Shared holdings belong to the existing flat-set cases.
-    const rows = [...oursAsExactRows(held(hledger)), ...oursAsExactRows(held(beanLedger))];
-    const expected = new Map(rows);
-    equal("mixed probe has no shared holdings", rows.length, expected.size);
+    const { rows, summed } = sumHoldingRows([oursAsExactRows(held(hledger)), oursAsExactRows(held(beanLedger))]);
+    equal("mixed tree shared holdings", [...(mixed.shared ?? [])].sort(), [...summed].map((k) => k.replace("\0", " ")).sort());
     const combinedHoldings = held(joined);
-    const holdingDiff = holdingsInOrder(combinedHoldings) ?? diffHoldingRows(expected, oursAsExactRows(combinedHoldings), "separate ledgers");
+    const holdingDiff = holdingsInOrder(combinedHoldings)
+      ?? diffSetHoldings(rows, combinedHoldings, new Set([...rows.keys()].filter((k) => !summed.has(k))))
+      ?? summedShape(combinedHoldings, summed);
     if (holdingDiff) throw new Error(`mixed tree holdings: ${holdingDiff}`);
   } finally {
     joined?.free();
@@ -276,13 +329,13 @@ export async function compareBeanTree(tree: BeanTree): Promise<Verdict> {
     const ledger = loadCaseLedger(written.paths);
     try {
       const findings: Finding[] = JSON.parse(ledger.check());
-      equal("Wasm findings", (tree.findings ?? []).map((f) => ({ ...f, severity: "error" })), findings.map((f) => ({
-        code: f.code, file: f.file, line: f.line, severity: f.severity, details: f.details,
-      })));
+      equal("Wasm findings", errors(tree.findings ?? []), reported(findings));
+      const { mixed } = tree;
       const ours = wasmLists(ledger);
       if (tree.refused) {
         equal("refused Wasm ledger", { transactions: [], postings: [], prices: [] }, ours);
         if (findings[0]?.code.startsWith("include-")) checkIncludeRefusal(ledger, findings[0]);
+        if (mixed) await compareMixed({ ...tree, mixed }, files, beanCaseFiles(tree).reference, ledger, tree.date ?? "2034-05-10");
         return { status: "PASS", note: "" };
       }
       let [ref, read] = [raw, readRaw];
@@ -307,9 +360,9 @@ export async function compareBeanTree(tree: BeanTree): Promise<Verdict> {
       compareLists(ref, ours, files.manifest.map((f) => f.name));
       const date = tree.date ?? [...ref.transactions.map((t) => t.date), ...ref.prices.map((p) => p.date)].sort().at(-1);
       if (findings.length === 0 && date) await compareValuation(ledger, read, ref, ours, date);
-      if (tree.mixed) {
+      if (mixed) {
         if (!date || findings.length > 0) throw new Error("mixed regression needs dated activity and a clean check");
-        await compareMixed(tree.mixed, files, ledger, date);
+        await compareMixed({ ...tree, mixed }, files, beanCaseFiles(tree, !!tree.control).reference, ledger, date);
       }
       return { status: "PASS", note: "" };
     } finally {

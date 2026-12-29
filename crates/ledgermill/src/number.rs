@@ -179,25 +179,25 @@ impl RawNumber<'_> {
             });
         }
         if exponent.abs() > MAX_EXPONENT {
-            return Err(Problem::Unsupported(Unsupported::NumberTooLarge));
+            return Err(Problem::Unsupported(Unsupported::NUMBER_TOO_LARGE));
         }
         let digit_len: usize = int_runs
             .iter()
             .map(|r| r.len())
             .fold(frac.len(), usize::saturating_add);
         if digit_len > MAX_DIGITS {
-            return Err(Problem::Unsupported(Unsupported::NumberTooLarge));
+            return Err(Problem::Unsupported(Unsupported::NUMBER_TOO_LARGE));
         }
         let mut digits = int_runs.concat();
         digits.push_str(frac);
-        let places =
-            u32::try_from(frac.len()).or(Err(Problem::Unsupported(Unsupported::NumberTooLarge)))?;
+        let places = u32::try_from(frac.len())
+            .or(Err(Problem::Unsupported(Unsupported::NUMBER_TOO_LARGE)))?;
         let value = Decimal::from_digits(&digits, places)
             .ok_or(Problem::Invalid("This is not a valid number."))?;
         let value = match self.exponent {
             Some(e) => value
                 .with_exponent(e)
-                .ok_or(Problem::Unsupported(Unsupported::NumberTooLarge))?,
+                .ok_or(Problem::Unsupported(Unsupported::NUMBER_TOO_LARGE))?,
             None => value,
         };
         Ok(Number { value, mark })

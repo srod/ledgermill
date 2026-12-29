@@ -106,7 +106,7 @@ fn valued<'a>(
 /// A quantity of a holding read back to be added; always possible for what `holdings` prints.
 fn read_back(text: &str) -> Result<Decimal, Finding> {
     Decimal::parse(text)
-        .ok_or_else(|| Diagnostic::unsupported(Unsupported::HoldingsSum).unlocated())
+        .ok_or_else(|| Diagnostic::unsupported(Unsupported::HOLDINGS_SUM).unlocated())
 }
 
 /// One holding's cells added up over the ledgers of a set: the exact sum of the printed strings,
@@ -277,7 +277,7 @@ impl Beancount {
             return Err(refusal);
         }
         if commodity.is_empty() {
-            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
+            return Err(Diagnostic::unsupported(Unsupported::VALUE_WITHOUT_COMMODITY).unlocated());
         }
         if let Some(refusal) = crate::beancount::both_ways_refusal(&self.lists.price_list) {
             return Err(refusal);
@@ -308,7 +308,7 @@ impl Hledger {
         today: Date,
     ) -> Result<Vec<Holding>, Finding> {
         if target.is_empty() {
-            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
+            return Err(Diagnostic::unsupported(Unsupported::VALUE_WITHOUT_COMMODITY).unlocated());
         }
         self.check_costs()?;
         let mut positions: BTreeMap<(Vec<&str>, &str), Position> = BTreeMap::new();

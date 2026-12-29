@@ -205,7 +205,7 @@ impl Ledger {
 impl Hledger {
     fn value(&self, date: Date, commodity: &str) -> Result<Vec<Transaction>, Finding> {
         if commodity.is_empty() {
-            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
+            return Err(Diagnostic::unsupported(Unsupported::VALUE_WITHOUT_COMMODITY).unlocated());
         }
         let graph = Graph::at(&self.prices, date);
         let mut rates = HashMap::new();
@@ -233,7 +233,7 @@ impl Beancount {
             return Err(refusal);
         }
         if commodity.is_empty() {
-            return Err(Diagnostic::unsupported(Unsupported::ValueWithoutCommodity).unlocated());
+            return Err(Diagnostic::unsupported(Unsupported::VALUE_WITHOUT_COMMODITY).unlocated());
         }
         if let Some(refusal) = crate::beancount::both_ways_refusal(&self.lists.price_list) {
             return Err(refusal);

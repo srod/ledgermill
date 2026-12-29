@@ -69,7 +69,7 @@ pub(crate) fn parse(target: &str) -> Parsed<Vec<Component<'_>>> {
         }
     }
     if parser.refused {
-        return Err(Problem::Unsupported(Unsupported::IncludePattern));
+        return Err(Problem::Unsupported(Unsupported::INCLUDE_PATTERN));
     }
     Ok(components)
 }
@@ -248,7 +248,7 @@ impl Name {
                 Some(Token::Class { ranges, .. }) => ranges.len(),
                 _ => 1,
             };
-            charge(budget, cost, Unsupported::IncludeLimit)?;
+            charge(budget, cost, Unsupported::INCLUDE_LIMIT)?;
             let mut chars = rest.chars();
             match (token, chars.next()) {
                 (Some(Token::Star), _) => {
@@ -299,7 +299,7 @@ pub(crate) fn matches(segments: &[Segment], path: &str, budget: &mut usize) -> P
     // The segment after the last `**/`, and the names it has not taken yet.
     let mut any: Option<(usize, std::str::Split<char>)> = None;
     loop {
-        charge(budget, 1, Unsupported::IncludeLimit)?;
+        charge(budget, 1, Unsupported::INCLUDE_LIMIT)?;
         if let Some(Segment::AnyDirs) = segments.get(next) {
             next += 1;
             any = Some((next, names.clone()));
@@ -310,7 +310,7 @@ pub(crate) fn matches(segments: &[Segment], path: &str, budget: &mut usize) -> P
             return Ok(next == segments.len());
         };
         // Finding where a component ends is work too, done again after going back.
-        charge(budget, name.len(), Unsupported::IncludeLimit)?;
+        charge(budget, name.len(), Unsupported::INCLUDE_LIMIT)?;
         let matched = match segments.get(next) {
             Some(Segment::Name(pattern)) => pattern.matches(name, budget)?,
             Some(Segment::Literal(wanted)) => *wanted == name,
@@ -326,7 +326,7 @@ pub(crate) fn matches(segments: &[Segment], path: &str, budget: &mut usize) -> P
         };
         match left.next() {
             Some(skipped) if !skipped.starts_with('.') => {
-                charge(budget, skipped.len(), Unsupported::IncludeLimit)?;
+                charge(budget, skipped.len(), Unsupported::INCLUDE_LIMIT)?;
                 next = *resume;
                 names = left.clone();
             }

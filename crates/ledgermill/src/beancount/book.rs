@@ -94,7 +94,7 @@ fn feed_of(p: &RawPosting) -> Feed {
     let mut refused = None;
     // A total which cannot be divided stands as it is for the figure of each unit.
     let cost = cost_of(p).unwrap_or_else(|_| {
-        refused = Some(Unsupported::NumberTooPrecise);
+        refused = Some(Unsupported::NUMBER_TOO_PRECISE);
         p.cost.as_ref().map(|c| FeedCost {
             per_unit: c.total.clone(),
             currency: c.currency.clone(),
@@ -111,7 +111,7 @@ fn feed_of(p: &RawPosting) -> Feed {
             Some(number) if price.total => {
                 let divided = p.units.as_ref().and_then(|units| per_unit(number, units));
                 if divided.is_none() {
-                    refused = Some(Unsupported::NumberTooPrecise);
+                    refused = Some(Unsupported::NUMBER_TOO_PRECISE);
                 }
                 Some(divided.unwrap_or_else(|| number.clone()))
             }
@@ -122,7 +122,7 @@ fn feed_of(p: &RawPosting) -> Feed {
         let open = price.number.is_none() || price.currency.is_none();
         let no_units = price.number.is_none() && p.units.as_ref().is_some_and(Decimal::is_zero);
         if (open && p.cost.is_some()) || no_units {
-            refused = Some(Unsupported::InferredPrice);
+            refused = Some(Unsupported::INFERRED_PRICE);
         }
         FeedPrice {
             per_unit: number,
