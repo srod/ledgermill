@@ -12,8 +12,8 @@ what the reference does.
 Three classes.
 
 - **supported**: read, and the result is what the reference gives, errors included (check-errors.md,
-  check-order.md). A directive that changes nothing (`event`, `query`, `custom`, ...) is supported: there is
-  nothing to ignore, and no finding.
+  check-order.md). Directives such as `event`, `query`, and `custom` do not change transactions or postings.
+  Plugins can still report findings for them. For example, `leafonly` checks account arguments in `custom`.
 - **ignored (warning)**: skipped on purpose with an `ignored-syntax` warning (`details.construct`
   names it), because ledgermill cannot reproduce what the reference does with it. The file is still
   read in full.
@@ -27,7 +27,7 @@ Three classes.
 | `close` | supported | `check-close-errors`, `directives-ignored` |
 | `commodity` | supported | `check-commodity-duplicate`, `options-harmless` |
 | `price` | supported (listed, and the rates of `convert()`) | `options-harmless`, `price-table`, `convert-rate-dates` |
-| `event`, `query`, `custom` | supported | `options-harmless`, `directives-ignored`, `check-accepted` |
+| `event`, `query`, `custom` | supported | `options-harmless`, `directives-ignored`, `check-accepted`, `leafonly-directives` |
 | `note` | supported | `options-harmless`, `check-directive-accounts` |
 | `balance` | supported | `balance-directive` and the `balance-directive-*` probes |
 | `pad` | supported | `pad` and the `pad-*` probes |

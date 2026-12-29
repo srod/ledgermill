@@ -1,5 +1,6 @@
 //! The `beancount.plugins.auto_accounts` plugin: an `open` for every account that is used and has
-//! none (spec/beancount/auto-accounts.md).
+//! none (spec/beancount/auto-accounts.md). `leafonly` shares the account index so it can locate
+//! both written and generated opens.
 
 use super::check::Kept;
 use super::plain::{Day, Item, Read};
@@ -63,6 +64,7 @@ pub(super) fn collect<'a>(reads: &'a [Read], kept: &'a [Kept]) -> Vec<(&'a str, 
                     accounts.entry(source).or_default().used(*date, true);
                 }
                 Item::Balance { date, account, .. } => {
+                    // A balance needs an open but can assert the total of an entire subtree.
                     accounts.entry(account).or_default().used(*date, false);
                 }
                 Item::Note { date, account, .. }

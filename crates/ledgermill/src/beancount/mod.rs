@@ -591,10 +591,9 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     );
     // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
     // same again, in the order of the lines.
-    let leafonly_offenses = if leafonly_runs > 0 {
-        leafonly::offenses(accounts, plugins::MAX_FINDINGS / leafonly_runs)
-    } else {
-        Some(Vec::new())
+    let leafonly_offenses = match plugins::MAX_FINDINGS.checked_div(leafonly_runs) {
+        Some(per_run) => leafonly::offenses(accounts, per_run),
+        None => Some(Vec::new()),
     };
     let Some(leafonly_offenses) = leafonly_offenses else {
         return too_many(

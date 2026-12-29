@@ -5,8 +5,10 @@ use super::check::At;
 use crate::diagnostic::Diagnostic;
 use crate::model::Finding;
 
+/// The module name that turns the plugin on.
 pub(super) const MODULE: &str = "beancount.plugins.leafonly";
 
+/// A directly used parent. Its reported location depends on the order of the plugins.
 pub(super) struct Offense<'a> {
     account: &'a str,
     open: Option<Open>,
