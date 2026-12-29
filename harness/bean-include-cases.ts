@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { compareBeanTree, type BeanTree } from "./bean-includes.ts";
 import { blankLines } from "./include-tree.ts";
 import { countsLine, counts as newCounts, count as countVerdict, type Finding } from "./lib.ts";
+import { mixedIncludeTrees } from "./mixed-include-cases.ts";
 
 const PROBES = join(import.meta.dir, "../spec/beancount/probes/includes");
 const HLEDGER_ORDER = join(import.meta.dir, "../spec/hledger/probes/includes/order");
@@ -193,7 +194,7 @@ function spellingCases(): BeanTree[] {
 
 export async function runBeanIncludeCases(only: string | undefined, quiet: boolean): Promise<void> {
   const counts = newCounts();
-  for (const tree of fixedTrees()) {
+  for (const tree of [...fixedTrees(), ...mixedIncludeTrees()]) {
     const name = `bean-includes/${tree.name}`;
     if (only !== undefined && !name.includes(only)) continue;
     const verdict = await compareBeanTree(tree);
