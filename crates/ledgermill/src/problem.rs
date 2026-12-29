@@ -123,6 +123,11 @@ impl Unsupported {
         "implicit-prices-limit",
         "Repeating implicit_prices produces too many price entries to handle.",
     );
+    /// Too many `leafonly` lines, or errors from them.
+    pub(crate) const LEAF_ONLY_LIMIT: Self = Self::new(
+        "leafonly-limit",
+        "Repeating leafonly produces too many errors to handle.",
+    );
     /// Too many `noduplicates` lines, or errors from them.
     pub(crate) const NO_DUPLICATES_LIMIT: Self = Self::new(
         "noduplicates-limit",

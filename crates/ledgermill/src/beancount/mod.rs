@@ -19,6 +19,7 @@ mod figure;
 mod implicit_prices;
 mod include_glob;
 mod includes;
+mod leafonly;
 mod lima;
 mod noduplicates;
 mod plain;
@@ -336,6 +337,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let root_plugins = root.map_or(&[][..], |scan| scan.plugins.as_slice());
     let auto_accounts_asked = root_plugins.contains(&Plugin::AutoAccounts);
     let implicit_runs = plugins::lines_of(root_plugins, Plugin::ImplicitPrices);
+    let leafonly_runs = plugins::lines_of(root_plugins, Plugin::LeafOnly);
     let duplicate_runs = plugins::lines_of(root_plugins, Plugin::NoDuplicates);
     let sale_runs = plugins::lines_of(root_plugins, Plugin::SellGains);
     let commodity_runs = plugins::lines_of(root_plugins, Plugin::CheckCommodity);
@@ -344,7 +346,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     if readable {
         for (index, file) in files.iter().enumerate() {
             let scan = &scans[scan_at(index)];
-            match lima::read(&file.content, scan, duplicate_runs > 0) {
+            match lima::read(&file.content, scan, duplicate_runs > 0, leafonly_runs > 0) {
                 // The ledger is incomplete and will not be booked: say this now.
                 Ok(read) if include_failure => {
                     findings.extend(said_as_read(&file.name, &read, &scan.roots).0);
@@ -567,9 +569,13 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         return nothing_but(findings, root_names);
     }
     let items: Vec<&[Item]> = reads.iter().map(|read| read.items.as_slice()).collect();
+    let mut leafonly = (leafonly_runs > 0).then(|| leafonly::Index::new(&reads, &kept));
     // The checks must see the `open` directives the plugin adds.
     let added = if auto_accounts_asked {
-        auto_accounts::opens(&items, &kept)
+        match &mut leafonly {
+            Some(index) => index.opens(),
+            None => auto_accounts::opens(&items, &kept),
+        }
     } else {
         Vec::new()
     };
@@ -584,6 +590,21 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     );
     // What one run of each plugin reports; each `plugin` line is a run of its own and reports the
     // same again, in the order of the lines.
+    let leafonly_per_run = plugins::MAX_FINDINGS
+        .checked_div(leafonly_runs)
+        .unwrap_or(0);
+    let Some(leafonly_offenses) = leafonly.map_or_else(
+        || Some(Vec::new()),
+        |index| index.offenses(leafonly_per_run),
+    ) else {
+        return too_many(
+            manifest,
+            root_name,
+            findings,
+            Unsupported::LEAF_ONLY_LIMIT,
+            root_names,
+        );
+    };
     let mut duplicate_findings: Vec<Finding> = Vec::new();
     if duplicate_runs > 0 {
         compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
@@ -668,15 +689,23 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             }
         };
     let mut price_lines = price_findings.into_iter();
+    let mut auto_accounts_ran = false;
     for plugin in root_plugins {
         match plugin {
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
+            Plugin::LeafOnly => findings.extend(
+                leafonly_offenses
+                    .iter()
+                    .map(|offense| offense.finding(name_of, auto_accounts_ran)),
+            ),
             Plugin::NoDuplicates => findings.extend(duplicate_findings.iter().cloned()),
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
             Plugin::UniquePrices => findings.extend(price_lines.next().into_iter().flatten()),
-            Plugin::AutoAccounts | Plugin::ImplicitPrices => {}
+            Plugin::AutoAccounts => auto_accounts_ran = true,
+            Plugin::ImplicitPrices => {}
         }
     }
+    drop(leafonly_offenses);
     findings.extend(
         checked
             .problems

@@ -258,7 +258,7 @@ fn hledger_findings_of_one_journal_in_order() {
 
 #[test]
 fn beancount_refused_constructs() {
-    let plugins = "This plugin is not supported: only beancount.plugins.auto_accounts, beancount.plugins.check_commodity, beancount.plugins.implicit_prices, beancount.plugins.noduplicates, beancount.plugins.sellgains and beancount.plugins.unique_prices are, without a configuration string.";
+    let plugins = "This plugin is not supported: only beancount.plugins.auto_accounts, beancount.plugins.check_commodity, beancount.plugins.implicit_prices, beancount.plugins.leafonly, beancount.plugins.noduplicates, beancount.plugins.sellgains and beancount.plugins.unique_prices are, without a configuration string.";
     for (journal, name) in [
         ("plugin \"my.plugin\"\n", "my.plugin"),
         (
@@ -336,6 +336,11 @@ fn too_many_lines_of_one_plugin_are_refused_on_the_257th() {
             "check_commodity",
             "check-commodity-limit",
             "Repeating check_commodity produces too many errors to handle.",
+        ),
+        (
+            "leafonly",
+            "leafonly-limit",
+            "Repeating leafonly produces too many errors to handle.",
         ),
         (
             "noduplicates",
