@@ -36,9 +36,14 @@ type MixedTree = {
   /** `FILE:LINE` of the merged prices: the reference gives no location for an hledger price. */
   prices?: string[];
   /** The hledger tree is the broken one: `error FILE:LINE` or the rows of hledger on main, and the set's one finding. */
-  broken?: { hledger: string[]; finding: ExpectedFinding; outside?: TreeFile[] };
+  broken?: { hledger: string[]; finding: ExpectedFinding; outside?: TreeFile[]; ours: BrokenRows };
 };
 
+/**
+ * What ledgermill reads of a broken hledger tree, written by hand: the set is only compared with that ledger alone, which
+ * would pass with a row lost in both. `rows` are `FILE:LINE description`, `units` are `ACCOUNT UNITS COMMODITY`.
+ */
+export type BrokenRows = { rows: string[]; postings: number; units: string[] };
 type ExpectedFinding = Pick<Finding, "code" | "file" | "line" | "details">;
 type Snapshot = { transactions: Transaction[]; postings: FlatPosting[]; prices: PriceDirective[] };
 type ReferenceSnapshot = Snapshot & { booked: string[][] };
@@ -256,6 +261,13 @@ async function compareMixed(
     const beancount = wasmLists(beanLedger);
     const hledgerFindings = broken ? [broken.finding] : [];
     equal("hledger tree check", errors(hledgerFindings), reported(JSON.parse(hledger.check())));
+    const queryJson = JSON.stringify(q);
+    const held = (ledger: typeof beanLedger): Holding[] => JSON.parse(ledger.holdings(queryJson));
+    if (broken) {
+      equal("our rows on the broken tree", broken.ours.rows, single.transactions.map(location));
+      equal("our posting count on the broken tree", broken.ours.postings, single.postings.length);
+      equal("our units on the broken tree", broken.ours.units, held(hledger).map((h) => `${h.account} ${h.units} ${h.commodity}`));
+    }
     const merge = <T>(lists: T[][], dateFile: (item: T) => [string, string]) => mergeLists(lists, mergeOrder(lists.map((items) => items.map((item) => {
       const [date, file] = dateFile(item);
       return { date, file: position(file) };
@@ -276,8 +288,6 @@ async function compareMixed(
       const parts: Transaction[][] = [hledger, beanLedger].map((ledger) => JSON.parse(read(ledger)));
       equal(`mixed tree ${label}`, merge(parts, (t) => [t.date, t.source.file]), JSON.parse(read(joined)));
     }
-    const queryJson = JSON.stringify(q);
-    const held = (ledger: typeof beanLedger): Holding[] => JSON.parse(ledger.holdings(queryJson));
     const { rows, summed } = sumHoldingRows([oursAsExactRows(held(hledger)), oursAsExactRows(held(beanLedger))]);
     equal("mixed tree shared holdings", [...(mixed.shared ?? [])].sort(), [...summed].map((k) => k.replace("\0", " ")).sort());
     const combinedHoldings = held(joined);

@@ -1,6 +1,6 @@
 // Sets that hold an hledger include tree and a Beancount one (spec/includes.md). Both keep the accounts `Assets:Stock` and
 // `Assets:Cash`, so their holdings are summed, and both have entries on the same days, so the manifest order shows.
-import type { BeanTree } from "./bean-includes.ts";
+import type { BeanTree, BrokenRows } from "./bean-includes.ts";
 import type { TreeFile } from "./include-tree.ts";
 import type { Finding } from "./lib.ts";
 
@@ -99,6 +99,16 @@ function validCases(): BeanTree[] {
   }));
 }
 
+/** The broken include is skipped and the rest is read, by date and then in the order read (spec/includes.md). */
+const readOfBroken: BrokenRows = {
+  rows: [
+    "branch/entry.journal:2 Branch purchase", "main.journal:4 Main cash", "parts/a.journal:1 A match",
+    "branch/deep/part.journal:2 Deep cash", "parts/z.journal:1 Z match",
+  ],
+  postings: 10,
+  units: ["Assets:Cash -24 EUR", "Assets:Stock 3 ITEM", "Equity:Float -5 EUR"],
+};
+
 /** The hledger tree is broken, the Beancount one is valid. */
 function brokenHledger(): BeanTree[] {
   const cases = [
@@ -122,6 +132,7 @@ function brokenHledger(): BeanTree[] {
             ]
             : [`error ${at}:${broken.at}`],
           finding: finding(code, at, broken.at, target),
+          ours: readOfBroken,
           ...(name === "outside" ? { outside } : {}),
         },
       },

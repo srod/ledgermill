@@ -1397,15 +1397,11 @@ const failures = raw.FAIL + t.format.FAIL + t.beanFormat.format.FAIL + t.cost.FA
 if (failures + m.postings.FAIL + m.prices.FAIL + m.cost.FAIL + m.value.FAIL + m.holdings.FAIL > 0 || Object.keys(unexpected).length > 0) process.exitCode = 1;
 // Include trees come after all the sets, from their own generator, so that the sets a seed gives stay the same.
 if (multi) {
-  const questions = () => ({
-    queries: Array.from({ length: 1 + int(2) }, () => randomQuery(MULTI_COMMODITIES)),
-    holdings: [null, randomQuery(MULTI_COMMODITIES).date].map((end) => ({ end, commodity: randomQuery(MULTI_COMMODITIES).commodity })),
-  });
-  await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions });
-  await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
-  const mixedQuestions = (rand: () => number) => ({
+  const questions = (rand: () => number) => ({
     queries: Array.from({ length: 1 + Math.floor(rand() * 2) }, () => randomQuery(MULTI_COMMODITIES, rand)),
     holdings: [null, randomQuery(MULTI_COMMODITIES, rand).date].map((end) => ({ end, commodity: randomQuery(MULTI_COMMODITIES, rand).commodity })),
   });
-  await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions: mixedQuestions });
+  await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions: () => questions(r) });
+  await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
+  await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions });
 }

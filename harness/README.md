@@ -42,9 +42,9 @@ bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,0
                                   # (--save DIR writes the journals that fail to DIR, with their holdings questions)
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
-bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets and N include trees of each format; CI runs 60 of each
+bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets, N include trees of each format and N/5 mixed sets; CI runs N = 60
 bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
-bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or an hledger tree `--multi --save` wrote
+bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or an hledger tree or mixed set `--multi --save` wrote
 bun test harness/                 # the harness's own checks
 bun harness/stress.ts [N]         # N (default 100,000) generated transactions per format through every call of the wasm
 bun harness/bench.ts [--runs N] [--against DIR | --against-npm VERSION]   # desktop timing bench, see below
@@ -521,9 +521,13 @@ includes.
 
 The `mixed-` cases hold an hledger include tree and a Beancount one in one set (`mixed-include-cases.ts`
 and `mixed-order`). They check each format separately, then the merged Wasm result: the two ledgers' own
-lists merged by date and manifest position, their shared holdings summed, and the whole set against the
-merged references. Broken ones have a missing target, an escape or a cycle on one side and a valid tree
-on the other: the set gives the broken side's finding and no other.
+lists merged by date and manifest position and their shared holdings summed. Valid ones also compare the
+whole set with the merged references. Broken ones have a missing target, an escape or a cycle on one side
+and a valid tree on the other: the set gives the broken side's finding and no other, and is not compared
+with the references as a whole. With the hledger side broken, hledger's answer and ledgermill's rows,
+posting count and units are each checked against expected values written in the case. With the Beancount
+side broken, the reference's diagnostics on that tree are checked, the Beancount ledger is empty and the
+valuations of the set throw its finding.
 
 The summary counts whole trees, not individual queries. An unexpected finding, row, order, value,
 missing tool, timeout, malformed output, or wrapper report of stripped output fails the tree.
@@ -538,14 +542,17 @@ separately. A failure prints the complete case. `--save DIR` saves failed trees 
 `--keep` also saves passing trees in the temporary run directory.
 
 Last, `--multi` compares sets that hold both kinds of include tree (`mixed-tree-fuzz.ts`), one per five
-of N, rounded up (N = 60 gives 12; set K of a seed is the same whatever N is). Each holds a valid
-hledger tree from `includes-fuzz.ts` and a Beancount tree from `bean-tree-fuzz.ts`, moved to the same days
-and sharing a cash account, between each other in one manifest. Each is compared with the references per
+of N, rounded up (N = 60 gives 12; set K of a seed is the same whatever N is). Each holds an
+hledger tree from `includes-fuzz.ts` and a Beancount tree from `bean-tree-fuzz.ts`, between each other in
+one manifest. The hledger tree is generated as valid, and hledger still rejects some. The Beancount tree is
+moved to early January 2026 and its cash account renamed `Assets:A`, so that days and holdings often, not
+always, coincide with the hledger tree's. Each set is compared with the references per
 ledger, merged ("Several ledgers"). They have random streams of their own, and the summary counts the sets
 compared in full and the hledger trees drawn again because they were invalid. `--save DIR` writes a failing
 set as `DIR/mixed-SEED-K/`, which `real.ts` takes.
 
-`real.ts` replays saved hledger trees and mixed sets, not Beancount trees. For a Beancount tree, use the seed and index from
+`real.ts` replays saved hledger trees and mixed sets. It does not support saved Beancount trees: passing one gives a
+false failure. For a Beancount tree, use the seed and index from
 its directory name to regenerate the case and its control. For example, for `bean-tree-23-2`:
 
 ```sh

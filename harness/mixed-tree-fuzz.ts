@@ -36,7 +36,11 @@ function beanSide(seed: number, index: number) {
   const move = (files: TreeFile[]) => files.map(({ name, text }) => ({
     name,
     text: text
-      .replace(/2038-04-(\d\d)/g, (_, d: string) => `2026-01-0${moved.get(Number(d))}`)
+      .replace(/2038-04-(\d\d)/g, (date, d: string) => {
+        const to = moved.get(Number(d));
+        if (to === undefined) throw new Error(`no day of the hledger tree for ${date}`);
+        return `2026-01-0${to}`;
+      })
       .replaceAll("Assets:Cash", "Assets:A"),
   }));
   const { manifest } = beanCaseFiles(tree);
