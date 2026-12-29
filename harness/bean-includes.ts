@@ -44,7 +44,7 @@ type MixedTree = {
  * would pass with a row lost in both. `rows` are `FILE:LINE description`, `units` are `ACCOUNT UNITS COMMODITY`.
  */
 export type BrokenRows = { rows: string[]; postings: number; units: string[] };
-type ExpectedFinding = Pick<Finding, "code" | "file" | "line" | "details">;
+type ExpectedFinding = Pick<Finding, "code" | "file" | "line" | "details"> & Partial<Pick<Finding, "message">>;
 type Snapshot = { transactions: Transaction[]; postings: FlatPosting[]; prices: PriceDirective[] };
 type ReferenceSnapshot = Snapshot & { booked: string[][] };
 type ReferenceRun = Awaited<ReturnType<typeof runBeancountTool>>;
@@ -208,10 +208,12 @@ async function compareValuation(ledger: LoadedLedger, read: ReadReference, ref: 
   if (diff) throw new Error(`holdings through ${date}: ${diff}`);
 }
 
-const reported = (findings: Finding[]) => findings.map((f) => ({
-  code: f.code, file: f.file, line: f.line, severity: f.severity, details: f.details,
-}));
-const errors = (findings: ExpectedFinding[]) => findings.map((f) => ({ ...f, severity: "error" }));
+function checkFindings(label: string, expected: ExpectedFinding[], findings: Finding[]): void {
+  equal(label, expected.map((f) => ({ ...f, severity: "error" })), findings.map((f, i) => ({
+    code: f.code, file: f.file, line: f.line, severity: f.severity, details: f.details,
+    ...(expected[i]?.message === undefined ? {} : { message: f.message }),
+  })));
+}
 
 /** `bean` is the Beancount tree as the set holds it, `beanReference` what the reference reads for it. */
 async function compareMixed(
@@ -260,7 +262,7 @@ async function compareMixed(
     const single = wasmLists(hledger);
     const beancount = wasmLists(beanLedger);
     const hledgerFindings = broken ? [broken.finding] : [];
-    equal("hledger tree check", errors(hledgerFindings), reported(JSON.parse(hledger.check())));
+    checkFindings("hledger tree check", hledgerFindings, JSON.parse(hledger.check()));
     const queryJson = JSON.stringify(q);
     const held = (ledger: typeof beanLedger): Holding[] => JSON.parse(ledger.holdings(queryJson));
     if (broken) {
@@ -274,7 +276,7 @@ async function compareMixed(
     }))));
     const combined = wasmLists(joined);
     // Exactly the broken side's findings: the other format adds none.
-    equal("mixed tree check", errors([...hledgerFindings, ...(tree.findings ?? [])]), reported(JSON.parse(joined.check())));
+    checkFindings("mixed tree check", [...hledgerFindings, ...(tree.findings ?? [])], JSON.parse(joined.check()));
     equal("mixed tree transactions", merge([single.transactions, beancount.transactions], (t) => [t.date, t.source.file]), combined.transactions);
     equal("mixed tree postings", merge([single.postings, beancount.postings], (p) => [p.date, p.file]), combined.postings);
     equal("mixed tree prices", merge([single.prices, beancount.prices], (p) => [p.date, p.file]), combined.prices);
@@ -329,7 +331,7 @@ export async function compareBeanTree(tree: BeanTree): Promise<Verdict> {
     const ledger = loadCaseLedger(written.paths);
     try {
       const findings: Finding[] = JSON.parse(ledger.check());
-      equal("Wasm findings", errors(tree.findings ?? []), reported(findings));
+      checkFindings("Wasm findings", tree.findings ?? [], findings);
       const { mixed } = tree;
       const ours = wasmLists(ledger);
       if (tree.refused) {

@@ -167,6 +167,10 @@ pub(crate) enum Diagnostic {
     DuplicateCommodity {
         currency: String,
     },
+    /// What `leafonly` reports.
+    NonLeafAccount {
+        account: String,
+    },
     /// What `noduplicates` reports.
     DuplicateEntry {
         kind: EntryKind,
@@ -484,6 +488,7 @@ impl Diagnostic {
             Diagnostic::DuplicateClose { .. } => "duplicate-close",
             Diagnostic::DuplicateAssertion { .. } => "duplicate-assertion",
             Diagnostic::DuplicateCommodity { .. } => "duplicate-commodity",
+            Diagnostic::NonLeafAccount { .. } => "non-leaf-account",
             Diagnostic::DuplicateEntry { .. } => "duplicate-entry",
             Diagnostic::ProceedsMismatch { .. } => "proceeds-mismatch",
             Diagnostic::MissingCommodity { .. } => "missing-commodity",
@@ -527,6 +532,7 @@ impl Diagnostic {
             | Diagnostic::DuplicateClose { .. }
             | Diagnostic::DuplicateAssertion { .. }
             | Diagnostic::DuplicateCommodity { .. }
+            | Diagnostic::NonLeafAccount { .. }
             | Diagnostic::DuplicateEntry { .. }
             | Diagnostic::ProceedsMismatch { .. }
             | Diagnostic::MissingCommodity { .. }
@@ -587,7 +593,8 @@ impl Diagnostic {
             Diagnostic::InvalidAccountName { account, .. }
             | Diagnostic::DuplicateOpen { account }
             | Diagnostic::CloseWithoutOpen { account }
-            | Diagnostic::DuplicateClose { account } => json!({ "account": account }),
+            | Diagnostic::DuplicateClose { account }
+            | Diagnostic::NonLeafAccount { account } => json!({ "account": account }),
             Diagnostic::UnbalancedPush { kind, name, fault } => {
                 json!({ "kind": kind.id(), "name": name, "reason": fault.id() })
             }
@@ -764,6 +771,9 @@ impl Diagnostic {
                 "Another assertion of the same day expects a different amount.".into()
             }
             Diagnostic::DuplicateCommodity { .. } => "This commodity was declared before.".into(),
+            Diagnostic::NonLeafAccount { account } => {
+                format!("The non-leaf account {account} is used directly.")
+            }
             Diagnostic::DuplicateEntry { .. } => "This entry is the same as an earlier one.".into(),
             Diagnostic::ProceedsMismatch { .. } => {
                 "The cash and gains of this transaction are not the units times the price of its sales.".into()

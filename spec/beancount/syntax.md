@@ -12,8 +12,8 @@ what the reference does.
 Three classes.
 
 - **supported**: read, and the result is what the reference gives, errors included (check-errors.md,
-  check-order.md). A directive that changes nothing (`event`, `query`, `custom`, ...) is supported: there is
-  nothing to ignore, and no finding.
+  check-order.md). Directives such as `event`, `query`, and `custom` do not change transactions or postings.
+  Plugins can still report findings for them. For example, `leafonly` checks account arguments in `custom`.
 - **ignored (warning)**: skipped on purpose with an `ignored-syntax` warning (`details.construct`
   names it), because ledgermill cannot reproduce what the reference does with it. The file is still
   read in full.
@@ -27,7 +27,7 @@ Three classes.
 | `close` | supported | `check-close-errors`, `directives-ignored` |
 | `commodity` | supported | `check-commodity-duplicate`, `options-harmless` |
 | `price` | supported (listed, and the rates of `convert()`) | `options-harmless`, `price-table`, `convert-rate-dates` |
-| `event`, `query`, `custom` | supported | `options-harmless`, `directives-ignored`, `check-accepted` |
+| `event`, `query`, `custom` | supported | `options-harmless`, `directives-ignored`, `check-accepted`, `leafonly-directives` |
 | `note` | supported | `options-harmless`, `check-directive-accounts` |
 | `balance` | supported | `balance-directive` and the `balance-directive-*` probes |
 | `pad` | supported | `pad` and the `pad-*` probes |
@@ -56,7 +56,8 @@ Three classes.
 | `plugin "beancount.plugins.noduplicates"` (once or more in the root file; each line runs it once more) | supported (`duplicate-entry` on the later copy of an equal entry; nothing is dropped) | `noduplicates`, `noduplicates-header`, `noduplicates-metadata`, `noduplicates-postings`, `noduplicates-costs`, `noduplicates-directives`, `noduplicates-directive-fields`, `noduplicates-pushtag`, `noduplicates-payee`, `noduplicates-order`, `noduplicates-order-parse`, `noduplicates-rejected`, `noduplicates-twice`, `noduplicates-pad`, `noduplicates-plugins`, `noduplicates-plugins-reversed`, `several-files/noduplicates-*` (noduplicates.md) |
 | `plugin "beancount.plugins.sellgains"` (once or more in the root file; each line runs it once more) | supported (`proceeds-mismatch` on a transaction whose cash differs from what the prices of its sales say; nothing is dropped) | `sellgains`, `sellgains-proceeds`, `sellgains-tolerance`, `sellgains-currencies`, `sellgains-currencies-order`, `sellgains-forms`, `sellgains-lots`, `sellgains-lots-none`, `sellgains-negative-price`, `sellgains-rejected`, `sellgains-order`, `sellgains-plugins`, `sellgains-plugins-reversed`, `sellgains-twice`, `sellgains-roots-income`, `sellgains-roots-others`, `sellgains-roots-after`, `sellgains-roots-unknown`, `several-files/sellgains-*` (sellgains.md) |
 | `plugin "beancount.plugins.unique_prices"` (once or more in the root file; each line runs it once more, over the price entries as they stand at that line) | supported (`disagreeing-prices` on the last entry of a group that has the first entry's rate, one per pair and day whose rates differ in value; nothing is dropped) | `unique-prices`, `unique-prices-places-short`, `unique-prices-three`, `unique-prices-pairs`, `unique-prices-order-written`, `unique-prices-blamed`, `unique-prices-blamed-order`, `unique-prices-groups`, `unique-prices-metadata`, `unique-prices-implicit`, `unique-prices-implicit-reversed`, `unique-prices-implicit-off`, `unique-prices-implicit-sandwich`, `unique-prices-implicit-twice`, `unique-prices-twice`, `unique-prices-parse`, `unique-prices-order`, `unique-prices-plugins-first`, `unique-prices-plugins-middle`, `unique-prices-plugins-last`, `unique-prices-value`, `several-files/unique-prices-*` (unique-prices.md) |
-| any other `plugin`, or `auto_accounts`, `check_commodity`, `implicit_prices`, `noduplicates`, `sellgains` or `unique_prices` with a configuration string | unsupported, `details.name` is the module | `refused/check-commodity-config-*`, `refused/unique-prices-config-*`, `refused/plugin-auto-accounts-config`, `refused/plugin-implicit-prices-config`, `refused/noduplicates-config`, `refused/sellgains-config`, `refused/plugin-unknown-module` |
+| `plugin "beancount.plugins.leafonly"` (once or more in the root file; each line runs it again) | supported (`non-leaf-account` for each directly used account with a descendant; nothing is dropped) | `leafonly`, `leafonly-*.beancount`, `several-files/leafonly-*` ([leafonly](leafonly.md)) |
+| any other `plugin`, or a supported plugin with a configuration string | unsupported, `details.name` is the module | `refused/check-commodity-config-*`, `refused/unique-prices-config-*`, `refused/leafonly-config`, `refused/plugin-auto-accounts-config`, `refused/plugin-implicit-prices-config`, `refused/noduplicates-config`, `refused/sellgains-config`, `refused/plugin-unknown-module` |
 | a `plugin` line the reference rejects, not indented (`plugin beancount.x`, a number or a third string after the module) | supported (error `parse-error`, as the reference) | `plugin-unquoted-name`, `plugin-number-argument`, `plugin-three-strings` (auto-accounts.md); an indented `plugin` line is a `parse-error` too, `refused/plugin-indented` (format.md, "What ends an entry") |
 | `include` | supported within the supplied set; see [include rules](../includes.md#beancount-includes) | `probes/includes/` ([reference probes](includes.md)) |
 | `!include` at the margin | ignored without a finding | `probes/includes/spellings/` |

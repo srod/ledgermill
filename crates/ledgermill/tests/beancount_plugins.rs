@@ -191,14 +191,14 @@ fn a_refused_plugin_next_to_auto_accounts_still_refuses_the_file() {
 #[test]
 fn forms_of_the_plugin_line_the_reference_reads() {
     for line in [
-        "plugin\t\"beancount.plugins.leafonly\"",
-        "plugin\"beancount.plugins.leafonly\"",
-        "plugin \"beancount.plugins.leafonly\"   ; a comment",
-        "plugin \"beancount.plugins.leafonly\" \"config\"",
+        "plugin\t\"beancount.plugins.leakage\"",
+        "plugin\"beancount.plugins.leakage\"",
+        "plugin \"beancount.plugins.leakage\"   ; a comment",
+        "plugin \"beancount.plugins.leakage\" \"config\"",
     ] {
         assert_eq!(
             refusals(line),
-            json!([[1, "plugin", "beancount.plugins.leafonly"]]),
+            json!([[1, "plugin", "beancount.plugins.leakage"]]),
             "{line}"
         );
     }

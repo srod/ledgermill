@@ -795,9 +795,8 @@ function beanJournal(): { text: string; used: string[] } {
 }
 
 // ───────────── Beancount built-in plugins ─────────────
-// Each journal switches `implicit_prices`, `auto_accounts`, `noduplicates`, `sellgains` and `check_commodity` on now and then. Only these module names, never a configuration
-// string (the reference fails to apply the plugin with one, and ledgermill refuses it) and never another plugin. Its own stream,
-// so that the journals a seed gives stay the same apart from these lines.
+// Use only supported plugins without configuration strings. Separate streams keep plugin choices
+// from changing the journal entries and queries generated for a seed.
 const rg = rng(seed ^ 0x7a3b19d5);
 const gint = (n: number) => Math.floor(rg() * n);
 const gchance = (p: number) => rg() < p;
@@ -815,6 +814,9 @@ const uint = (n: number) => Math.floor(ru() * n);
 const uchance = (p: number) => ru() < p;
 const upick = <T>(xs: readonly T[]): T => xs[uint(xs.length)] as T;
 const UNIQUE_PRICES = 'plugin "beancount.plugins.unique_prices"';
+const LEAFONLY = 'plugin "beancount.plugins.leafonly"';
+const rl = rng(seed ^ 0xa739b6d1);
+const leafInt = (n: number) => Math.floor(rl() * n);
 /** How many Beancount journals had each plugin on, for the summary. */
 const pluginRuns = {
   journals: 0,
@@ -835,6 +837,9 @@ const pluginRuns = {
   // another file, or a directive in a later file of a set, can change what the plugin reports.
   checkCommodityOwnUndeclared: 0,
   commodityDirectives: 0,
+  leafOnly: 0,
+  leafOnlyTwice: 0,
+  leafOnlyWithIncludes: 0,
   uniquePrices: 0,
   uniquePricesTwice: 0,
   uniquePricesAfterImplicit: 0,
@@ -1120,6 +1125,16 @@ function withPlugins(text: string, used: string[]): string {
   return out;
 }
 
+function withLeafOnly(text: string, hasIncludes = false): string {
+  if (rl() >= 0.4) return text;
+  pluginRuns.leafOnly++;
+  if (hasIncludes) pluginRuns.leafOnlyWithIncludes++;
+  const out = insertTopLevel(text, LEAFONLY, leafInt);
+  if (rl() >= 0.15) return out;
+  pluginRuns.leafOnlyTwice++;
+  return insertTopLevel(out, LEAFONLY, leafInt);
+}
+
 // Digits other than 0-9 (Arabic-Indic, Persian, Devanagari, fullwidth, superscript, mathematical): the parser panicked on
 // some. Its own stream, so that the journals a seed gives stay the same.
 const ODD_DIGITS = ["١", "٢", "۴", "०", "１", "２", "¹", "²", "𝟙", "๓"] as const;
@@ -1258,6 +1273,10 @@ function multiSet(k: number): { name: string; text: string }[] {
     [files[i], files[m]] = [files[m] as (typeof files)[number], files[i] as (typeof files)[number]];
   }
   leaveOpensToFirst(files);
+  // The first Beancount file is the reference root. Its plugin can see postings in the other files.
+  const beans = files.filter((f) => f.ext === "beancount");
+  const [root] = beans;
+  if (root) root.text = withLeafOnly(root.text, beans.length > 1);
   return files.map((f, i) => ({ name: `multi${k}-${i}.${f.ext}`, text: f.ext === "beancount" ? withBeanFileEnds(f.text) : f.text }));
 }
 
@@ -1308,7 +1327,7 @@ try {
       used = [...MULTI_COMMODITIES];
     } else {
       const j = bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
-      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(oddDigits(j.text)) : j.text });
+      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(withLeafOnly(oddDigits(j.text))) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
       if ("used" in j) used = j.used;
@@ -1375,6 +1394,7 @@ if ((beancount && !bothWays && !booking) || multi) {
   console.log(
     `  plugins: implicit_prices on in ${p.implicitPrices} of ${p.journals} Beancount journals (${p.implicitPricesTwice} written twice), auto_accounts on in ${p.autoAccounts} (${p.opensDropped} with some opens dropped, ${p.allOpensDropped} with all), noduplicates on in ${p.noDuplicates} (${p.noDuplicatesTwice} written twice), ${p.copies} entries written again (${p.copiesFromAnotherFile} copied from the previous file), sellgains on in ${p.sellGains} (${p.sellGainsTwice} written twice) with ${p.sales.exact + p.sales.within + p.sales.beyond + p.sales.rest} sales at a cost and a price: ${p.sales.exact} exact, ${p.sales.within} off within the limit, ${p.sales.beyond} off beyond it, ${p.sales.rest} a total price that does not divide, check_commodity on in ${p.checkCommodity} (${p.checkCommodityTwice} written twice, ${p.checkCommodityOwnUndeclared} with a currency of their own left undeclared, before copies) among ${p.commodityDirectives} commodity directives, unique_prices on in ${p.uniquePrices} (${p.uniquePricesTwice} written twice, ${p.uniquePricesWithGroups} with same-day price groups, ${p.uniquePricesAfterImplicit} after an implicit_prices line, ${p.uniquePricesBeforeImplicit} before one) among ${p.groups} same-day price groups (${p.groupsDisagreeing} with two rates, ${p.groupsScaleOnly} one rate at other places, ${p.groupsAtImplicit} on the day and pair of an annotation or a cost, of which ${p.groupsAtImplicitDiffering} with another rate, ${p.groupsOnPreviousFile} on a pair of the previous file)`,
   );
+  console.log(`  leafonly: ${p.leafOnly} enabled (${p.leafOnlyTwice} written twice, ${p.leafOnlyWithIncludes} roots with other Beancount files)`);
   const m = marginRuns;
   console.log(
     `  margin comments: on the first line of ${m.first} of ${m.files} Beancount files, on the last line with a newline of ${m.lastEnded}, on the last line without one of ${m.lastOpen} (${m.crlf} of the files with a comment have CRLF line ends)`,

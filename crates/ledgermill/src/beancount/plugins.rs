@@ -2,7 +2,8 @@
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
 use super::{
-    auto_accounts, check_commodity, implicit_prices, noduplicates, sellgains, unique_prices,
+    auto_accounts, check_commodity, implicit_prices, leafonly, noduplicates, sellgains,
+    unique_prices,
 };
 use crate::problem::Unsupported;
 
@@ -16,6 +17,7 @@ pub(super) enum Plugin {
     AutoAccounts,
     CheckCommodity,
     ImplicitPrices,
+    LeafOnly,
     NoDuplicates,
     SellGains,
     UniquePrices,
@@ -61,6 +63,15 @@ pub(super) const SUPPORTED: &[Supported] = &[
         limit: Some(Limit {
             lines: 256,
             construct: Unsupported::IMPLICIT_PRICES_LIMIT,
+        }),
+    },
+    Supported {
+        module: leafonly::MODULE,
+        plugin: Plugin::LeafOnly,
+        once: false,
+        limit: Some(Limit {
+            lines: 256,
+            construct: Unsupported::LEAF_ONLY_LIMIT,
         }),
     },
     Supported {

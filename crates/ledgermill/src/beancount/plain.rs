@@ -194,6 +194,8 @@ pub(super) struct Read {
     /// The fingerprints of every directive but `price`, when asked for; transactions are left to
     /// the caller, which has them booked.
     pub fingerprints: Vec<Fingerprint>,
+    /// Typed account arguments in `custom` directives, collected only for `leafonly`.
+    pub custom_accounts: Vec<String>,
 }
 
 /// What the parser objected to.

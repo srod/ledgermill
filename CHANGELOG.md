@@ -4,6 +4,14 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Beancount: `plugin "beancount.plugins.leafonly"` reports a `non-leaf-account` error for each directly
+  used account that has a descendant, including across included files. Transactions and postings are retained.
+  See [the leafonly spec](spec/beancount/leafonly.md).
+
 ## 0.4.0 – 2026-12-29
 
 `include` for hledger and Beancount, and four more Beancount plugins. This release matches hledger 1.52.4 and

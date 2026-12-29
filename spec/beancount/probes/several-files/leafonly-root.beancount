@@ -1,0 +1,10 @@
+plugin "beancount.plugins.leafonly"
+include "leafonly-included.beancount"
+
+2026-01-01 open Assets:Root USD
+2026-01-01 open Assets:Other:Child USD
+2026-01-01 open Equity:Offset USD
+
+2026-01-02 * "Root-file parent"
+  Assets:Root    1 USD
+  Equity:Offset -1 USD

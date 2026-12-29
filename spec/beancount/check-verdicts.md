@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-564 journals: 241 accepted, 322 rejected, 1 crashed.
+577 journals: 245 accepted, 331 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -308,6 +308,12 @@ How to read it:
 | `spec/beancount/probes/interpolation-several-currencies.beancount` | accepts | |
 | `spec/beancount/probes/interpolation-sum-through-zero.beancount` | accepts | |
 | `spec/beancount/probes/interpolation.beancount` | accepts | |
+| `spec/beancount/probes/leafonly-auto-accounts.beancount` | rejects | `leafonly-auto-accounts.beancount:5: Non-leaf account 'Assets:Declared' has postings on it` |
+| `spec/beancount/probes/leafonly-directives.beancount` | rejects | `leafonly-directives.beancount:13: Non-leaf account 'Assets:Close' has postings on it` |
+| `spec/beancount/probes/leafonly-generated-lines.beancount` | rejects | `<auto_accounts>:0: Non-leaf account 'Assets:A' has postings on it` |
+| `spec/beancount/probes/leafonly-implicit.beancount` | rejects | `<leafonly>:0: Non-leaf account 'Assets:AbsentParent' has postings on it` |
+| `spec/beancount/probes/leafonly-order.beancount` | rejects | `leafonly-order.beancount:30: You may not have more than one auto-posting per currency` |
+| `spec/beancount/probes/leafonly.beancount` | rejects | `leafonly.beancount:4: Non-leaf account 'Assets:Alpha' has postings on it` |
 | `spec/beancount/probes/lots-costs.beancount` | accepts | |
 | `spec/beancount/probes/lots-inferred-cost-currency-with-price.beancount` | accepts | |
 | `spec/beancount/probes/lots-inferred-cost-currency-without-payment.beancount` | rejects | `lots-inferred-cost-currency-without-payment.beancount:5: Transaction does not balance: (-50.00 USD)` |
@@ -449,6 +455,7 @@ How to read it:
 | `spec/beancount/probes/refused/format-transaction-ends.beancount` | rejects | `format-transaction-ends.beancount:7: syntax error, unexpected INDENT` |
 | `spec/beancount/probes/refused/include.beancount` | rejects | `<load>:0: File glob "other.beancount" does not match any files` |
 | `spec/beancount/probes/refused/inferred-price-with-cost.beancount` | rejects | `inferred-price-with-cost.beancount:12: Too many missing numbers for currency group 'EUR'` |
+| `spec/beancount/probes/refused/leafonly-config.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.leafonly":` |
 | `spec/beancount/probes/refused/metadata-after-blank.beancount` | rejects | `metadata-after-blank.beancount:4: syntax error, unexpected INDENT` |
 | `spec/beancount/probes/refused/noduplicates-config.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.noduplicates":` |
 | `spec/beancount/probes/refused/number-expression-division-by-zero-first-operand.beancount` | rejects | `number-expression-division-by-zero-first-operand.beancount:9: SystemError: <class 'decimal.Decimal'> returned a result with an exception set` |
@@ -538,6 +545,12 @@ How to read it:
 | `spec/beancount/probes/several-files/implicit-b.beancount` | rejects | `implicit-b.beancount:4: Invalid reference to unknown account 'Assets:Bank'` |
 | `spec/beancount/probes/several-files/include-open.beancount` | rejects | `open-b.beancount:1: Duplicate open directive for Assets:Bank` |
 | `spec/beancount/probes/several-files/include-rename.beancount` | rejects | `rename-a.beancount:4: Duplicate open directive for Equity:Opening` |
+| `spec/beancount/probes/several-files/leafonly-included.beancount` | accepts | |
+| `spec/beancount/probes/several-files/leafonly-root-off.beancount` | accepts | |
+| `spec/beancount/probes/several-files/leafonly-root.beancount` | rejects | `leafonly-included.beancount:3: Non-leaf account 'Assets:Other' has postings on it` |
+| `spec/beancount/probes/several-files/leafonly-tie-a-second.beancount` | accepts | |
+| `spec/beancount/probes/several-files/leafonly-tie-root.beancount` | rejects | `leafonly-tie-a-second.beancount:4: Non-leaf account 'Assets:Date' has postings on it` |
+| `spec/beancount/probes/several-files/leafonly-tie-z-first.beancount` | accepts | |
 | `spec/beancount/probes/several-files/lots-a.beancount` | rejects | `lots-a.beancount:14: Ambiguous matches for "-1 STOCK {}": 1 STOCK {10 EUR, 2026-01-02}, 1 STOCK {20 EUR, 2026-01-03}` |
 | `spec/beancount/probes/several-files/noduplicates-a.beancount` | rejects | `noduplicates-a.beancount:14: Duplicate entry: ...` |
 | `spec/beancount/probes/several-files/noduplicates-b.beancount` | rejects | `noduplicates-b.beancount:3: Invalid reference to unknown account 'Assets:A'` |

@@ -6,6 +6,8 @@ import { countsLine, counts as newCounts, count as countVerdict, type Finding } 
 import { mixedIncludeTrees } from "./mixed-include-cases.ts";
 
 const PROBES = join(import.meta.dir, "../spec/beancount/probes/includes");
+const SEVERAL_FILES = join(PROBES, "../several-files");
+const severalFile = (name: string) => file(name, readFileSync(join(SEVERAL_FILES, name), "utf8"));
 const HLEDGER_ORDER = join(import.meta.dir, "../spec/hledger/probes/includes/order");
 const file = (name: string, text: string) => ({ name, text });
 const probe = (dir: string, name: string) => file(name, readFileSync(join(PROBES, dir, name), "utf8"));
@@ -89,6 +91,52 @@ function fixedTrees(): BeanTree[] {
       name: "child-balance", raw: { diagnostics: ["child.bean:5: Balance failed for 'Assets:Box': expected 8 EUR != accumulated 5 EUR (3 too little)"] },
       findings: [finding("assertion-failed", "child.bean", 5, { account: "Assets:Box", accumulated: "5", currency: "EUR", difference: "-3", expected: "8" })],
     }),
+    ...["leafonly-root", "leafonly-root-off"].map((name): BeanTree => {
+      const main = `${name}.beancount`;
+      const child = "leafonly-included.beancount";
+      const enabled = name === "leafonly-root";
+      const offenses = enabled ? [
+        { file: child, line: 3, account: "Assets:Other" },
+        { file: main, line: 4, account: "Assets:Root" },
+      ] : [];
+      const rootTxn = enabled ? 8 : 7;
+      return {
+        name, main,
+        files: [child, main].map(severalFile),
+        raw: {
+          diagnostics: offenses.map(({ file, line, account }) => `${file}:${line}: Non-leaf account '${account}' has postings on it`),
+          walk: [`${child}:6 Included-file parent`, `${main}:${rootTxn} Root-file parent`],
+          receipts: [
+            ["7 Assets:Other 1 USD", "8 Assets:Root:Child -1 USD"],
+            [`${rootTxn + 1} Assets:Root 1 USD`, `${rootTxn + 2} Equity:Offset -1 USD`],
+          ],
+        },
+        findings: offenses.map(({ file, line, account }) => ({
+          ...finding("non-leaf-account", file, line, { account }),
+          message: `The non-leaf account ${account} is used directly.`,
+        })),
+      };
+    }),
+    {
+      name: "leafonly-tie", main: "leafonly-tie-root.beancount",
+      files: ["leafonly-tie-a-second.beancount", "leafonly-tie-z-first.beancount", "leafonly-tie-root.beancount"].map(severalFile),
+      raw: { diagnostics: [
+        "leafonly-tie-a-second.beancount:4: Non-leaf account 'Assets:Date' has postings on it",
+        "leafonly-tie-a-second.beancount:2: Non-leaf account 'Assets:Line' has postings on it",
+        "leafonly-tie-z-first.beancount:1: Non-leaf account 'Assets:Tie' has postings on it",
+        "leafonly-tie-a-second.beancount:1: Duplicate open directive for Assets:Tie",
+        "leafonly-tie-z-first.beancount:4: Duplicate open directive for Assets:Line",
+        "leafonly-tie-z-first.beancount:2: Duplicate open directive for Assets:Date",
+      ] },
+      findings: [
+        finding("non-leaf-account", "leafonly-tie-a-second.beancount", 4, { account: "Assets:Date" }),
+        finding("non-leaf-account", "leafonly-tie-a-second.beancount", 2, { account: "Assets:Line" }),
+        finding("non-leaf-account", "leafonly-tie-z-first.beancount", 1, { account: "Assets:Tie" }),
+        finding("duplicate-open", "leafonly-tie-a-second.beancount", 1, { account: "Assets:Tie" }),
+        finding("duplicate-open", "leafonly-tie-z-first.beancount", 4, { account: "Assets:Line" }),
+        finding("duplicate-open", "leafonly-tie-z-first.beancount", 2, { account: "Assets:Date" }),
+      ],
+    },
     tree("findings/parse", ["child.bean", "main.bean"], {
       name: "child-parse", raw: { diagnostics: ["child.bean:2: Invalid token: 'nonsense'"], walk: [], receipts: [] }, refused: true,
       findings: [finding("parse-error", "child.bean", 2, { reason: "found 'nonsense' expected transaction, directive, or end of input" })],

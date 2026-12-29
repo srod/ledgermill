@@ -356,6 +356,12 @@ that plugin matters. Without the plugin no `open` is dropped, so the journals st
 or another plugin (both are refused), and never a price with no number next to a cost (`@ EUR`: the reference crashes in the plugin). The summary has a `plugins:` line with the counts, which shows that a run exercised them. `--multi` does the same for
 each of its Beancount files. `--both-ways` writes no plugin line (its journals come from their own generator) and prints no `plugins:` line. `--multi` keeps `XX` and `YY`, so that its sets do not mostly carry a refused ledger.
 
+`--beancount` also adds `plugin "beancount.plugins.leafonly"` to about four journals in ten, at a random
+top-level line. About 15% of those have two lines. In a flat `--multi` set only the first Beancount file gets
+these lines, so its plugin can check parent accounts used in the other files. The account pools already include
+parents and children. A separate random stream preserves the existing generated entries and query choices for
+each seed. The `leafonly:` summary counts enabled roots, repeats, and enabled roots with other Beancount files.
+
 The fuzzer (`fuzz.ts`) writes random, mostly valid hledger journals covering number forms and marks,
 directives, prices, lots, elided amounts, inferred prices, conversion postings, virtual postings
 and big numbers, and for hledger `=` and `~` rules, about a third of them invalid on purpose (they must
@@ -449,7 +455,7 @@ a self-test of hand-written values): it never calls the engine. What it compares
   nothing in it. The questions are the first, middle and last date of the value questions and none, in at most three commodities
   (`setHoldingQuestions`). A commodity hledger cannot ask for alone (`cur:`, see "Holdings") is left out of every ledger and of ours; the
   verdict is a SKIP if the rest agrees.
-- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin other than `auto_accounts`, `implicit_prices`, `noduplicates`, `sellgains`, `check_commodity` and `unique_prices`, say): the whole set is a SKIP, as one such
+- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin other than `auto_accounts`, `implicit_prices`, `noduplicates`, `sellgains`, `check_commodity`, `leafonly` and `unique_prices`, say): the whole set is a SKIP, as one such
   file always was. `plugin` is in `EXPECTED_SKIPS` for the probe that does this on purpose.
 
 Not asked of a set: `format()` (every file is formatted in its single-file case) and Plainledger's reads (single files and pairs only).
@@ -518,6 +524,11 @@ and the EUR cost, value, and holdings of accepted trees. A FIFO sale distinguish
 lot from a grandchild's lot on a tied date and line. Explicit include controls force both wildcard
 orders without moving dated entries. Repeat and shared-target controls blank only redundant
 includes.
+
+`bun harness/compare.ts --only leafonly` runs the single-file probes and three include trees:
+`several-files/leafonly-root*` and `several-files/leafonly-tie-root.beancount`. The tree cases check every diagnostic header and Wasm finding in
+order, plus the surviving transactions and postings. They distinguish enabling the plugin in the root from
+declaring it only in its included file.
 
 The `mixed-` cases hold an hledger include tree and a Beancount one in one set (`mixed-include-cases.ts`
 and `mixed-order`). They check each format separately, then the merged Wasm result: the two ledgers' own

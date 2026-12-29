@@ -561,6 +561,7 @@ pub(super) fn read(
     text: &str,
     scan: &super::text::Prescan<'_>,
     fingerprints: bool,
+    leafonly: bool,
 ) -> Result<Read, Vec<ParseIssue>> {
     // Offsets from the parser refer to the rewritten text, so lines are counted in it too.
     let rewritten = super::text::normalize(text, &scan.includes);
@@ -738,6 +739,7 @@ pub(super) fn read(
     let mut items = Vec::new();
     let mut left_out = Vec::new();
     let mut prints = Vec::new();
+    let mut custom_accounts = Vec::new();
     // An entry with a division by zero is left out; the others are read.
     // Each with the first line that fails: the reference reads a dropped transaction down to it.
     let mut dropped: foldhash::HashMap<u32, u32> = foldhash::HashMap::default();
@@ -912,6 +914,14 @@ pub(super) fn read(
                     }),
                 }
             }
+            parser::DirectiveVariant::Custom(custom) if leafonly => {
+                custom_accounts.extend(custom.values().filter_map(|value| match value.item() {
+                    parser::MetaValue::Simple(parser::SimpleValue::Account(account)) => {
+                        Some(account.to_string())
+                    }
+                    _ => None,
+                }));
+            }
             // These do not change what transactions and postings report.
             _ => {}
         }
@@ -925,6 +935,7 @@ pub(super) fn read(
         errors,
         left_out,
         fingerprints: prints,
+        custom_accounts,
     })
 }
 
