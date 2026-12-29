@@ -1,6 +1,6 @@
 {
   "name": "@ledgermill/wasm",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "ledgermill ledger engines compiled to WebAssembly, with their wasm-bindgen glue.",
   "keywords": [
     "ledger",

@@ -4,7 +4,7 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.4.0 – TBD at release
 
 ### Added
 
@@ -193,6 +193,26 @@ All notable changes to ledgermill are written here. The format follows
 - The supported plugins are one table (`plugins.rs`), which the prescan, the refusal text and `format()` read.
 - `spec/beancount/run-ref.sh` also drops the frames of a traceback whose header follows a message on the same line, and
   `show-implicit.sh` and `show-opens.sh` run the reference through it.
+
+### Release gate
+
+From the release-gate workflow on commit TBD at release (run TBD at release), CI on the same
+commit (run TBD at release), and the owner's own runs.
+
+- Random hledger journals (5,000): TBD at release
+- Random Beancount journals (5,000): TBD at release
+- Random price networks (5,000): TBD at release
+- Random Beancount journals with pairs priced both ways (5,000): TBD at release
+- Random Beancount booking journals (5,000): TBD at release
+- Random sets of several ledgers, with hledger, Beancount and mixed include trees (5,000): TBD at release
+- Corpus comparison: TBD at release
+- Desktop bench against 0.3.0: TBD at release
+- Stress test, 100,000 transactions: TBD at release
+- Similarity check score: TBD at release
+- Wasm size: TBD at release
+- Real journals: TBD at release
+- Device targets: TBD at release
+- Targets built: TBD at release
 
 ## 0.3.0 – 2026-12-02
 
