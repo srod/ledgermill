@@ -1281,10 +1281,9 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
                 Some(body) => (body, "\r\n"),
                 None => (body, "\n"),
             },
-            None => match raw.strip_suffix('\r') {
-                Some(body) => (body, "\r"),
-                None => (raw, ""),
-            },
+            // Beancount accepts a final bare CR, but the parser rejects it. Do not add a
+            // newline: an incomplete directive at EOF is reported on its own line.
+            None => (raw.strip_suffix('\r').unwrap_or(raw), ""),
         };
         let (bom, body) = if index == 0 {
             match body.strip_prefix('\u{feff}') {
@@ -1323,10 +1322,7 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
         {
             out.push_str(bom);
             out.push(';');
-            // The parser rejects a `\r` that no `\n` follows.
-            if end != "\r" {
-                out.push_str(end);
-            }
+            out.push_str(end);
             continue;
         }
         in_string = string_after_line(body, was_in_string);
