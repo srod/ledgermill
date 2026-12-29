@@ -67,7 +67,10 @@ file nothing is reported, and a line in an included file as well as in the root 
 sellgains.md). `check_commodity` is the same: with the line in the root, the uses of every file are checked and a `commodity` directive in any file declares
 (`check-commodity-a`, `-b`, `-c`; check-commodity.md), the finding is on `<check_commodity>`:0 whichever file the use is in, and with the line only in an included file nothing is reported. `unique_prices` is the same: with the line in the root the price entries of every file are compared, the error can point into an included file (the last entry in walk order whose rate is the group's first entry's rate), on a line two files share the file loaded first comes first, and with the line only in an included file nothing is reported (`unique-prices-a`, `-b`, `-c`, `-d`; unique-prices.md). With [`leafonly`](leafonly.md) in the root, a parent used in one file can have its descendant declared in another,
 and the error points to the parent's first `open`, wherever it is (`leafonly-root`). The same tree with the plugin
-only in the included file reports nothing (`leafonly-root-off`). `settings-only` holds a `booking_method` and both plugins and nothing else: as an
+only in the included file reports nothing (`leafonly-root-off`). With [`close_tree`](close-tree.md) in the root, a
+parent close in either file can close a descendant opened in the other (`close-tree-root`). The same closes have no
+such effect with the plugin line only in the included file (`close-tree-root-off`).
+`settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. ledgermill takes the ledger-wide options and plugins of the first
 starting Beancount file, which is the first Beancount file in a manifest without includes. (The names of the account roots are the exception: a file

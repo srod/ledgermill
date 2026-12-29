@@ -51,8 +51,10 @@ import {
   tally,
   unexpectedSkips,
 } from "./lib.ts";
+import { beanCaseFiles, compareBeanTree, type BeanTree } from "./bean-includes.ts";
 import { fuzzBeanTrees } from "./bean-tree-fuzz.ts";
 import { bookingFuzzer } from "./booking.ts";
+import { saveCase } from "./include-tree.ts";
 import { fuzzTrees } from "./includes-fuzz.ts";
 import { fuzzMixedTrees } from "./mixed-tree-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
@@ -1303,6 +1305,75 @@ function beanFiles(n: number): string[] {
   return files.map((f) => withBeanFileEnds(f.text));
 }
 
+function generatedCloseTree(i: number, roll: (n: number) => number): { tree: BeanTree; repeated: boolean } {
+  const name = `close-tree-${seed}-${i}`;
+  const main = "main.beancount";
+  const child = "activity.beancount";
+  const [closesIn, activityIn] = !multi ? [main, main] : roll(2) ? [main, child] : [child, main];
+  const repeat = roll(5) === 0;
+
+  const day = 2 + roll(22);
+  const date = (offset: number) => `2034-05-${String(day + offset).padStart(2, "0")}`;
+  const parent = "Assets:FuzzClose";
+  const account = roll(2) ? `${parent}:Shelf` : `${parent}:Room:Shelf`;
+  const explicit = `${parent}:Retained`;
+  const neighbor = "Assets:FuzzClosed:Neighbor";
+  const contra = "Equity:Offset";
+  const late = 1 + roll(3);
+  const plugin = 'plugin "beancount.plugins.close_tree"';
+  const rootLines = repeat ? [plugin, plugin] : [plugin];
+  const childLines: string[] = [];
+  if (multi) rootLines.push(`include "${child}"`);
+  const linesIn = (file: string) => file === main ? rootLines : childLines;
+  const closeLines = linesIn(closesIn);
+  if (roll(2)) closeLines.push(`${date(-1)} open ${parent}`);
+  closeLines.push(`${date(0)} close ${parent}`);
+
+  const activity = linesIn(activityIn);
+  for (const opened of [account, explicit, neighbor, contra]) activity.push(`${date(-1)} open ${opened}`);
+  activity.push(`${date(late + 1)} close ${explicit}`);
+  const post = (offset: number, label: string, target: string) => {
+    const units = 1 + roll(30);
+    activity.push(`${date(offset)} * "${label}"`, `  ${target}  ${units} EUR`, `  ${contra}  -${units} EUR`, "");
+  };
+  post(roll(2) ? -1 : 0, "Still active", account);
+  post(late, "Explicit close wins", explicit);
+  post(late, "Not a descendant", neighbor);
+  const line = activity.length + 1;
+  post(late, "Closed descendant", account);
+  const files = [{ name: main, text: rootLines.join("\n") + "\n" }];
+  if (multi) files.push({ name: child, text: childLines.join("\n") + "\n" });
+  const tree: BeanTree = {
+    name, main, files: multi && roll(2) ? files.toReversed() : files,
+    raw: { diagnostics: [`${activityIn}:${line}: Invalid reference to inactive account '${account}'`] },
+    findings: [{ code: "account-not-open", file: activityIn, line, details: { account, reason: "closed" } }],
+  };
+  return { tree, repeated: repeat };
+}
+
+// Keep these cases separate: a booking or plugin error in a general journal can mask the close_tree finding.
+async function fuzzCloseTrees(keepDir: string | undefined): Promise<void> {
+  const random = rng(seed ^ 0x8de4f3a5);
+  const roll = (n: number) => Math.floor(random() * n);
+  const results = newCounts();
+  let repeats = 0;
+  let crossFile = 0;
+  for (let i = 0; i < Math.ceil(count / 5); i++) {
+    const { tree, repeated } = generatedCloseTree(i, roll);
+    if (repeated) repeats++;
+    if (tree.files.length > 1) crossFile++;
+    const verdict = await compareBeanTree(tree);
+    countVerdict(results, verdict);
+    if (keepDir) saveCase(join(keepDir, tree.name), beanCaseFiles(tree), verdict.note);
+    if (verdict.status !== "PASS") {
+      console.log(`${verdict.status} ${tree.name}  ${verdict.note}\n${JSON.stringify(tree, null, 2)}`);
+      if (saveDir) saveCase(join(saveDir, tree.name), beanCaseFiles(tree), verdict.note);
+    }
+  }
+  console.log(`  close_tree: ${countsLine(results)} (${repeats} written twice, ${crossFile} with closes and descendants in different files)`);
+  if (results.FAIL + results.SKIP > 0) process.exitCode = 1;
+}
+
 // ───────────── run ─────────────
 const dir = mkdtempSync(join(tmpdir(), "ledgermill-fuzz-"));
 const raw = newCounts();
@@ -1425,3 +1496,4 @@ if (multi) {
   await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
   await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions });
 }
+if (multi || (beancount && !bothWays && !booking)) await fuzzCloseTrees(keep ? dir : undefined);

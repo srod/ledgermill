@@ -2,6 +2,9 @@
 
 Reference: Beancount 3.2.3 and beanquery 0.2.0, 2026-12-29.
 
+Status: implemented in ledgermill. See the [public API tests](../../crates/ledgermill/tests/beancount_close_tree.rs)
+and the [comparison harness](../../harness/README.md#beancount-include-trees).
+
 ## Rule
 
 - A `close` adds a close on the same day for each descendant with an `open` and no close of its own in the

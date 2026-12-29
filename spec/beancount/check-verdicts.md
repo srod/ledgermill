@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-577 journals: 245 accepted, 331 rejected, 1 crashed.
+594 journals: 248 accepted, 345 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -216,6 +216,19 @@ How to read it:
 | `spec/beancount/probes/check-order-phases.beancount` | rejects | `check-order-phases.beancount:39: Invalid account name: Foo:Bad` |
 | `spec/beancount/probes/check-parse-errors.beancount` | rejects | `check-parse-errors.beancount:7: Invalid token: 'this'` |
 | `spec/beancount/probes/check-tags-and-meta.beancount` | rejects | `check-tags-and-meta.beancount:1: Attempting to pop absent tag: 'never-pushed'` |
+| `spec/beancount/probes/close-tree-auto-accounts-expand-again.beancount` | rejects | `close-tree-auto-accounts-expand-again.beancount:7: Non-leaf account 'Assets:Depot:Bay' has postings on it` |
+| `spec/beancount/probes/close-tree-auto-accounts-repeat.beancount` | rejects | `close-tree-auto-accounts-repeat.beancount:14: Invalid reference to inactive account 'Assets:Market:Stall'` |
+| `spec/beancount/probes/close-tree-auto-accounts-reversed.beancount` | rejects | `close-tree-auto-accounts-reversed.beancount:13: Invalid reference to inactive account 'Assets:Market:Stall'` |
+| `spec/beancount/probes/close-tree-auto-accounts.beancount` | rejects | `<beancount.plugins.close_tree>:0: Unopened account Assets:Market:Future is being closed` |
+| `spec/beancount/probes/close-tree-explicit-before-open.beancount` | rejects | `close-tree-explicit-before-open.beancount:2: Unopened account Assets:Annex is being closed` |
+| `spec/beancount/probes/close-tree-explicit.beancount` | rejects | `close-tree-explicit.beancount:16: Invalid reference to inactive account 'Assets:Studio:Earlier'` |
+| `spec/beancount/probes/close-tree-leafonly-reversed.beancount` | rejects | `<leafonly>:0: Non-leaf account 'Assets:Library' has postings on it` |
+| `spec/beancount/probes/close-tree-leafonly.beancount` | rejects | `close-tree-leafonly.beancount:4: Non-leaf account 'Assets:Library:Wing' has postings on it` |
+| `spec/beancount/probes/close-tree-nested.beancount` | rejects | `<beancount.plugins.close_tree>:0: Unopened account Assets:Museum:Room:Late is being closed` |
+| `spec/beancount/probes/close-tree-noduplicates.beancount` | rejects | `close-tree-noduplicates.beancount:11: Duplicate entry: ...` |
+| `spec/beancount/probes/close-tree-parent-open.beancount` | rejects | `<beancount.plugins.close_tree>:0: Unopened account Assets:Garden:Upper is being closed` |
+| `spec/beancount/probes/close-tree-unopened.beancount` | rejects | `close-tree-unopened.beancount:7: Invalid reference to inactive account 'Assets:Market:Stall'` |
+| `spec/beancount/probes/close-tree.beancount` | accepts | |
 | `spec/beancount/probes/comment-lines.beancount` | accepts | |
 | `spec/beancount/probes/convert-annotations.beancount` | accepts | |
 | `spec/beancount/probes/convert-bridge-arith.beancount` | accepts | |
@@ -442,6 +455,7 @@ How to read it:
 | `spec/beancount/probes/refused/check-commodity-config-text.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_commodity":` |
 | `spec/beancount/probes/refused/check-commodity-config-value-list.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_commodity":` |
 | `spec/beancount/probes/refused/check-commodity-config-value-number.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_commodity":` |
+| `spec/beancount/probes/refused/close-tree-config.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.close_tree":` |
 | `spec/beancount/probes/refused/cost-merge.beancount` | rejects | `cost-merge.beancount:5: Cost merging is not supported yet` |
 | `spec/beancount/probes/refused/cost-partial-per-unit.beancount` | accepts | |
 | `spec/beancount/probes/refused/cost-partial-total.beancount` | accepts | |
@@ -539,6 +553,9 @@ How to read it:
 | `spec/beancount/probes/several-files/check-commodity-a.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'DECL' in 'Assets:Y'` |
 | `spec/beancount/probes/several-files/check-commodity-b.beancount` | rejects | `check-commodity-b.beancount:5: Invalid reference to unknown account 'Equity:Opening'` |
 | `spec/beancount/probes/several-files/check-commodity-c.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'CAD' in 'Assets:A'` |
+| `spec/beancount/probes/several-files/close-tree-included.beancount` | accepts | |
+| `spec/beancount/probes/several-files/close-tree-root-off.beancount` | accepts | |
+| `spec/beancount/probes/several-files/close-tree-root.beancount` | rejects | `close-tree-included.beancount:8: Invalid reference to inactive account 'Assets:Gallery:Prints'` |
 | `spec/beancount/probes/several-files/empty.beancount` | accepts | |
 | `spec/beancount/probes/several-files/fifo-a.beancount` | accepts | |
 | `spec/beancount/probes/several-files/implicit-a.beancount` | accepts | |

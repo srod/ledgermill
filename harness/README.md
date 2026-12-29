@@ -362,6 +362,14 @@ these lines, so its plugin can check parent accounts used in the other files. Th
 parents and children. A separate random stream preserves the existing generated entries and query choices for
 each seed. The `leafonly:` summary counts enabled roots, repeats, and enabled roots with other Beancount files.
 
+`--beancount` and `--multi` also generate one focused `close_tree` case per five requested cases, rounded up.
+Their own random stream leaves existing journals and queries for a seed unchanged. Each case closes a parent and
+checks that a later posting to an opened descendant is inactive. Postings before or on the close date, under a
+similar name, or before an explicit descendant close must remain valid. In `--multi` the parent close and descendant
+activity are in separate files, with the plugin in the root. Some roots declare it twice. The fuzzer compares all
+findings, transactions and postings and reports passes, failures, repeats and cross-file cases under `close_tree:`.
+`--save DIR` saves a failing case as `DIR/close-tree-SEED-N/` with its manifest and reference files.
+
 The fuzzer (`fuzz.ts`) writes random, mostly valid hledger journals covering number forms and marks,
 directives, prices, lots, elided amounts, inferred prices, conversion postings, virtual postings
 and big numbers, and for hledger `=` and `~` rules, about a third of them invalid on purpose (they must
@@ -455,7 +463,7 @@ a self-test of hand-written values): it never calls the engine. What it compares
   nothing in it. The questions are the first, middle and last date of the value questions and none, in at most three commodities
   (`setHoldingQuestions`). A commodity hledger cannot ask for alone (`cur:`, see "Holdings") is left out of every ledger and of ours; the
   verdict is a SKIP if the rest agrees.
-- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin other than `auto_accounts`, `implicit_prices`, `noduplicates`, `sellgains`, `check_commodity`, `leafonly` and `unique_prices`, say): the whole set is a SKIP, as one such
+- **an `unsupported-syntax` finding anywhere in the set** (a Beancount file with a plugin not listed in [Beancount syntax](../spec/beancount/syntax.md), say): the whole set is a SKIP, as one such
   file always was. `plugin` is in `EXPECTED_SKIPS` for the probe that does this on purpose.
 
 Not asked of a set: `format()` (every file is formatted in its single-file case) and Plainledger's reads (single files and pairs only).
@@ -529,6 +537,11 @@ includes.
 `several-files/leafonly-root*` and `several-files/leafonly-tie-root.beancount`. The tree cases check every diagnostic header and Wasm finding in
 order, plus the surviving transactions and postings. They distinguish enabling the plugin in the root from
 declaring it only in its included file.
+
+`bun harness/compare.ts --only close-tree` runs the single-file probes, the refused configuration's
+format check, and the trees `several-files/close-tree-root.beancount` and `close-tree-root-off.beancount`.
+The enabled root closes descendants across the include in both directions. The included plugin line alone
+has no effect. Both trees check the reference walk, the surviving postings and the exact findings.
 
 The `mixed-` cases hold an hledger include tree and a Beancount one in one set (`mixed-include-cases.ts`
 and `mixed-order`). They check each format separately, then the merged Wasm result: the two ledgers' own

@@ -33,6 +33,30 @@ const settingsFindings = [
 ];
 const activity = ["activity.bean:3 First compass", "activity.bean:6 Second compass", "activity.bean:9 Sell compass", "activity.bean:12 Plugin should open these"];
 
+function closeTreeProbes(): BeanTree[] {
+  return ["close-tree-root", "close-tree-root-off"].map((name): BeanTree => {
+    const main = `${name}.beancount`;
+    const child = "close-tree-included.beancount";
+    const inactive = name === "close-tree-root" ? [
+      { file: child, line: 8, account: "Assets:Gallery:Prints" },
+      { file: main, line: 9, account: "Assets:Archive:Ledger" },
+    ] : [];
+    return {
+      name, main,
+      files: [child, main].map(severalFile),
+      raw: {
+        diagnostics: inactive.map(({ file, line, account }) => `${file}:${line}: Invalid reference to inactive account '${account}'`),
+        walk: [`${child}:8 Register new inventory`, `${main}:9 Register archival stock`],
+        receipts: [
+          ["9 Assets:Gallery:Prints 6 USD", "10 Equity:Seed -6 USD"],
+          ["10 Assets:Archive:Ledger 2 USD", "11 Equity:Seed -2 USD"],
+        ],
+      },
+      findings: inactive.map(({ file, line, account }) => finding("account-not-open", file, line, { account, reason: "closed" })),
+    };
+  });
+}
+
 function fixedTrees(): BeanTree[] {
   const shared = ["right/branch.bean", "bolt.bean", "main.bean", "left/branch.bean"];
   const settings = ["activity.bean", "root-main.bean", "child-main.bean", "settings.bean"];
@@ -91,6 +115,7 @@ function fixedTrees(): BeanTree[] {
       name: "child-balance", raw: { diagnostics: ["child.bean:5: Balance failed for 'Assets:Box': expected 8 EUR != accumulated 5 EUR (3 too little)"] },
       findings: [finding("assertion-failed", "child.bean", 5, { account: "Assets:Box", accumulated: "5", currency: "EUR", difference: "-3", expected: "8" })],
     }),
+    ...closeTreeProbes(),
     ...["leafonly-root", "leafonly-root-off"].map((name): BeanTree => {
       const main = `${name}.beancount`;
       const child = "leafonly-included.beancount";
