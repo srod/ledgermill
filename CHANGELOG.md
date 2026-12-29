@@ -4,7 +4,7 @@ All notable changes to ledgermill are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.4.0 – TBD at release
+## 0.4.0 – 2026-12-29
 
 `include` for hledger and Beancount, and four more Beancount plugins. This release matches hledger 1.52.4 and
 Beancount 3.2.3 (beanquery 0.2.0).
@@ -245,26 +245,37 @@ For includes; [spec/includes.md](spec/includes.md) has the rules.
 
 ### Release gate
 
-From the release-gate workflow on commit TBD at release (run TBD at release), CI on the same
-commit (run TBD at release), and the owner's own runs.
+From the release-gate workflow on commit `d6afc92` (run 52531613918, 2026-12-29), CI on the same
+commit (run 52531610618, every job passes), and the owner's own runs on the same build. The commit after it only fills
+in this entry.
 
-- Random hledger journals (5,000): TBD at release
-- Random Beancount journals (5,000): TBD at release
-- Random price networks (5,000): TBD at release
-- Random Beancount journals with pairs priced both ways (5,000): TBD at release
-- Random Beancount booking journals (5,000): TBD at release
-- Random sets of several ledgers (5,000): TBD at release
-- Random hledger include trees (5,000): TBD at release
-- Random Beancount include trees (5,000): TBD at release
-- Random sets with both an hledger and a Beancount include tree (1,000): TBD at release
-- Corpus comparison: TBD at release
-- Desktop bench against 0.3.0: TBD at release
-- Stress test, 100,000 transactions: TBD at release
-- Similarity check score: TBD at release
-- Wasm size: TBD at release
-- Real journals: TBD at release
-- Device targets: TBD at release
-- Targets built: TBD at release
+- Random hledger journals (5,000): 0 mismatches (2,249 that hledger accepts; the rest rejected by
+  both, 32 skipped, all `conversion-postings`)
+- Random Beancount journals (5,000): 0 mismatches (1,546 that bean-check accepts)
+- Random price networks (5,000): 0 mismatches
+- Random Beancount journals with pairs priced both ways (5,000): 0 mismatches
+- Random Beancount booking journals (5,000): 0 unexplained mismatches (2,555 that bean-check accepts; 12 have a known
+  difference and are counted apart: no units at a cost, beside the error of another currency group)
+- Random sets of several ledgers (5,000): 0 mismatches (526 sets the reference accepts; 68 skipped, all
+  `conversion-postings`)
+- Random hledger include trees (5,000): 0 mismatches (2,926 that hledger accepts; 210 with a file that includes
+  itself, where the deliberate difference is checked)
+- Random Beancount include trees (5,000): 0 mismatches
+- Random sets with both an hledger and a Beancount include tree (1,000): 0 mismatches (830 compared in full, the rest
+  up to the first error)
+- Corpus comparison: 15,751 pass, 0 fail, 52 skip; Beancount include trees: 41 pass, 0 fail
+- Desktop bench against 0.3.0 from npm (CI runner, 10,000 transactions): every operation within
+  0.78–1.15× of 0.3.0 (the 1.15 is start, 13.0 to 15.0 ms; the 0.78 a call around 0.1 ms);
+  load+transactions 46.4 ms (hledger, 1.10×), 109.6 ms (Beancount, 1.05×)
+- Stress test, 100,000 transactions: ok, no crash (peak wasm memory 634.0 MB hledger, 609.6 MB Beancount)
+- Similarity check score: max 0.138 (JPlag against rustledger 0.24.0; fail at 0.15), 0 fail,
+  10 warn; copydetect max 0.270 (information only). The max is `model.rs`, lines 270–305, as in 0.3.0
+- Wasm size: 558,276 bytes with brotli (budget 1,500,000)
+- Real journals: pass (21 pass, 0 fail; two of the owner's hledger journals, each alone and as one set)
+- Device targets: not met (Beancount load+transactions on the owner's phone, Chrome 159, target 500 ms: worst of 9
+  runs is 626.2 ms, mean 549 ms; 0.3.0 from npm on the same phone in between: worst of 6 is 595.8 ms, mean 515 ms, so
+  0.4.0 is a little slower). Every other target met: hledger load+transactions worst 303.3 ms
+- Targets built: wasm32, `aarch64-apple-ios` and `aarch64-linux-android`
 
 ## 0.3.0 – 2026-12-02
 
