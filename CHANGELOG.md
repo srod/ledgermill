@@ -244,7 +244,10 @@ commit (run TBD at release), and the owner's own runs.
 - Random price networks (5,000): TBD at release
 - Random Beancount journals with pairs priced both ways (5,000): TBD at release
 - Random Beancount booking journals (5,000): TBD at release
-- Random sets of several ledgers, with hledger, Beancount and mixed include trees (5,000): TBD at release
+- Random sets of several ledgers (5,000): TBD at release
+- Random hledger include trees (5,000): TBD at release
+- Random Beancount include trees (5,000): TBD at release
+- Random sets with both an hledger and a Beancount include tree (1,000): TBD at release
 - Corpus comparison: TBD at release
 - Desktop bench against 0.3.0: TBD at release
 - Stress test, 100,000 transactions: TBD at release
