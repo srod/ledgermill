@@ -6,6 +6,57 @@ All notable changes to ledgermill are written here. The format follows
 
 ## 0.4.0 – TBD at release
 
+`include` for hledger and Beancount, and four more Beancount plugins. This release matches hledger 1.52.4 and
+Beancount 3.2.3 (beanquery 0.2.0).
+
+### Breaking changes
+
+Upgrading from 0.3.0. No public Rust item, wasm function or type in `@ledgermill/wasm/types` was removed, renamed
+or given a new signature, and no finding code was removed or renamed. What a caller sees differently:
+
+- **A failed include has its own codes:** `include-not-found`, `include-outside-set`, `include-cycle` and
+  `include-conflict`. In 0.3.0 every include was `unsupported-syntax` (`include`). A failed Beancount include also
+  comes out of `atCost`, `value` and `holdings` as the thrown finding, so match these codes wherever
+  `unsupported-syntax` meant a refused ledger. `include-conflict` is on line 0.
+- **A failed include in a set with both formats** (`check()` lists it in either case):
+  - Beancount: `transactions()`, `postings()` and `prices()` hold only the hledger ledger's items, and `atCost`,
+    `value` and `holdings` throw the Beancount finding;
+  - hledger: all of them answer, hledger's part from what was read. Those answers are incomplete, so read
+    `check()` first. A set of hledger files alone does the same.
+- **Other new findings:** `proceeds-mismatch`, `duplicate-entry`, `disagreeing-prices` and `missing-commodity`, from
+  the plugins that 0.3.0 refused; the `booking-error` reason `cost-and-price-currencies-differ`; and the
+  `unsupported-syntax` constructs `include-limit`, `check-commodity-limit`, `noduplicates-limit`, `sellgains-limit`
+  and `unique-prices-limit`. `missing-commodity` has the file `<check_commodity>` and line 0.
+- **Gone:** the `booking-error` reason `cannot-infer-anything` and the `unsupported-syntax` construct
+  `inferred-cost`. A bare `option` or `plugin` is a `parse-error`, no longer `unsupported-syntax`, so `atCost`,
+  `value` and `holdings` no longer throw for it. Some journals that already failed now get another code, reason
+  or line.
+- **Journals accepted by 0.3.0 that now get an error:**
+  - a cost and a price in two currencies (`{2 EUR} @ 9 USD`);
+  - a negative price next to a cost (`{2 EUR} @ -9 EUR`);
+  - a tag or link on an indented line after the first posting, or under a directive other than a transaction;
+  - a lone `!`, `&`, `?`, `%` or `:` at the margin;
+  - a STRICT sale of nearly all the units held, which is ambiguous;
+  - some unbalanced transactions: a difference at the 28th digit, or one that the places of a posting with its
+    price worked out used to allow;
+  - a `.rules` file given to `load` (`unsupported-syntax`, `csv`).
+- **Different figures for accepted journals:** which lots a booking takes (so cost and gain), the digits and order
+  of booked rows, the sign of a negative price next to a cost, and hledger numbers without a commodity under `D`.
+  See Changed and Fixed below.
+- `format()` now aligns a Beancount file that names one of the four new plugins; 0.3.0 left it unchanged.
+
+### Deliberate differences from the reference tools
+
+For includes; [spec/includes.md](spec/includes.md) has the rules.
+
+- Each file counts once, however many includes reach it.
+- An include resolves only among the files given to `load`, never on disk, and cannot climb above the set.
+- An hledger file that includes itself by name is `include-cycle`; hledger skips the line.
+- Beancount wildcard matches follow the order of the supplied files.
+- Two Beancount inputs with one normalised path and different contents are `include-conflict`.
+- Some unusual hledger wildcard forms are refused.
+- `format()` leaves a Beancount file with an include unchanged.
+
 ### Added
 
 - hledger: `include` and `!include`, of a literal path or a wildcard, are read from the files given to `load`. All
@@ -19,8 +70,65 @@ All notable changes to ledgermill are written here. The format follows
   Identical inputs with the same normalised path count once, using the first supplied path and position.
   Conflicting contents produce `include-conflict` and refuse the Beancount ledger. Flat sets are unchanged.
   The single-file formatter leaves Beancount files with includes unchanged.
+- `HoldingsQuery::from_json` reads the query of `holdings()` from JSON, and gives the `invalid-argument` finding
+  (`argument: query`) the wasm binding gave for text that is not a query.
+- Beancount: `plugin "beancount.plugins.sellgains"` is built. A transaction with a posting that has a cost and a price is
+  checked: minus units times the absolute price over those postings, against the weights of the postings with no cost under the
+  Assets, Liabilities, Equity or Expenses root (as named at the end of the file). A currency that differs by more
+  than one unit of the last place of the coarsest amount written in it (an amount booking worked out does not count)
+  makes one `proceeds-mismatch` finding on the header of the transaction, with `details.expected`, `details.proceeds`
+  and `details.difference` as lists of `{commodity, quantity}`. A transaction with a cost and no price is not checked.
+  Each `plugin` line of the root file runs it once more, nothing is dropped, and a configuration string, the
+  tolerance options, two roots with one name and more than 256 lines (`sellgains-limit`) stay refused. See
+  `spec/beancount/sellgains.md`.
+- Beancount: `plugin "beancount.plugins.unique_prices"` is built. The `price` entries a line sees (the directives of every
+  file and the entries of the `implicit_prices` lines written before it) are grouped by day, commodity and quote
+  currency; a group whose rates are not all equal in value (`100.0` and `100.00` are equal) makes one `disagreeing-prices`
+  finding, on the last entry of the group that has the first entry's rate, with `details.commodity`, `details.currency`,
+  `details.date` and `details.entries`, in the order of the groups' first entries, after the booking and `document`
+  findings and before the pad step. Each `plugin` line of the root file runs it once more, nothing is dropped from
+  `prices()`, `value()` or `holdings()`, a configuration string stays refused by name, and more than 256 lines, or
+  findings that hold more than 1,000,000 price entries across all lines, is refused as `unique-prices-limit`. See `spec/beancount/unique-prices.md`.
+- Beancount: `plugin "beancount.plugins.check_commodity"` is built. A currency used in the units, price or cost of a
+  posting, a `balance`, the currencies an `open` allows or either side of a `price`, and declared by no `commodity`
+  directive in any file, is reported once as `missing-commodity` (`details.commodity`, `details.account`: the
+  smallest account name that uses it, by code point, null when only `price` directives do), on `<check_commodity>`, line 0,
+  as in the reference, after the booking and `document` findings and before the pad step. Each `plugin` line of the
+  root file runs it once more, nothing is dropped, a configuration string stays refused by name, and more than 256
+  lines or 1,000,000 errors is refused as `check-commodity-limit`. See `spec/beancount/check-commodity.md`.
+- Beancount: `plugin "beancount.plugins.noduplicates"` is built. Every entry equal to one before it in the walk of
+  the checks (any kind but `price`; metadata, comments and the order of postings, tags and links left out; numbers
+  compared as written, places included; costs and prices as booked) is reported as `duplicate-entry` on the later
+  copy, with `details.type`, `details.previous` and `details.previous_file`, after the booking and `document`
+  findings and before the pad step. Each `plugin` line runs it once more, only the root file's lines count in a set,
+  and nothing is dropped. A configuration string stays refused by name, and more than 256 lines or 1,000,000 errors is
+  refused as `noduplicates-limit`. See `spec/beancount/noduplicates.md`.
+- Harness: `fuzz.ts` and `compare.ts` cover the four plugins, in the root or an included file, and include trees of
+  both formats, alone and in one set.
+
+### Changed
+
+- Beancount: a posting whose cost and price write two different currencies (`{2 EUR} @ 9 USD`) is now an error, as in
+  `bean-check`: a `booking-error` with reason `cost-and-price-currencies-differ` on the posting. **Journals accepted
+  before now get an error.** The transaction stays listed unless another booking error leaves it out. The error is
+  reported with the parse errors, before every booking error. See `spec/beancount/check-errors.md`.
+- Beancount: the findings of the plugins come out in the order of the `plugin` lines of the root file, so with
+  `noduplicates` and `sellgains` they interleave as the lines are written.
+- Beancount: a negative price next to a cost (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with reason
+  `negative-price` on the posting, and the transaction is kept, as the reference keeps it (without a cost it is still left out).
+  With or without a cost it is reported with the parse errors, in file order and before every booking error, also in a
+  file that does not read. It is listed without its sign (`9`), as `bean-query` lists it, and so is the price
+  `implicit_prices` makes from it. **Journals with such a price next to a cost, accepted before, now get an error.**
+- Beancount: a tag or link written twice on a transaction header (`#a #a`) is read once, as the reference does, instead
+  of a `parse-error`.
+- The supported plugins are one table (`plugins.rs`), which the prescan, the refusal text and `format()` read.
+- Harness: `spec/beancount/run-ref.sh` drops more traceback frames, and `show-implicit.sh` and `show-opens.sh`
+  run the reference through it.
 
 ### Fixed
+
+- Beancount: a `\r` alone at the very end of a file is ignored. It was a `parse-error`, and the ledger came back
+  empty.
 
 - Beancount: a comment at the margin that starts with `!`, `&`, `?`, `%` or `:` is skipped on the first line of a
   file and on a last line without a newline, as `bean-check` skips it. It was a `parse-error`, and the ledger came
@@ -37,8 +145,6 @@ All notable changes to ledgermill are written here. The format follows
   `spec/hledger/directives-numbers.md`.
 - `@ledgermill/wasm`: the wasm no longer holds file paths of the machine that built it, such as its user name and
   folder layout. The package is built with Rust 1.101.0; `rust-version` stays 1.88.
-- Beancount: a negative price next to a cost (`{2 EUR} @ -9 EUR`) is listed without its sign (`9`), as `bean-query` lists it,
-  and so is the price `implicit_prices` makes from it. It is still an error. See `spec/beancount/check-errors.md`.
 - Beancount booking with several commodities or currencies in an account:
   - a FIFO, LIFO or HIFO sale over several lots no longer turns the account's other commodities into the one sold;
   - a short sale of a commodity not held is no longer refused after such a sale in the same transaction;
@@ -127,72 +233,6 @@ All notable changes to ledgermill are written here. The format follows
   any other directive they are a `parse-error` on the line. A token such as `#a#b` or `^l#a` counts as the tags and
   links it holds, a `/` in a name is no division, and a name with a non-ASCII character is an error on the line, all as
   in the reference. See `spec/beancount/indented-tags.md`.
-
-### Added
-
-- `HoldingsQuery::from_json` reads the query of `holdings()` from JSON, and gives the `invalid-argument` finding
-  (`argument: query`) the wasm binding gave for text that is not a query.
-- Beancount: `plugin "beancount.plugins.sellgains"` is built. A transaction with a posting that has a cost and a price is
-  checked: minus units times the absolute price over those postings, against the weights of the postings with no cost under the
-  Assets, Liabilities, Equity or Expenses root (as named at the end of the file). A currency that differs by more
-  than one unit of the last place of the coarsest amount written in it (an amount booking worked out does not count)
-  makes one `proceeds-mismatch` finding on the header of the transaction, with `details.expected`, `details.proceeds`
-  and `details.difference` as lists of `{commodity, quantity}`. A transaction with a cost and no price is not checked.
-  Each `plugin` line of the root file runs it once more, nothing is dropped, and a configuration string, the
-  tolerance options, two roots with one name and more than 256 lines (`sellgains-limit`) stay refused. See
-  `spec/beancount/sellgains.md`.
-- `fuzz.ts --beancount` and `--multi` switch `sellgains` on now and then and write lots sold or bought with a price, the
-  proceeds matching, missing within the limit and beyond it; `compare.ts` compares the sets with the plugin in the
-  root or in an included file.
-- Beancount: `plugin "beancount.plugins.unique_prices"` is built. The `price` entries a line sees (the directives of every
-  file and the entries of the `implicit_prices` lines written before it) are grouped by day, commodity and quote
-  currency; a group whose rates are not all equal in value (`100.0` and `100.00` are equal) makes one `disagreeing-prices`
-  finding, on the last entry of the group that has the first entry's rate, with `details.commodity`, `details.currency`,
-  `details.date` and `details.entries`, in the order of the groups' first entries, after the booking and `document`
-  findings and before the pad step. Each `plugin` line of the root file runs it once more, nothing is dropped from
-  `prices()`, `value()` or `holdings()`, a configuration string stays refused by name, and more than 256 lines, or
-  findings that hold more than 1,000,000 price entries across all lines, is refused as `unique-prices-limit`. See `spec/beancount/unique-prices.md`.
-- `fuzz.ts --beancount` and `--multi` write same-day price entries for one pair that agree, agree at other places or
-  disagree (some on the day of a price annotation or a cost, some on a pair of the previous file of a set) and switch
-  `unique_prices` on now and then, before or after `implicit_prices`; `compare.ts` compares sets with the plugin in the
-  root or in an included file, and the probe without 28-place and longer rates.
-- Beancount: `plugin "beancount.plugins.check_commodity"` is built. A currency used in the units, price or cost of a
-  posting, a `balance`, the currencies an `open` allows or either side of a `price`, and declared by no `commodity`
-  directive in any file, is reported once as `missing-commodity` (`details.commodity`, `details.account`: the
-  smallest account name that uses it, by code point, null when only `price` directives do), on `<check_commodity>`, line 0,
-  as in the reference, after the booking and `document` findings and before the pad step. Each `plugin` line of the
-  root file runs it once more, nothing is dropped, a configuration string stays refused by name, and more than 256
-  lines or 1,000,000 errors is refused as `check-commodity-limit`. See `spec/beancount/check-commodity.md`.
-- `fuzz.ts --beancount` and `--multi` write `commodity` directives for some of the currencies a journal uses (a set declares each
-  currency once) and switch `check_commodity` on now and then, twice now and then; `compare.ts` compares sets with the plugin in the root
-  or in an included file.
-- Beancount: `plugin "beancount.plugins.noduplicates"` is built. Every entry equal to one before it in the walk of
-  the checks (any kind but `price`; metadata, comments and the order of postings, tags and links left out; numbers
-  compared as written, places included; costs and prices as booked) is reported as `duplicate-entry` on the later
-  copy, with `details.type`, `details.previous` and `details.previous_file`, after the booking and `document`
-  findings and before the pad step. Each `plugin` line runs it once more, only the root file's lines count in a set,
-  and nothing is dropped. A configuration string stays refused by name, and more than 256 lines or 1,000,000 errors is
-  refused as `noduplicates-limit`. See `spec/beancount/noduplicates.md`.
-- `fuzz.ts --beancount` and `--multi` switch `noduplicates` on now and then and write entries again (transactions,
-  prices, opens, balances; in a set, from the file before); `compare.ts` compares sets with the plugin in either file.
-
-### Changed
-
-- Beancount: a posting whose cost and price write two different currencies (`{2 EUR} @ 9 USD`) is now an error, as in
-  `bean-check`: a `booking-error` with reason `cost-and-price-currencies-differ` on the posting. **Journals accepted
-  before now get an error.** The transaction stays listed unless another booking error leaves it out. The error is
-  reported with the parse errors, before every booking error. See `spec/beancount/check-errors.md`.
-- Beancount: the findings of the plugins come out in the order of the `plugin` lines of the root file, so with
-  `noduplicates` and `sellgains` they interleave as the lines are written.
-- Beancount: a negative price next to a cost (`@ -12 EUR`, `@@ -60 EUR`) is a `booking-error` with reason
-  `negative-price` on the posting, and the transaction is kept, as the reference keeps it (without a cost it is still left out).
-  With or without a cost it is reported with the parse errors, in file order and before every booking error, also in a
-  file that does not read.
-- Beancount: a tag or link written twice on a transaction header (`#a #a`) is read once, as the reference does, instead
-  of a `parse-error`.
-- The supported plugins are one table (`plugins.rs`), which the prescan, the refusal text and `format()` read.
-- `spec/beancount/run-ref.sh` also drops the frames of a traceback whose header follows a message on the same line, and
-  `show-implicit.sh` and `show-opens.sh` run the reference through it.
 
 ### Release gate
 
