@@ -385,20 +385,59 @@ fn a_posting_with_its_units_left_out_adds_a_lot_at_the_cost_as_written() {
             ],
         ]
     );
-    // bean-query gives no date to these two lots; ours is the transaction's
-    assert_eq!(
-        sales_of("booking-units-left-out-undated", 1),
-        vec![
-            vec![lot("New", "3", 10, "2 USD 2026-01-04"), cash("-6", 11)],
-            vec![lot("Short", "-3", 14, "2.00 USD 2026-01-04"), cash("6", 15)],
-        ]
-    );
     assert_eq!(
         short_findings("b.beancount", &probe("booking-units-left-out-errors")),
         json!([
             [10, "booking-error", "cannot-infer-currency"],
             [17, "booking-error", "ambiguous-lot-match"],
         ])
+    );
+}
+
+#[test]
+fn inferred_units_leave_the_lot_undated_through_reduction() {
+    assert_eq!(
+        sales_of("booking-units-left-out-undated", 1),
+        vec![
+            vec![
+                json!(["Assets:New", "3", 10, "2 USD"]),
+                json!(["Assets:Cash", "-6", 11, null]),
+            ],
+            vec![
+                json!(["Assets:Short", "-3", 14, "2.00 USD"]),
+                json!(["Assets:Cash", "6", 15, null]),
+            ],
+            vec![
+                json!(["Assets:Fifo", "3", 21, "4 USD"]),
+                json!(["Assets:Cash", "-12", 22, null]),
+            ],
+            vec![
+                json!(["Assets:Hifo", "2", 25, "3 USD"]),
+                json!(["Assets:Cash", "-6", 26, null]),
+            ],
+            vec![
+                json!(["Assets:Fifo", "2", 29, "3 USD 2026-01-07"]),
+                json!(["Assets:Hifo", "4", 30, "3 USD 2026-01-07"]),
+                json!(["Assets:Cash", "-18", 31, null]),
+            ],
+            vec![
+                json!(["Assets:Fifo", "-1", 34, "4 USD"]),
+                json!(["Assets:Cash", "4", 35, null]),
+            ],
+            vec![
+                json!(["Assets:Fifo", "-2", 38, "3 USD 2026-01-07"]),
+                json!(["Assets:Cash", "6", 39, null]),
+            ],
+            vec![
+                json!(["Assets:Fifo", "-2", 42, "4 USD"]),
+                json!(["Assets:Cash", "8", 43, null]),
+            ],
+            vec![
+                json!(["Assets:Hifo", "-2", 46, "3 USD"]),
+                json!(["Assets:Hifo", "-2", 46, "3 USD 2026-01-07"]),
+                json!(["Assets:Cash", "12", 47, null]),
+            ],
+        ]
     );
 }
 
