@@ -115,12 +115,12 @@ fn closing_marker(metadata: &parser::Metadata<'_>, found: &Expressions) -> Closi
         .key_values()
         .find(|(key, _)| key.item().as_ref() == "closing")
         .is_some_and(|(_, value)| match value.item() {
-            M::Simple(S::Null) => false,
+            M::Simple(S::Null | S::Link(_)) => false,
             M::Simple(S::Bool(value)) => *value,
             M::Simple(S::String(value)) => !value.is_empty(),
             M::Simple(S::Expr(value)) => literal(value, found).is_some_and(|n| !n.is_zero()),
             M::Amount(value) => literal(value.number().item(), found).is_some_and(|n| !n.is_zero()),
-            M::Simple(S::Currency(_) | S::Account(_) | S::Tag(_) | S::Link(_) | S::Date(_)) => true,
+            M::Simple(S::Currency(_) | S::Account(_) | S::Tag(_) | S::Date(_)) => true,
         });
     if marked {
         Closing::Marked
@@ -571,6 +571,28 @@ fn remaining_includes(text: &str, starts: &[usize]) -> Vec<ParseIssue> {
     issues
 }
 
+// Lima accepts a link here. Scan before using its parse result so the error is not lost when
+// Lima rejects a later line, and skip occurrences inside quoted text.
+fn closing_link_lines(text: &str) -> Vec<u32> {
+    use super::text::{LineKind, entry_lines, is_label_char};
+
+    if !text.contains("closing:") || !text.contains('^') {
+        return Vec::new();
+    }
+    entry_lines(text)
+        .filter(|line| line.kind == LineKind::Indented)
+        .filter_map(|line| {
+            let value = line
+                .body
+                .trim_start()
+                .strip_prefix("closing:")?
+                .trim_start();
+            let first = value.strip_prefix('^')?.chars().next()?;
+            is_label_char(first).then_some(line.number)
+        })
+        .collect()
+}
+
 /// Read one file after its recognised includes have been resolved.
 /// `fingerprints` asks for what a plugin that compares entries needs.
 pub(super) fn read(
@@ -597,9 +619,16 @@ pub(super) fn read(
     let reader = parser::BeancountParser::new(&sources);
     let parsed = reader.parse();
     let glued = super::text::glued_currency_errors(text);
+    let closing_links = closing_link_lines(text);
     // The reference counts quiet tokens from each of its syntax errors, so the stray lines depend
     // on where the other errors are.
-    let mut restarts: Vec<u32> = found.syntax.iter().chain(&glued).copied().collect();
+    let mut restarts: Vec<u32> = found
+        .syntax
+        .iter()
+        .chain(&glued)
+        .chain(&closing_links)
+        .copied()
+        .collect();
     // Each error with the line of its token, which is not always the line it is reported on (a
     // directive cut short is reported on the next one).
     let mut from_parser: Vec<(u32, ParseIssue)> = Vec::new();
@@ -679,10 +708,16 @@ pub(super) fn read(
     let scanned: Vec<ParseIssue> = found
         .syntax
         .iter()
-        .filter(|line| !stray_silent.contains(line) && !stray_reported.contains(line))
-        .map(|&line| ParseIssue {
+        .map(|&line| (line, "an arithmetic expression that is not one"))
+        .chain(
+            closing_links
+                .into_iter()
+                .map(|line| (line, "a link is not a closing metadata value")),
+        )
+        .filter(|(line, _)| !stray_silent.contains(line) && !stray_reported.contains(line))
+        .map(|(line, reason)| ParseIssue {
             line,
-            reason: "an arithmetic expression that is not one".into(),
+            reason: reason.into(),
             kind: IssueKind::Syntax,
         })
         .chain(stray.reported.iter().map(|&line| ParseIssue {

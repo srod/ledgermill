@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-607 journals: 250 accepted, 356 rejected, 1 crashed.
+609 journals: 250 accepted, 358 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -180,6 +180,8 @@ How to read it:
 | `spec/beancount/probes/check-closing-booking.beancount` | rejects | `check-closing-booking.beancount:32: You may not have more than one auto-posting per currency` |
 | `spec/beancount/probes/check-closing-day.beancount` | accepts | |
 | `spec/beancount/probes/check-closing-expressions.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:NonzeroExpression': expected 0 EUR != accumulated 1 EUR (1 too much)` |
+| `spec/beancount/probes/check-closing-late-open.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:Box': expected 0 EUR != accumulated 1 EUR (1 too much)` |
+| `spec/beancount/probes/check-closing-link-metadata.beancount` | rejects | `check-closing-link-metadata.beancount:6: syntax error, unexpected LINK, expecting end of file or EOL` |
 | `spec/beancount/probes/check-closing-markers.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:Brass': expected 0 USD != accumulated 0.01 USD (0.01 too much)` |
 | `spec/beancount/probes/check-closing-max-date.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_closing":` |
 | `spec/beancount/probes/check-closing-order.beancount` | rejects | `<check_closing>:0: Duplicate entry: ...` |

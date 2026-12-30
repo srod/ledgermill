@@ -1,0 +1,9 @@
+plugin "beancount.plugins.check_closing"
+2026-01-05 open Assets:Late
+2026-01-01 open Assets:Box
+2026-01-01 open Equity:Start
+2026-01-02 balance Assets:Late 0 EUR
+2026-01-03 * "not empty"
+  Assets:Box 1 EUR
+    closing: TRUE
+  Equity:Start

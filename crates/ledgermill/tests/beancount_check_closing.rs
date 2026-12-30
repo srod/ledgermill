@@ -292,6 +292,31 @@ fn a_generated_balance_consumes_a_pad_and_its_postings_follow_real_files() {
 }
 
 #[test]
+fn a_failed_balance_precedes_a_written_balance_account_that_opens_later() {
+    let ledger = load(&[file(JOURNAL, &probe("check-closing-late-open"))]);
+    assert_eq!(
+        codes(&ledger),
+        [
+            (SOURCE, 0, "assertion-failed"),
+            (JOURNAL, 5, "account-not-open"),
+        ]
+    );
+    assert_eq!(ledger.check()[1].details["reason"], "not-yet-open");
+}
+
+#[test]
+fn a_link_as_closing_metadata_is_a_parse_error_and_generates_no_balance() {
+    let journal = probe("check-closing-link-metadata");
+    let ledger = load(&[file(JOURNAL, &journal)]);
+    assert_eq!(codes(&ledger), [(JOURNAL, 6, "parse-error")]);
+    assert!(ledger.transactions().is_empty());
+
+    let with_later_error = format!("{journal}\n2026-12-31 balance\n");
+    let ledger = load(&[file(JOURNAL, &with_later_error)]);
+    assert_eq!(codes(&ledger).first(), Some(&(JOURNAL, 6, "parse-error")));
+}
+
+#[test]
 fn a_generated_balance_participates_in_both_account_checks() {
     let journal = probe("check-closing-auto-accounts");
     let auto = "plugin \"beancount.plugins.auto_accounts\"\n";

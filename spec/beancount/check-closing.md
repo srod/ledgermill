@@ -11,7 +11,8 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0, 2026-12-30. These observations u
   literally `TRUE`. `TRUE`, `2`, `"FALSE"` and a date trigger it. `FALSE`, `0.00`, `""`, a bare `closing:` and
   `0 USD` do not. On a match, only the posting's `closing` key is removed; other metadata and non-triggering
   keys stay. `PRINT` shows this difference. The `expressions` probe also confirms that expressions and
-  amounts use their evaluated number, `NULL` is false, and a currency, tag or account is true.
+  amounts use their evaluated number, `NULL` is false, and a currency, tag or account is true. A link
+  such as `^tag` is not a valid value: the parser rejects the metadata line before the plugin runs.
 - Each matching **booked** posting adds one ordinary `balance` for its account, with integer `0` in the
   posting's **units currency** (not the cost or price currency) on the **next calendar day**. It has no explicit
   tolerance. Its source is `<check_closing>:0`, not the posting, transaction or plugin line. A zero-unit
@@ -82,7 +83,7 @@ for f in "$p"/check-closing*.beancount "$p"/refused/check-closing-config.beancou
   "$ref" bean-query "$f" PRINT
   printf 'bean-query exit %s\n' "$?"
 done
-for f in "$p/check-closing-markers.beancount" "$p/check-closing-day.beancount"; do
+for f in "$p"/check-closing-{markers,day,late-open,link-metadata}.beancount; do
   "$ref" bean-query -f csv "$f" "SELECT date, filename, lineno FROM entries WHERE type = 'balance'"
 done
 ```
@@ -110,6 +111,9 @@ f=$p/check-closing-auto-accounts.beancount
 awk 'NR == 1 {first=$0; next} NR == 2 {print; print first; next} {print}' "$f" |
   "$ref" bean-query /dev/stdin PRINT
 awk 'NR != 2' "$f" | "$ref" bean-check /dev/stdin
+
+f=$p/check-closing-link-metadata.beancount
+{ awk '{print}' "$f"; printf '\n2026-12-31 balance\n'; } | "$ref" bean-check /dev/stdin
 
 f=$p/check-closing-max-date.beancount
 awk 'NR < 13' "$f" | "$ref" bean-query /dev/stdin PRINT
@@ -142,6 +146,8 @@ it also prints. Accounts are shortened in the results below.
 | `booking` | First diagnostic: `You may not have more than one auto-posting per currency` @32. Then six failures at `<check_closing>:0`: on May 3, Supplies `5 BOX`, Tickets `2 TIX`; on May 4, Supplies `1 BOX` twice, Slips `-6 EUR`, Slips `-7 CHF`. `PRINT` shows the `-4 BOX` reduction as two `-2 BOX` legs and the elided Slips posting as two currency legs. No assertion for Rejected. |
 | `pad` | `Unused Pad entry` @8, then balance failure for Empty @18 (expected `2 USD`, held `0 USD`). `PRINT` shows the `P` transaction on June 2 (@7 in the entry query), with Crate `-5 USD` and Stockroom `5 USD`. The posting CSV gives both `<check_closing>:0`. Both generated June 4 assertions pass. With the plugin line blanked, the two written June 5 balances instead generate padding from @17 and @18; no errors. |
 | `auto-accounts` | The Unlisted open is on September 2. On September 3: failed balance for Unlisted (`2 USD` held), invalid USD currency for the Limited balance, failed balance for Limited (`1 USD` held); all three at `<check_closing>:0`. Then invalid USD currency on the transaction @7. Reversing the plugins gives the same entries and diagnostics. Without `auto_accounts`, there are three extra unknown-account findings for Unlisted: at the generated assertion before its balance failure, at the marked transaction, and at the generated assertion again. |
+| `late-open` | First, `<check_closing>:0` reports a failed zero EUR assertion for Box (`1 EUR` held). Then @5 reports Late as inactive: it opens after its written assertion. The balance query shows the written January 2 assertion and the generated January 4 assertion. |
+| `link-metadata` | The first and only diagnostic is a syntax error at @6 (`unexpected LINK`). The balance query returns no rows. Appending a truncated balance gives another syntax error at @10, after the one at @6. |
 | `config` (under `refused/`) | Two `<load>:0: Error applying plugin "beancount.plugins.check_closing":` diagnostics. `PRINT` shows the marker and no `balance`. |
 | `max-date` | One loader diagnostic; no `balance` and only AfterMarker still carries `closing`. Dropping the last transaction shows a failed `9999-12-31` zero balance for Earlier (`3 USD` held). Adding a second plugin line instead gives two loader diagnostics, no balance, and no remaining markers. A `check_commodity` run between them gives its missing USD finding between the two loader diagnostics. |
 | `root`, `root-off` | With the root plugin line, `PRINT` removes the included marker and shows one August 3 zero balance for Parcel. The failure at `<check_closing>:0` reports `5 USD` held, `2` from the included file and `3` from the root. Without the root line the included plugin line does nothing: no balance or failure, marker still visible. Both runs show the same two transactions and four postings. |

@@ -25,6 +25,7 @@ impl Run {
         else {
             return Ok(Self::Disabled);
         };
+        // Booking walks transactions in date order and appends the ones it keeps.
         let overflow = kept[kept.partition_point(|tx| tx.date < Day::LAST)..]
             .iter()
             .flat_map(|tx| &tx.postings)

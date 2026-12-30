@@ -68,13 +68,15 @@ the balance comes after it (pad.md). The same order sorts the transactions list 
    the balance line); then, after the walk, every `Unused Pad entry`, in pad order (date, then line).
    The padding transactions are added here.
 5. **Balance assertions**, walking the entries (so padding is counted): for each `balance`, in this
-   order, "Invalid reference to unknown account" or "Invalid reference to inactive account" (before
-   the `open` date only), "Invalid currency 'C' for Balance directive", then "Balance failed".
+   order, an unknown account (one with no `open`), a disallowed currency, then a failed assertion.
 6. **Validation**, one pass after the other, each walking the entries:
    1. `open`/`close`: `Duplicate open directive`, `Unopened account ... is being closed`, `Duplicate close
       directive` (so an `open` is looked at before a `close` of the same day);
    2. accounts used: unknown and inactive references, of every transaction, `pad` (the directive, then
-      its transaction), `note`, `document` and `balance` (an unknown account only);
+      its transaction), `note`, `document` and `balance`. A `balance` on an account that opens later is
+      reported here only. The reference reports an unknown balance account in both steps 5 and 6.2;
+      ledgermill keeps both reports for a generated balance but only the first for a written balance.
+      See the `late-open` probe in [check-closing.md](check-closing.md).
    3. currencies an account allows: `Invalid currency C for account`;
    4. `Duplicate balance assertion with different amounts`;
    5. `Duplicate commodity directives`;
