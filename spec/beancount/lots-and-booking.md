@@ -1,16 +1,16 @@
 # Lots and booking
 
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-10-21; the probes on several commodities
-and currencies, short positions, selling after selling out, tied lots and costs without a currency, 2026-12-23; selling everything and units left out, 2026-12-24.
+and currencies, short positions, selling after selling out, tied lots and costs without a currency, 2026-12-23; selling everything and units left out, 2026-12-24; sales of undated lots, 2026-12-30.
 
 ## Rule
 
 Cost of a lot. `{100 EUR}` is a cost per unit, `{{300.00 EUR}}` a total (divided by the units, and
 written plainly, 28 digits when inexact: `3 XRP {{10 EUR}}` is `3.333333333333333333333333333`),
 and `{100 # 5 EUR}` a per-unit part plus a total part divided by the units (100 + 5/4 = `101.25`).
-The lot's date is the transaction's date unless one is written (`{1.50 EUR, 2025-12-31, "lbl"}`),
-and it may carry a label; a `;` inside the label is part of it. The weight of the posting is its
-units times the cost per unit.
+A new lot takes the transaction's date unless the cost specifies a date (`{1.50 EUR, 2025-12-31, "lbl"}`)
+or the units are left out (see below). A lot may carry a label. A `;` inside the label is part of it.
+The weight of the posting is its units times the cost per unit.
 
 The digits of a row which reduces a lot (`probes/booking-whole-lot-digits.beancount`). Each lot is
 written with the digits of the smaller of what it holds and what is left to sell, and with the
@@ -57,10 +57,11 @@ and a price for it under `implicit_prices` has the digits it was written with. "
 - While another lot of the same sign is left, the posting is still a reduction and fails when
   none matches.
 
-Everything. Under any method, a sale takes every matching lot without being told how much of each
-only when it asks for exactly the units they hold, with no tolerance. `-2.0` of `1.01` and `1.02`
+Everything. The supported methods that match lots can take all the matching lots when a sale
+asks for exactly the units they hold. There is no tolerance. `-2.0` of `1.01` and `1.02`
 held is ambiguous under STRICT, and under FIFO takes `1.01` and `0.99`. So it is also in a
-transaction that does not balance.
+transaction that does not balance. Asking for everything does not bypass date ordering under
+FIFO or LIFO.
 
 Refused lots come first within a currency group. A sale that asks for more than it matches, or
 matches no lot, is the error of its transaction, at its header line, also when a later posting of
@@ -80,16 +81,16 @@ A lot of no units is gone: bought and sold out in one transaction, it is not the
 sale to find. A zero of something held without a cost stays, and a later sale of that commodity
 at a cost still finds nothing to reduce (`probes/booking-open-costs.beancount`).
 
-Units left out. `BBB {2 USD}` against `-6 USD` adds 3 BBB, with the cost as written; it never
-reduces a lot, so units that come out negative are a lot of their own, also beside a lot held,
-and a later `{}` sale finds both. bean-query shows no date for such a lot unless one is written;
-ledgermill shows the transaction's (`probes/booking-units-left-out-undated.beancount`, which the
-harness only `format()`-checks), and the reference tool itself fails on a later FIFO sale that
-has to order it. A cost with a number and no currency (`BBB {5}`) is in the currency it balances
-in. `3 {2 USD}`, with no commodity, takes that of its account (below).
+Units left out. `BBB {2 USD}` against `-6 USD` adds 3 BBB, with the cost as written. The posting
+never reduces a lot. Units that come out negative form a negative lot even beside a positive lot,
+and a later `{}` sale can match both. If the cost has no date, the added lot has no date. A later
+reduction of that lot keeps the date blank. A date selector, including the date of the transaction
+that added the lot, never matches it. A cost selector or `{}` can match it. See
+[Sales of undated lots](#sales-of-undated-lots) for method-specific results.
+A cost with a number and no currency (`BBB {5}`) is in the currency it balances in.
+`3 {2 USD}`, with no commodity, takes that of its account (below).
 
-Their digits (`probes/booking-units-rounded.beancount`, which dates those lots so that the
-harness compares them). The units are what the other postings of
+Their digits (`probes/booking-units-rounded.beancount`). The units are what the other postings of
 the currency group weigh, with its sign changed, divided by the cost or price of each, to 28
 digits; then rounded half to even to the fewest places among the units written for that commodity
 in the transaction, integers aside, and left in full when none has places. A price works the same
@@ -222,7 +223,6 @@ spec/beancount/show.sh spec/beancount/probes/booking-sells-everything.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-sells-everything-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-units-left-out.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-units-left-out-errors.beancount
-spec/beancount/show.sh spec/beancount/probes/booking-units-left-out-undated.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-roles.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-roles-errors.beancount
 spec/beancount/show.sh spec/beancount/probes/booking-open-costs.beancount
@@ -882,17 +882,155 @@ ca9819,Assets:Cash,,-10.00,USD,,,,,,,7
 05ed36,Assets:Cash,,6,USD,,,,,,,15
 ```
 
-booking-units-left-out-undated:
+### Sales of undated lots
+
+Beancount 3.2.3 and beanquery 0.2.0, 2026-12-30. For the
+[accepted probe](probes/booking-units-left-out-undated.beancount), run:
+
+```sh
+ref=spec/beancount/run-ref.sh
+f=spec/beancount/probes/booking-units-left-out-undated.beancount
+"$ref" bean-check "$f"
+"$ref" bean-query -f csv "$f" \
+  "SELECT date, account, number, cost_number, cost_date WHERE currency = 'BBB'"
+```
+
+Both commands exit 0. `bean-check` prints nothing. The query prints these rows, with
+column padding removed:
+
+```csv
+date,account,number,cost_number,cost_date
+2026-01-02,Assets:Short,5,2.00,2026-01-02
+2026-01-04,Assets:New,3,2,
+2026-01-04,Assets:Short,-3,2.00,
+2026-01-06,Assets:Fifo,3,4,
+2026-01-06,Assets:Hifo,2,3,
+2026-01-07,Assets:Fifo,2,3,2026-01-07
+2026-01-07,Assets:Hifo,4,3,2026-01-07
+2026-01-08,Assets:Fifo,-1,4,
+2026-01-09,Assets:Fifo,-2,3,2026-01-07
+2026-01-10,Assets:Fifo,-2,4,
+2026-01-11,Assets:Hifo,-2,3,
+2026-01-11,Assets:Hifo,-2,3,2026-01-07
+```
+
+#### Later sales by method
+
+In separate loads, the undated lot has 3 BBB at 2 USD. The mixed inventory adds 5 BBB
+at 1 USD, dated 2026-01-03. Under STRICT, STRICT_WITH_SIZE, FIFO, LIFO, and HIFO,
+`{2026-01-02}` reports `No position matches` in both inventories. A partial sale with
+`{2 USD}` reduces the undated lot. In the mixed inventory, `{1 USD}` or `{2026-01-03}`
+reduces the dated lot. Both kinds of reduction retain the matched lot's cost date.
+Asking for 4 BBB with `{2 USD}` reports `Not enough lots to reduce` even in the mixed
+inventory. With just the undated lot, `{}` also works up to the 3 BBB held, including
+under FIFO and LIFO. Asking for 4 BBB with `{}` in that inventory reports the same
+shortage.
+
+The mixed inventory gives these results when the sale uses `{}` and leaves the cash
+amount blank:
+
+| Method | Sell 1 BBB | Sell 3 BBB | Sell all 8 BBB |
+| --- | --- | --- | --- |
+| STRICT | Ambiguous matches | Ambiguous matches | Both lots in acquisition order |
+| STRICT_WITH_SIZE | Ambiguous matches | The undated lot, the only lot of size 3 | Both lots in acquisition order |
+| FIFO, LIFO | Date ordering raises `TypeError` | Same | Same |
+| HIFO | 1 BBB from the undated lot | The undated lot | Both lots, highest cost first |
+| NONE | Too many missing numbers | Too many missing numbers | Too many missing numbers |
+| AVERAGE | AVERAGE method is not supported | Same | Same |
+
+If both lots cost 2 USD, `{2 USD}` matches both, just like `{}`. HIFO breaks the tie
+in acquisition order regardless of the missing date. STRICT_WITH_SIZE can pick a unique
+exact-size lot even if another match has a different date. It raises a date comparison
+`TypeError` if both lots are size 3 and the sale asks for 3. STRICT in that case reports
+`Ambiguous matches`.
+
+NONE does not match inventory. With a cash leg of 2 USD, a sale of 1 BBB with `{}`,
+`{2 USD}`, or `{2026-01-02}` adds a negative lot in either inventory. In all three
+cases the cost is 2 USD. The first two take the sale date (2026-01-05); the date
+selector takes the written date. If the selector gives no cost number and the cash
+amount is also missing, the transaction has too many missing numbers.
+
+AVERAGE accepts the purchases in both inventories. On a sale, a selector with at least
+one match reports `AVERAGE method is not supported`, even for one sufficiently large
+lot. A date that matches neither lot reports `No position matches` instead. For these
+normal booking errors, `bean-check` exits 1 with a journal diagnostic at the sale's
+transaction header, and `bean-query` omits the sale.
+
+#### Reproduce the date ordering failure
+
+Run from the repository root. This journal is temporary because the exception aborts
+the load instead of reporting a journal diagnostic.
+
+```sh
+(
+  ref=spec/beancount/run-ref.sh
+  f=$(mktemp spec/beancount/.undated-sale.XXXXXX) || exit
+  trap 'rm -f "$f"' EXIT
+  cat >"$f" <<'BEAN'
+2026-01-01 open Assets:Stock BBB "FIFO"
+2026-01-01 open Assets:Cash USD
+
+2026-01-02 * "Undated buy"
+  Assets:Stock BBB {2 USD}
+  Assets:Cash -6 USD
+
+2026-01-03 * "Dated buy"
+  Assets:Stock 5 BBB {1 USD}
+  Assets:Cash -5 USD
+
+2026-01-05 * "Sale"
+  Assets:Stock -1 BBB {}
+  Assets:Cash
+BEAN
+  status=0
+  "$ref" bean-check "$f" || status=$?
+  printf 'bean-check exit %s\n' "$status"
+  status=0
+  "$ref" bean-query -f csv "$f" \
+    "SELECT number, cost_number, cost_date WHERE date = 2026-01-05 AND account = 'Assets:Stock'" || status=$?
+  printf 'bean-query exit %s\n' "$status"
+)
+```
+
+Both commands exit 1 without stdout or a journal diagnostic. Their stderr, before the
+wrapper's redaction notice, is:
 
 ```text
-bean-check: (no output, exit 0)
-aeff15,Assets:Short,,5,BBB,2.00,USD,2026-01-02,,,,6
-aeff15,Assets:Cash,,-10.00,USD,,,,,,,7
-a1fbd7,Assets:New,,3,BBB,2,USD,,,,,10
-a1fbd7,Assets:Cash,,-6,USD,,,,,,,11
-f31ba9,Assets:Short,,-3,BBB,2.00,USD,,,,,14
-f31ba9,Assets:Cash,,6,USD,,,,,,,15
+TypeError: '<' not supported between instances of 'datetime.date' and 'NoneType'
 ```
+
+Changing only the method to LIFO reverses the order of the two type names in the
+exception. If the dated buy comes first, the type names are reversed for both methods.
+Selling exactly all 8 BBB still raises the exception, as does filtering by `{2 USD}`
+when both lots cost 2 USD. Filtering down to one match avoids it, even if both lots
+remain in inventory. Removing the dated buy also avoids it.
+
+To reproduce the STRICT_WITH_SIZE failure, set the method to `STRICT_WITH_SIZE`,
+change the dated buy to 3 BBB with a cash leg of -3 USD, and sell 3 BBB. The exception
+is the same as for FIFO above. With the buy quantities and sales unchanged, omit the
+units from the second buy as well to get two distinct undated lots. The FIFO, LIFO,
+and STRICT_WITH_SIZE failures then name `'NoneType' and 'NoneType'`.
+
+FIFO orders matches before it skips lots of the sale's own sign or checks whether
+there are enough units. In the FIFO reproduction, change the first cash leg to -4 USD
+and the second posting to `BBB {3 USD}` against 6 USD. The result is two undated lots,
++2 BBB at 2 USD and -2 BBB at 3 USD. Both `-1 BBB {}` and `-5 BBB {}` raise the
+`'NoneType' and 'NoneType'` exception. With `{2 USD}` instead, the smaller sale reduces
+the positive lot and the larger sale reports `Not enough lots to reduce`.
+
+Use the same temporary journal to reproduce the other rows in the table. Change the
+method and the sale's units and selector. Remove the second buy for the single-lot
+cases. For NONE with an open cost or only a date selector, include the cash amount
+when testing successful cost inference.
+
+#### Ledgermill verdict when the reference aborts
+
+When date ordering would raise this exception, ledgermill must reject the sale with
+`booking-error` (`details.reason: ambiguous-lot-match`) and leave inventory unchanged.
+This rule covers the failed ordering only. An undated lot that does not cause an
+ordering failure remains eligible for reduction.
+
+### Other booking probes
 
 booking-roles:
 
