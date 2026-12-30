@@ -403,8 +403,9 @@ also omit the cost date. The summary counts those postings and reductions of und
 postings that book, without treating an undated lot as older or newer than another lot.
 About one journal in five has one or two invalid transactions on purpose (too many, no such lot, ambiguous, a price in another
 currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
-currency groups). Of the others, one in eight has a transaction that does not balance, followed by a sale from what it sold, and
-some have no units at a cost. The reference still books those two, and a transaction with a price in another currency than
+currency groups). For an invalid sale, the generator tries another selector if the current one would make Beancount crash
+while ordering undated lots instead of reporting a comparable booking error. Of the other journals, one in eight has a
+transaction that does not balance, followed by a sale from what it sold, and some have no units at a cost. The reference still books those two, and a transaction with a price in another currency than
 the cost, so the rows are compared when the first error agrees. bean-check
 decides what is valid, not the model. The comparison is that of `--beancount`. A journal both reject whose lists are not
 compared is a FAIL too when only one side lists no transaction at all; bean-query may list a single one which ledgermill leaves

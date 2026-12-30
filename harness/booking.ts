@@ -112,10 +112,10 @@ function book(lots: readonly Lot[], units: number, form: Form, method: Exclude<M
   const [first] = found;
   if (!first) return { error: "no such lot" };
   const need = Math.abs(units);
-  const take = (ordered: readonly Lot[]): Booked => {
+  const take = (candidates: readonly Lot[]): Booked => {
     const taken: Taken[] = [];
     let left = need;
-    for (const lot of ordered) {
+    for (const lot of candidates) {
       if (left === 0) break;
       const n = Math.min(left, Math.abs(lot.units));
       taken.push({ lot, delta: Math.sign(units) * n });
@@ -447,7 +447,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         }
         if (lot.label !== null) forms.push({ kind: "label", label: lot.label });
         if (wrong) forms.push({ kind: "cost", cost: 9.99 * ONE, currency }, { kind: "label", label: "nope" }, { kind: "date", date: "2025-06-01" });
-        for (const form of shuffled(forms)) {
+        nextForm: for (const form of shuffled(forms)) {
           const found = same.filter((l) => matches(l, form));
           const total = sum(found);
           const net = inCurrency.filter((l) => matches(l, form)).reduce((n, l) => n + l.units, 0);
@@ -467,6 +467,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
             const units = (own ? sign : -sign) * need;
             const booked = book(inCurrency, units, form, method);
             if ("error" in booked !== wrong) continue;
+            // The reference crashes instead of reporting a booking error, leaving nothing to compare.
+            if ("error" in booked && booked.error === "undated lot ordering") continue nextForm;
             const price = somePrice();
             const spec = {
               empty: "{}",
