@@ -1,0 +1,6 @@
+plugin "beancount.plugins.check_closing"
+
+2026-08-02 * "Mark the account in the included journal"
+  Assets:Parcel       2 USD
+    closing: TRUE
+  Equity:Warehouse   -2 USD

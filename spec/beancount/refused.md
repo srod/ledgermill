@@ -35,6 +35,7 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `plugin-unknown-module` | rejects: `<load>:0: Error importing` the module | `plugin` (`details.name`) |
 | `plugin-escaped-name` | accepts, the plugin runs: `\o` in the module name is `o` (auto-accounts.md) | `plugin` (`details.name`, as written) |
 | `plugin-escaped-control` | rejects: `\n` in the module name is a line feed, `<load>:0: Error importing` | `plugin` (`details.name`, as written) |
+| `check-closing-config` | rejects: either configuration string (text or `""`) prevents the plugin from adding assertions ([check-closing](check-closing.md)) | `plugin` (`details.name`) |
 | `check-commodity-config-*` | `check_commodity` accepts a string (a Python literal of regular expressions) or fails to apply it, by what the string says; ledgermill refuses any (check-commodity.md) | `plugin` (`details.name`) |
 | `unique-prices-config-*` | rejects: the plugin takes no configuration string (text, `""`, a dict, a number, a list), `<load>:0: Error applying plugin`, and no disagreement is reported (unique-prices.md) | `plugin` (`details.name`) |
 | `leafonly-config` | rejects: either configuration string (text or `""`) prevents the plugin from running ([leafonly](leafonly.md)) | `plugin` (`details.name`) |
@@ -44,7 +45,10 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them
 that ledgermill refuses, for the parser it is built on cannot read them.
 
-A `plugin` rewrites or checks the entries (only `beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`, `beancount.plugins.close_tree`, `beancount.plugins.implicit_prices`, `beancount.plugins.leafonly`, `beancount.plugins.noduplicates`, `beancount.plugins.sellgains` and `beancount.plugins.unique_prices` are built: auto-accounts.md, check-commodity.md, close-tree.md, implicit-prices.md, leafonly.md, noduplicates.md, sellgains.md and unique-prices.md). Any other module or any configuration string is refused, and `details.name` is the module name. `sellgains-config` is a configuration string on `sellgains`, and the other `probes/refused/sellgains-*` are the options and shapes that sellgains.md names. An option other than the ones in options-and-directives.md may
+A `plugin` rewrites or checks the entries. [Beancount syntax](syntax.md) lists the supported modules.
+Ledgermill refuses any other module or configuration string and reports the module name in `details.name`.
+The other `probes/refused/sellgains-*` are the options and shapes that [sellgains](sellgains.md) names.
+An option other than the ones in options-and-directives.md may
 change tolerances or booking; `cost-merge` (`{..., *}`) and AVERAGE booking merge
 lots. A sign in front of a sign and a tolerance that is a sum are read by the reference but not by the
 parser ledgermill is built on, which takes one sign and a plain number there; the same two inside

@@ -99,6 +99,10 @@ pub(crate) enum Diagnostic {
         /// The parser's own words.
         reason: String,
     },
+    /// A plugin tried to make an entry beyond the date range.
+    PluginDateOverflow {
+        name: &'static str,
+    },
     InvalidAccountName {
         account: String,
         /// The root names that would have been accepted, as a sentence lists them.
@@ -474,6 +478,7 @@ impl Diagnostic {
             | Diagnostic::TwoElidedAmounts { .. }
             | Diagnostic::HledgerResidual { .. }
             | Diagnostic::BeancountResidual { .. } => "unbalanced-transaction",
+            Diagnostic::PluginDateOverflow { .. } => "plugin-error",
             Diagnostic::InvalidAccountName { .. } => "invalid-account-name",
             Diagnostic::UnbalancedPush { .. } => "unbalanced-push",
             Diagnostic::DivisionByZero => "division-by-zero",
@@ -515,6 +520,7 @@ impl Diagnostic {
             | Diagnostic::TwoElidedAmounts { .. }
             | Diagnostic::HledgerResidual { .. }
             | Diagnostic::BeancountParseError { .. }
+            | Diagnostic::PluginDateOverflow { .. }
             | Diagnostic::InvalidAccountName { .. }
             | Diagnostic::UnbalancedPush { .. }
             | Diagnostic::DivisionByZero
@@ -590,6 +596,9 @@ impl Diagnostic {
                 json!({ "group": group.id(), "residual": quantities(residual) })
             }
             Diagnostic::BeancountParseError { reason } => json!({ "reason": reason }),
+            Diagnostic::PluginDateOverflow { name } => {
+                json!({ "name": name, "reason": "date-overflow" })
+            }
             Diagnostic::InvalidAccountName { account, .. }
             | Diagnostic::DuplicateOpen { account }
             | Diagnostic::CloseWithoutOpen { account }
@@ -737,6 +746,9 @@ impl Diagnostic {
                 "The postings do not add up to zero.".into()
             }
             Diagnostic::BeancountParseError { .. } => "Beancount does not accept this.".into(),
+            Diagnostic::PluginDateOverflow { name } => {
+                format!("The {name} plugin cannot create a balance after 9999-12-31.")
+            }
             Diagnostic::InvalidAccountName { allowed, .. } => {
                 format!("The first part of an account name must be {allowed}.")
             }

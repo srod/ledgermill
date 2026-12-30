@@ -310,7 +310,8 @@ export function treeGenerator(seed: number) {
         // cycle without a start is a corpus case). With nothing between, `from` and a new file name each other.
         let to = pick(chainTo(starts, from).slice(1, -1));
         if (!to) {
-          to = newFile(posix.join(dirOf(from.name), `loop${++serial}.journal`));
+          // Wildcard targets are already fixed, so the helper must stay outside their directories.
+          to = newFile(`loop${++serial}.journal`);
           manifest.splice(int(manifest.length + 1), 0, to);
           to.items.push({ kind: "include", keyword: "include", written: relative(to.name, from.name), targets: [from] });
         }

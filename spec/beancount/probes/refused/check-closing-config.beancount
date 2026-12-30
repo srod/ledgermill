@@ -1,0 +1,10 @@
+plugin "beancount.plugins.check_closing" ""
+plugin "beancount.plugins.check_closing" "settings"
+
+2026-07-01 open Assets:Case
+2026-07-01 open Equity:Counter
+
+2026-07-02 * "Would fail a generated zero assertion"
+  Assets:Case       1 USD
+    closing: TRUE
+  Equity:Counter   -1 USD

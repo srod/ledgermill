@@ -1,0 +1,18 @@
+plugin "beancount.plugins.check_closing"
+
+2026-06-01 open Assets:Crate
+2026-06-01 open Assets:Empty
+2026-06-01 open Equity:Stockroom
+
+2026-06-02 pad Assets:Crate Equity:Stockroom
+2026-06-02 pad Assets:Empty Equity:Stockroom
+
+2026-06-03 * "Mark both crates"
+  Assets:Crate       5 USD
+    closing: TRUE
+  Assets:Empty       0 USD
+    closing: TRUE
+  Equity:Stockroom  -5 USD
+
+2026-06-05 balance Assets:Crate  0 USD
+2026-06-05 balance Assets:Empty  2 USD

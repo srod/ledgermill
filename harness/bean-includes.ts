@@ -59,7 +59,7 @@ function diagnostics(output: string, dir: string): string[] {
   const lines: string[] = [];
   for (const line of output.split("\n")) {
     if (line === "" || (lines.length > 0 && /^ {3}(?:  \S|\d{4}-\d\d-\d\d )/.test(line))) continue;
-    if (!/^(?:<load>|\/[^\n]+):\d+: /.test(line)) throw new Error("unreadable Beancount diagnostics (output not shown)");
+    if (!/^(?:<check_closing>:0|(?:<load>|\/[^\n]+):\d+): /.test(line)) throw new Error("unreadable Beancount diagnostics (output not shown)");
     lines.push(line.replaceAll(`${dir}/`, ""));
   }
   if (!lines.length) throw new Error("unexpected whitespace-only Beancount diagnostics");

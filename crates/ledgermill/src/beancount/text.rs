@@ -253,11 +253,11 @@ fn plugin_line(from_line: &str) -> PluginLine<'_> {
     }
 }
 
-/// What `prescan` found: the lines to refuse, the plugins asked for (one entry per `plugin` line, in
-/// line order) and what the `name_*` options did.
+/// What `prescan` found before parsing the entries.
 pub(super) struct Prescan<'a> {
     pub includes: Vec<Directive<'a>>,
     pub refusals: Vec<Refusal>,
+    /// Effective schedule in declaration order. One entry can represent several plugin lines.
     pub plugins: Vec<Plugin>,
     /// The names of the account roots, line by line.
     pub roots: Roots,

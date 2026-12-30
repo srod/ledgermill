@@ -113,6 +113,11 @@ impl Unsupported {
         "number-too-precise",
         "This number needs more digits than are handled.",
     );
+    /// Too many errors from repeated `check_closing` lines.
+    pub(crate) const CHECK_CLOSING_LIMIT: Self = Self::new(
+        "check-closing-limit",
+        "Repeating check_closing produces too many errors to handle.",
+    );
     /// Too many `check_commodity` lines, or errors from them.
     pub(crate) const CHECK_COMMODITY_LIMIT: Self = Self::new(
         "check-commodity-limit",

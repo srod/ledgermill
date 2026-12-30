@@ -1,0 +1,35 @@
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.check_closing"
+plugin "beancount.plugins.check_closing"
+plugin "beancount.plugins.noduplicates"
+
+2026-04-01 open Assets:North
+2026-04-01 open Assets:South
+2026-04-01 open Equity:Drawer
+
+2026-04-02 balance Equity:Drawer  9 USD
+2026-04-03 balance Assets:South   5 USD
+2026-04-04 balance Assets:North   8 USD
+
+2026-04-03 * "Written first, dated later, and unbalanced"
+  Assets:North      2 USD
+    closing: TRUE
+  Equity:Drawer    -1 USD
+
+2026-04-02 * "Two marks for one account and currency"
+  Assets:South      1 USD
+    closing: TRUE
+  Assets:South      2 USD
+    closing: TRUE
+  Assets:North      4 USD
+    closing: TRUE
+  Equity:Drawer    -7 USD
+
+2026-04-02 * "Same date, next transaction"
+  Assets:South     -1 USD
+    closing: TRUE
+  Equity:Drawer     1 USD
+
+2026-04-02 * "A separate ordinary validation error"
+  Assets:Missing    1 USD
+  Equity:Drawer    -1 USD

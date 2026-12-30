@@ -1,0 +1,33 @@
+plugin "beancount.plugins.check_closing"
+
+2026-05-01 open Assets:Supplies BOX "FIFO"
+2026-05-01 open Assets:Tickets
+2026-05-01 open Assets:Slips
+2026-05-01 open Assets:Rejected
+2026-05-01 open Assets:Other
+2026-05-01 open Equity:Counter
+
+2026-05-02 * "Buy supplies at cost and tickets at price"
+  Assets:Supplies   2 BOX {3 USD}
+    closing: TRUE
+  Assets:Supplies   3 BOX {4 USD}
+  Assets:Tickets    2 TIX @ 5 USD
+    closing: TRUE
+  Equity:Counter  -28 USD
+
+2026-05-03 * "Sell through two lots with one marked posting"
+  Assets:Supplies  -4 BOX {}
+    closing: TRUE
+  Equity:Counter   14 USD
+
+2026-05-03 * "One amount inferred for each currency"
+  Assets:Other     6 EUR
+  Assets:Other     7 CHF
+  Assets:Slips
+    closing: TRUE
+
+2026-05-04 * "Booking rejects these two missing amounts"
+  Assets:Rejected
+    closing: TRUE
+  Assets:Other
+  Equity:Counter    1 USD

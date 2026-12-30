@@ -5,7 +5,7 @@
 //! The lot matching itself is the booking crate's (through `lima.rs`); the figures are ours.
 
 use super::lima::{Books, Feed, FeedCost, FeedPrice, Rows};
-use super::plain::{BookFailure, Day, Lot, RawPosting, RawTransaction, Written};
+use super::plain::{BookFailure, Closing, Day, Lot, RawPosting, RawTransaction, Written};
 use super::pydec::Num as Decimal;
 use crate::diagnostic::BookingReason;
 use crate::problem::Unsupported;
@@ -25,6 +25,7 @@ pub(super) struct BookedPosting {
     pub elided: bool,
     pub currency: String,
     pub lot: Option<Lot>,
+    pub closing: Closing,
     /// The price per unit and its currency.
     pub price: Option<(Decimal, String)>,
 }
@@ -478,6 +479,7 @@ pub(super) fn book(
                 elided: s.elided,
                 currency: s.currency,
                 lot: s.lot,
+                closing: raw.closing,
                 // One written with a minus sign is reported, and counts without it.
                 price: s.price.map(|(price, currency)| (price.abs(), currency)),
             }

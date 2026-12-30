@@ -57,6 +57,25 @@ function closeTreeProbes(): BeanTree[] {
   });
 }
 
+function checkClosingProbes(): BeanTree[] {
+  return ["check-closing-root", "check-closing-root-off"].map((name): BeanTree => {
+    const main = `${name}.beancount`;
+    const child = "check-closing-included.beancount";
+    const enabled = name === "check-closing-root";
+    return {
+      name, main,
+      files: [child, main].map(severalFile),
+      raw: {
+        diagnostics: enabled ? ["<check_closing>:0: Balance failed for 'Assets:Parcel': expected 0 USD != accumulated 5 USD (5 too much)"] : [],
+        walk: [`${child}:3 Mark the account in the included journal`, `${main}:6 Part of the marked account balance is in the root`],
+      },
+      findings: enabled ? [finding("assertion-failed", "<check_closing>", 0, {
+        account: "Assets:Parcel", accumulated: "5", currency: "USD", difference: "5", expected: "0",
+      })] : [],
+    };
+  });
+}
+
 function fixedTrees(): BeanTree[] {
   const shared = ["right/branch.bean", "bolt.bean", "main.bean", "left/branch.bean"];
   const settings = ["activity.bean", "root-main.bean", "child-main.bean", "settings.bean"];
@@ -116,6 +135,7 @@ function fixedTrees(): BeanTree[] {
       findings: [finding("assertion-failed", "child.bean", 5, { account: "Assets:Box", accumulated: "5", currency: "EUR", difference: "-3", expected: "8" })],
     }),
     ...closeTreeProbes(),
+    ...checkClosingProbes(),
     ...["leafonly-root", "leafonly-root-off"].map((name): BeanTree => {
       const main = `${name}.beancount`;
       const child = "leafonly-included.beancount";

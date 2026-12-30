@@ -13,6 +13,38 @@ pub(super) struct Day {
     pub day: u8,
 }
 
+impl Day {
+    pub(super) const LAST: Self = Self {
+        year: 9999,
+        month: 12,
+        day: 31,
+    };
+
+    /// The day after a parsed date, or `None` at 9999-12-31.
+    pub(super) fn next(self) -> Option<Self> {
+        let Self { year, month, day } = self;
+        let days = crate::date::days_in_month(u32::try_from(year).ok()?, u32::from(month));
+        if u32::from(day) < days {
+            Some(Self {
+                day: day + 1,
+                ..self
+            })
+        } else if month < 12 {
+            Some(Self {
+                year,
+                month: month + 1,
+                day: 1,
+            })
+        } else {
+            (year < Self::LAST.year).then_some(Self {
+                year: year + 1,
+                month: 1,
+                day: 1,
+            })
+        }
+    }
+}
+
 impl fmt::Display for Day {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
@@ -52,6 +84,13 @@ pub(super) struct RawPrice {
     pub currency: Option<String>,
 }
 
+/// Whether the posting's metadata requests a next-day zero balance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Closing {
+    Unmarked,
+    Marked,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct RawPosting {
     pub account: String,
@@ -61,6 +100,7 @@ pub(super) struct RawPosting {
     pub currency: Option<String>,
     pub cost: Option<RawCost>,
     pub price: Option<RawPrice>,
+    pub closing: Closing,
     /// A total price written on units left out, which is not in `price`: the reference rejects
     /// it as it reads, and books the posting without it. Holds the sign it was written with.
     pub total_without_units: Option<Written>,

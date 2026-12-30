@@ -14,6 +14,8 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount: `plugin "beancount.plugins.close_tree"` closes opened descendants of a closed account, including
   across included files. Explicit descendant closes take precedence. Validation uses the generated closes without
   dropping transactions or postings. See [the close_tree spec](spec/beancount/close-tree.md).
+- Beancount: `plugin "beancount.plugins.check_closing"` adds next-day zero balance assertions for marked
+  postings, including postings in included files. See [the check_closing spec](spec/beancount/check-closing.md).
 
 ## 0.4.0 – 2026-12-29
 

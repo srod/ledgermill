@@ -1,0 +1,7 @@
+plugin "beancount.plugins.check_closing"
+2026-03-01 open Assets:Test
+2026-03-01 open Equity:Other
+2026-12-31 * "value"
+  Assets:Test  1 EUR
+    closing: ^tag
+  Equity:Other

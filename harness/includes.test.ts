@@ -121,6 +121,22 @@ test("the same seed gives the same trees", () => {
   expect(trees(8)).not.toEqual(trees(7));
 });
 
+test("a partly repeated wildcard preserves the first error of an include cycle", async () => {
+  const next = treeGenerator(227);
+  next();
+  next();
+  const tree = next();
+  expect(tree.invalid).toBe("cycle");
+
+  const made = treeCase(tree);
+  try {
+    const { raw } = await compareAll(made.paths);
+    expect(raw).toEqual({ status: "PASS", note: "both fail, same first error" });
+  } finally {
+    made.dispose();
+  }
+});
+
 describe("the approved differences", () => {
   const [repeats] = differences();
   if (!repeats) throw new Error("no differences");

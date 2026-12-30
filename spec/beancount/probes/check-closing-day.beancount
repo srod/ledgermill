@@ -1,0 +1,27 @@
+plugin "beancount.plugins.check_closing"
+
+2026-03-01 open Assets:Kiosk
+2026-03-01 open Assets:Kiosk:Float
+2026-03-01 open Equity:Shift
+
+2026-03-01 * "Yesterday's float"
+  Assets:Kiosk:Float  4.25 USD
+  Equity:Shift       -4.25 USD
+
+2026-03-03 * "Tomorrow's float"
+  Assets:Kiosk:Float  9 USD
+  Equity:Shift      -9 USD
+
+2026-03-02 * "Mark the counter"
+  Assets:Kiosk    -1.25 USD
+    closing: TRUE
+  Equity:Shift     1.25 USD
+  Assets:Kiosk       7 CAD
+  Equity:Shift      -7 CAD
+
+2026-03-02 * "Reduce the float later that day"
+  Assets:Kiosk:Float  -3 USD
+  Equity:Shift         3 USD
+
+2026-03-03 balance Assets:Kiosk  0 USD
+2026-03-03 close Assets:Kiosk
