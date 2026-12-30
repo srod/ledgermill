@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { knownDifferences } from "./booking-known.ts";
-import { ALL_HIDDEN, compareAll } from "./lib.ts";
+import { bookingFuzzer } from "./booking.ts";
+import { ALL_HIDDEN, compareAll, loadedBeancount } from "./lib.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "booking-known-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -94,6 +95,17 @@ describe("known booking differences", () => {
     const { path, comparison } = await compared(crash, "crash");
     expect([comparison.raw.status, comparison.accepted]).toEqual(["FAIL", false]);
     expect(await knownDifferences(path, comparison)).toEqual(["the reference crashed"]);
+  }, 30_000);
+
+  test("generated invalid sales leave journals with undated lots comparable", async () => {
+    const { text, meantValid } = bookingFuzzer(1622).journal();
+    const { transactions } = loadedBeancount("generated.beancount", text);
+    expect(transactions.some((t) => t.postings.some((p) => p.amounts.some((a) => a.lot?.date === null)))).toBe(true);
+    expect(meantValid).toBe(false);
+
+    const { comparison } = await compared(text, "generated");
+    expect(comparison.raw).toEqual({ status: "PASS", note: "both fail, same first error" });
+    expect(comparison.accepted).toBe(false);
   }, 30_000);
 
   test("both reject a sale that selects an undated lot by date", async () => {
