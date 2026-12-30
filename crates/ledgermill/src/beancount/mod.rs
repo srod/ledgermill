@@ -604,9 +604,9 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         );
     };
     let closing_at = closing.generated_at();
-    let duplicate_stage = |line| noduplicates::Stage {
-        expanded_closes: accounts.closes_at(line).is_some(),
-        closing_balances: closing_at.is_some_and(|at| at < line),
+    let duplicate_stage = |index| noduplicates::Stage {
+        expanded_closes: accounts.closes_at(index).is_some(),
+        closing_balances: closing_at.is_some_and(|start| start < index),
     };
     let duplicate_findings = if duplicate_runs > 0 {
         compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
@@ -621,7 +621,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             .iter()
             .enumerate()
             .filter(|&(_, &plugin)| plugin == Plugin::NoDuplicates)
-            .map(|(line, _)| duplicate_stage(line));
+            .map(|(index, _)| duplicate_stage(index));
         let Some(reports) = noduplicates::reports(
             compared,
             stages,
@@ -686,13 +686,13 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         };
     let mut price_lines = price_findings.into_iter();
     let mut auto_accounts_ran = false;
-    for (line, plugin) in root_plugins.iter().enumerate() {
+    for (index, plugin) in root_plugins.iter().enumerate() {
         match plugin {
-            Plugin::CheckClosing(runs) => findings.extend(closing.findings(*runs)),
+            Plugin::CheckClosing(runs) => findings.extend(closing.take_findings(*runs)),
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::LeafOnly => findings.extend(
                 leafonly_offenses
-                    .get(&accounts.stage(line))
+                    .get(&accounts.stage(index))
                     .into_iter()
                     .flatten()
                     .map(|offense| offense.finding(name_of, auto_accounts_ran)),
@@ -700,7 +700,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             Plugin::NoDuplicates => {
                 findings.extend(
                     duplicate_findings
-                        .get(&duplicate_stage(line))
+                        .get(&duplicate_stage(index))
                         .into_iter()
                         .flatten()
                         .cloned(),

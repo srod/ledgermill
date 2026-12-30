@@ -20,7 +20,7 @@ impl Day {
         day: 31,
     };
 
-    /// The next calendar day, within the reference tool's date range.
+    /// The day after a parsed date, or `None` at 9999-12-31.
     pub(super) fn next(self) -> Option<Self> {
         let Self { year, month, day } = self;
         let days = crate::date::days_in_month(u32::try_from(year).ok()?, u32::from(month));

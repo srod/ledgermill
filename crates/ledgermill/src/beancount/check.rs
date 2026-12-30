@@ -358,6 +358,11 @@ impl<'a> Accounts<'a> {
         accounts
     }
 
+    /// A balance can name a known account before its first open. Validation reports that later.
+    fn known(&self, account: &str) -> bool {
+        self.opens.contains_key(account)
+    }
+
     /// Whether `account` may be named on `date`; only a transaction or a pad also stops at the close.
     fn inactive(&self, account: &str, date: Day, until_close: bool) -> Option<Inactive> {
         let Some((opened, _)) = self.opens.get(account) else {
@@ -520,7 +525,7 @@ fn balance_assertions(entries: &[Entry], accounts: &Accounts, problems: &mut Vec
                 _,
                 at,
             ) => {
-                if !accounts.opens.contains_key(account.as_str()) {
+                if !accounts.known(account) {
                     problems.push(not_open(account, Inactive::NeverOpened, *at));
                 }
                 let allowed = accounts.currencies(account);
@@ -629,8 +634,7 @@ fn accounts_used<'a>(entries: &[Entry<'a>], accounts: &Accounts, problems: &mut 
             ) => check(&mut std::iter::once(account.as_str()), *date, *at, false),
             // Step 5 already reported unknown accounts. Only generated balances report them twice.
             Entry::Directive(Item::Balance { account, .. }, date, at)
-                if at.file == At::CHECK_CLOSING_FILE
-                    || accounts.opens.contains_key(account.as_str()) =>
+                if at.file == At::CHECK_CLOSING_FILE || accounts.known(account) =>
             {
                 check(&mut std::iter::once(account.as_str()), *date, *at, false);
             }
