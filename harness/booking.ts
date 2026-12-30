@@ -7,15 +7,8 @@
 // lot's cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two currencies. The model
 // only steers: bean-check decides what is valid. Its own random stream.
 //
-// Known differences are either counted apart (booking-known.ts) or not written, by the switches below.
+// Known differences are counted apart (booking-known.ts).
 import { rng } from "./rng.ts";
-
-/**
- * A lot whose units are left out, with no date in its cost: the reference gives the lot no date, ledgermill the transaction's
- * (probes/booking-units-left-out-undated.beancount), and the reference itself fails on a FIFO sale that has to order it. Off: such a
- * cost always names a date.
- */
-const UNITS_LEFT_OUT_UNDATED = false;
 
 const METHODS = ["STRICT", "STRICT_WITH_SIZE", "FIFO", "LIFO", "HIFO", "NONE"] as const;
 type Method = (typeof METHODS)[number];
@@ -36,7 +29,7 @@ const TOTALS = [ONE, 7 * ONE, 10 * ONE, 20 * ONE, 100 * ONE, 0.02 * ONE] as cons
 const ODD_UNITS = [101, 100, 102, 99, 1, 50, 150, 250] as const;
 
 /** `units` in hundredths, not an integer after units left out which don't divide, negative for a short lot; `cost` per unit, not an integer when a total or a cost worked out doesn't divide. */
-type Lot = { units: number; cost: number; currency: Currency; date: string; label: string | null };
+type Lot = { units: number; cost: number; currency: Currency; date: string | null; label: string | null };
 /** What is held, by `account commodity`, in the order the lots were first added. */
 type Held = Map<string, Lot[]>;
 type Form =
@@ -48,14 +41,15 @@ type Form =
   | { kind: "label"; label: string };
 /** `delta` is what the posting changes the lot by. */
 type Taken = { lot: Lot; delta: number };
-type Booked = { taken: Taken[] } | { error: "no such lot" | "too many" | "ambiguous" };
+type Booked = { taken: Taken[] } | { error: "no such lot" | "too many" | "ambiguous" | "undated lot ordering" };
 
 /** With two decimals at least. */
 const decimal = (x: number, places: number) => x.toFixed(places).replace(/(\.\d\d\d*?)0+$/, "$1");
 const money = (x: number) => decimal(x / ONE, 8);
 /** A weight. One that comes from a figure that doesn't divide is written to the cent, within the tolerance. */
 const amount = (x: number) => (Number.isInteger(x) ? decimal(x / (100 * ONE), 10) : (x / (100 * ONE)).toFixed(2));
-const lotKey = (l: Lot) => `${l.cost} ${l.currency} ${l.date} ${l.label ?? ""}`;
+const lotKey = (l: Lot) => JSON.stringify([l.cost, l.currency, l.date, l.label]);
+const hasDate = (lot: Lot): lot is Lot & { date: string } => lot.date !== null;
 const sum = (lots: readonly Lot[]) => lots.reduce((n, l) => n + Math.abs(l.units), 0);
 const clone = (held: Held): Held => new Map([...held].map(([k, lots]) => [k, lots.map((l) => ({ ...l }))]));
 const currencies = (lots: readonly Lot[]) => new Set(lots.map((l) => l.currency));
@@ -97,13 +91,24 @@ const fewestPlaces = (units: number): number => {
 /** The decimals a number is written with. */
 const places = (text = "") => text.split(".")[1]?.length ?? 0;
 
+/** The reference only needs comparable dates when there is more than one candidate. */
+function dateOrder(lots: readonly Lot[], newestFirst = false): readonly Lot[] | null {
+  if (lots.length < 2) return lots;
+  if (!lots.every(hasDate)) return null;
+  return [...lots].sort((a, b) => (newestFirst ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
+}
+
 /**
  * A posting of `units` that reduces, against `lots`, all those of the account and commodity in its cost currency. STRICT matches lots of
- * both signs, so it may add to one of them; the ordered methods only those of the other sign.
+ * both signs, so it may add to one of them; the ordered methods only take from those of the other sign.
  */
-function book(lots: readonly Lot[], units: number, form: Form, method: Method): Booked {
+function book(lots: readonly Lot[], units: number, form: Form, method: Exclude<Method, "NONE">): Booked {
   const strict = method === "STRICT" || method === "STRICT_WITH_SIZE";
-  const found = lots.filter((l) => matches(l, form) && (strict || Math.sign(l.units) !== Math.sign(units)));
+  const matching = lots.filter((l) => matches(l, form));
+  // FIFO and LIFO order all matches before checking sign or available units.
+  const ordered = method === "FIFO" || method === "LIFO" ? dateOrder(matching, method === "LIFO") : matching;
+  if (!ordered) return { error: "undated lot ordering" };
+  const found = strict ? ordered : ordered.filter((l) => Math.sign(l.units) !== Math.sign(units));
   const [first] = found;
   if (!first) return { error: "no such lot" };
   const need = Math.abs(units);
@@ -122,15 +127,15 @@ function book(lots: readonly Lot[], units: number, form: Form, method: Method): 
     if (found.length === 1) return need <= Math.abs(first.units) ? take(found) : { error: "too many" };
     // Everything that matches, whatever its sign.
     if (found.reduce((n, l) => n + l.units, 0) === -units) return { taken: found.map((lot) => ({ lot, delta: -lot.units })) };
-    const sized = method === "STRICT_WITH_SIZE" ? found.find((l) => l.units === -units) : undefined;
-    if (sized) return take([sized]);
+    if (method === "STRICT_WITH_SIZE") {
+      const sized = dateOrder(found.filter((l) => l.units === -units));
+      if (!sized) return { error: "undated lot ordering" };
+      if (sized.length > 0) return take(sized);
+    }
     return { error: need > sum(found) ? "too many" : "ambiguous" };
   }
   if (need > sum(found)) return { error: "too many" };
-  // Lots that tie stay in the order they were added, in both directions.
-  if (method === "FIFO") return take([...found].sort((a, b) => a.date.localeCompare(b.date)));
-  if (method === "LIFO") return take([...found].sort((a, b) => b.date.localeCompare(a.date)));
-  return take([...found].sort((a, b) => b.cost - a.cost));
+  return take(method === "HIFO" ? [...found].sort((a, b) => b.cost - a.cost) : found);
 }
 
 type Posting = {
@@ -315,7 +320,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         if (unitsLeftOut && chance(0.3)) units = sign * pick(ODD_UNITS);
         if (unitsLeftOut && chance(0.1)) units = 0;
         let cost: number = pick(COSTS);
-        let lotDate = date;
+        let lotDate: Lot["date"] = date;
         let label: string | null = null;
         let price = somePrice();
         let spec: string;
@@ -325,16 +330,16 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         let held = units;
         let weight: number | null = null;
         if (unitsLeftOut) {
-          const roll = r();
-          if (roll < 0.3) label = `l${int(4)}`;
-          if (!UNITS_LEFT_OUT_UNDATED || roll < 0.5) lotDate = `2026-01-0${1 + int(day)}`;
-          const dated = !UNITS_LEFT_OUT_UNDATED || roll < 0.5 ? `, ${lotDate}` : "";
+          if (chance(0.3)) label = `l${int(4)}`;
+          lotDate = chance(0.5) ? `2026-01-0${1 + int(day)}` : null;
+          const dated = lotDate === null ? "" : `, ${lotDate}`;
           spec = `{${money(cost)} ${currency}${dated}${label === null ? "" : `, "${label}"`}}`;
           // A lot with the same cost, date and label would net against this one.
           if ((view(currency).get(key) ?? []).some((l) => lotKey(l) === lotKey({ units, cost, currency, date: lotDate, label }))) return false;
           price = null;
           leftOut = "units";
           made.push(sign > 0 ? "units left out, long" : "units left out, short");
+          if (lotDate === null) made.push("units left out with no cost date");
           if (units === 0) made.push("units left out which work out to zero");
           else if ((cost === 3 * ONE || cost === 7 * ONE) && chance(0.5)) extra = nudge(units, cost);
           if (extra !== 0) {
@@ -433,7 +438,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         const same = inCurrency.filter((l) => Math.sign(l.units) === sign);
         if (same.length === 0 || (own && same.length === inCurrency.length)) return null;
         const lot = pick(same);
-        const forms: Form[] = [{ kind: "currency", currency }, { kind: "empty" }, { kind: "empty" }, { kind: "date", date: lot.date }];
+        const forms: Form[] = [{ kind: "currency", currency }, { kind: "empty" }, { kind: "empty" }];
+        if (hasDate(lot)) forms.push({ kind: "date", date: lot.date });
         // A cost that doesn't divide cannot be written back.
         if (Number.isInteger(lot.cost)) {
           forms.push({ kind: "cost", cost: lot.cost, currency });
@@ -496,6 +502,7 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
             );
             if (beside) made.push(own ? "lots of both signs: a posting adds to one side" : "lots of both signs: a posting reduces one side");
             if (mixed) made.push("lots of both signs: one posting takes both");
+            if (booked.taken.some(({ lot }) => lot.date === null)) made.push("a reduction of an undated lot");
             if (cancelled.has(key)) made.push("a sale after a lot was cancelled");
             if (own) return { currency, sign };
             const name = sign > 0 ? "sale" : "buy-back";
@@ -539,6 +546,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
         const out = reduce(account, commodity, false, false, null, false, chance(0.5));
         const lot = lastTaken as Lot | null;
         if (!out || !lot) return out !== null;
+        // A top-up with written units would add a dated lot instead.
+        if (!hasDate(lot)) return true;
         if (!Number.isInteger(lot.cost) || (after.get(key) ?? []).some((l) => Math.sign(l.units) !== out.sign)) return true;
         const units = out.sign * quantity();
         const spec = `{${money(lot.cost)} ${lot.currency}, ${lot.date}${lot.label === null ? "" : `, "${lot.label}"`}}`;
@@ -586,7 +595,8 @@ export function bookingFuzzer(seed: number): { journal: () => BookingJournal; su
       const sellOutNone = (account: string, commodity: string): boolean => {
         const key = `${account} ${commodity}`;
         const lots = before.get(key) ?? [];
-        if (lots.length === 0 || lots.some((l) => !Number.isInteger(l.cost) || !Number.isInteger(l.units))) return false;
+        // An undated lot cannot be cancelled by a posting with written units under NONE.
+        if (lots.length === 0 || !lots.every(hasDate) || lots.some((l) => !Number.isInteger(l.cost) || !Number.isInteger(l.units))) return false;
         for (const l of lots) {
           const spec = `{${money(l.cost)} ${l.currency}, ${l.date}${l.label === null ? "" : `, "${l.label}"`}}`;
           write({ account, commodity, units: -l.units, cost: spec, price: null, currency: l.currency }, -l.units * l.cost);
