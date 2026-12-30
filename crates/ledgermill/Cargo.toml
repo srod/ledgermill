@@ -18,7 +18,7 @@ include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 beancount-parser-lima = { package = "ledgermill-beancount-parser", git = "https://github.com/srod/beancount-parser-lima", rev = "2771ebe893235571a55702ecbebabdf6743b0b57", version = "=0.16.4" }
 # A fast hasher for the maps of a load (SipHash was ~4% of it); already in the tree via chumsky.
 foldhash = "0.1"
-limabean-booking = { package = "ledgermill-beancount-booking", git = "https://github.com/srod/limabean-booking", rev = "d35d3fd9694460e7acddf78902b9429017f64d9d", version = "=0.11.0", default-features = false, features = ["rust-decimal"] }
+limabean-booking = { package = "ledgermill-beancount-booking", git = "https://github.com/srod/limabean-booking", rev = "3c75c4f0b03353a935fe72ddc17712066c6935a0", version = "=0.11.0", default-features = false, features = ["rust-decimal"] }
 num-bigint = "0.5"
 num-integer = "0.1"
 num-traits = "0.2"
