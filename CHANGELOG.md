@@ -17,6 +17,13 @@ All notable changes to ledgermill are written here. The format follows
 - Beancount: `plugin "beancount.plugins.check_closing"` adds next-day zero balance assertions for marked
   postings, including postings in included files. See [the check_closing spec](spec/beancount/check-closing.md).
 
+### Fixed
+
+- Beancount: with booking fork 0.11.0, lots whose units and cost date are both omitted stay undated,
+  including on later reductions. An explicit date selector cannot match them. If a sale needs to order
+  undated lots by date, only that transaction is rejected with `booking-error` (`ambiguous-lot-match`);
+  inventory is unchanged. See [sales of undated lots](spec/beancount/lots-and-booking.md#sales-of-undated-lots).
+
 ## 0.4.0 – 2026-12-29
 
 `include` for hledger and Beancount, and four more Beancount plugins. This release matches hledger 1.52.4 and

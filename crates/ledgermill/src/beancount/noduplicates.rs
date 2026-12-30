@@ -64,7 +64,7 @@ pub(super) fn transaction_key(tx: &RawTransaction, postings: &[BookedPosting]) -
                 (
                     lot.per_unit.to_string(),
                     &lot.currency,
-                    lot.date.to_string(),
+                    lot.date,
                     &lot.label,
                 )
             });

@@ -326,7 +326,7 @@ fn an_unbalanced_sale_takes_only_what_it_asks_for() {
             ],
             vec![
                 cash("1", 62),
-                lot("Units", "3", 63, "2 USD 2026-01-05"),
+                lot("Units", "3", 63, "2 USD"),
                 cash("-6", 64),
             ],
             vec![
@@ -439,6 +439,105 @@ fn inferred_units_leave_the_lot_undated_through_reduction() {
             ],
         ]
     );
+}
+
+#[test]
+fn a_date_selector_cannot_reduce_an_undated_lot() {
+    for method in ["STRICT", "STRICT_WITH_SIZE", "FIFO", "LIFO", "HIFO", "NONE"] {
+        let cash = if method == "NONE" { "2 USD" } else { "" };
+        let journal = format!(
+            r#"2026-01-01 open Assets:Stock BBB "{method}"
+2026-01-01 open Assets:Cash USD
+
+2026-01-02 * "Buy without units"
+  Assets:Stock BBB {{2 USD}}
+  Assets:Cash -6 USD
+
+2026-01-03 * "Select the buy date"
+  Assets:Stock -1 BBB {{2026-01-02}}
+  Assets:Cash {cash}
+
+2026-01-04 * "Sell at cost"
+  Assets:Stock -3 BBB {{2 USD}}
+  Assets:Cash
+"#
+        );
+        let rows = beancount_rows("b.beancount", &journal);
+        assert_eq!(
+            postings_of(&rows, 0)[0],
+            json!(["Assets:Stock", "3", 5, "2 USD"]),
+            "{method}"
+        );
+        if method == "NONE" {
+            assert_eq!(short_findings("b.beancount", &journal), json!([]));
+            assert_eq!(rows.as_array().unwrap().len(), 3);
+            assert_eq!(
+                postings_of(&rows, 1)[0],
+                json!(["Assets:Stock", "-1", 9, "2 USD 2026-01-02"])
+            );
+            assert_eq!(
+                postings_of(&rows, 2)[0],
+                json!(["Assets:Stock", "-3", 13, "2 USD 2026-01-04"])
+            );
+        } else {
+            assert_eq!(
+                short_findings("b.beancount", &journal),
+                json!([[8, "booking-error", "no-matching-lot"]]),
+                "{method}"
+            );
+            assert_eq!(rows.as_array().unwrap().len(), 2, "{method}");
+            assert_eq!(
+                postings_of(&rows, 1)[0],
+                json!(["Assets:Stock", "-3", 13, "2 USD"]),
+                "{method}"
+            );
+        }
+    }
+}
+
+#[test]
+fn refusing_date_ordering_rolls_back_earlier_reductions_in_the_transaction() {
+    for method in ["FIFO", "LIFO", "STRICT_WITH_SIZE"] {
+        let journal = format!(
+            r#"2026-01-01 open Assets:Stock BBB "{method}"
+2026-01-01 open Assets:Cash USD
+
+2026-01-02 * "Undated lot"
+  Assets:Stock BBB {{2 USD}}
+  Assets:Cash -8 USD
+
+2026-01-03 * "Dated lot"
+  Assets:Stock 3 BBB {{1 USD}}
+  Assets:Cash
+
+2026-01-04 * "Reduce once, then order tied candidates"
+  Assets:Stock -1 BBB {{2 USD}}
+  Assets:Stock -3 BBB {{}}
+  Assets:Cash
+
+2026-01-05 * "Sell both lots by cost"
+  Assets:Stock -4 BBB {{2 USD}}
+  Assets:Stock -3 BBB {{1 USD}}
+  Assets:Cash
+"#
+        );
+        assert_eq!(
+            short_findings("b.beancount", &journal),
+            json!([[12, "booking-error", "ambiguous-lot-match"]]),
+            "{method}"
+        );
+        let rows = beancount_rows("b.beancount", &journal);
+        assert_eq!(rows.as_array().unwrap().len(), 3, "{method}");
+        assert_eq!(
+            postings_of(&rows, 2),
+            vec![
+                json!(["Assets:Stock", "-4", 18, "2 USD"]),
+                json!(["Assets:Stock", "-3", 19, "1 USD 2026-01-03"]),
+                json!(["Assets:Cash", "11", 20, null]),
+            ],
+            "{method}"
+        );
+    }
 }
 
 /// Journals whose answer depended on the order of a hash map, each with the lines and reasons of
