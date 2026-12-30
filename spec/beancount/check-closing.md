@@ -29,7 +29,8 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0, 2026-12-30. These observations u
 
 Only the root file enables the plugin, wherever the line appears there. The run sees booked postings from
 both the root and its includes. Both `""` and `"settings"` as the second string fail to apply the plugin at
-`<load>:0`, leaving the marker and yielding no assertion in the configuration probe.
+`<load>:0` in the reference. The marker stays and no assertion is added. Ledgermill refuses any configuration
+string with `unsupported-syntax` (`details.construct: "plugin"`, `details.name: "beancount.plugins.check_closing"`).
 
 - Within the same assertion day, generated assertions keep transaction order (date, then line in the
   single-file probe), then booked posting order. They precede written assertions of that day (line 0 before
@@ -73,7 +74,7 @@ ref=spec/beancount/run-ref.sh
 p=spec/beancount/probes
 "$ref" bean-check --version
 "$ref" bean-query --version
-for f in "$p"/check-closing*.beancount "$p"/several-files/check-closing-root*.beancount; do
+for f in "$p"/check-closing*.beancount "$p"/refused/check-closing-config.beancount "$p"/several-files/check-closing-root*.beancount; do
   printf '\n== %s ==\n' "$f"
   status=0
   "$ref" bean-check "$f" || status=$?
@@ -141,7 +142,7 @@ it also prints. Accounts are shortened in the results below.
 | `booking` | First diagnostic: `You may not have more than one auto-posting per currency` @32. Then six failures at `<check_closing>:0`: on May 3, Supplies `5 BOX`, Tickets `2 TIX`; on May 4, Supplies `1 BOX` twice, Slips `-6 EUR`, Slips `-7 CHF`. `PRINT` shows the `-4 BOX` reduction as two `-2 BOX` legs and the elided Slips posting as two currency legs. No assertion for Rejected. |
 | `pad` | `Unused Pad entry` @8, then balance failure for Empty @18 (expected `2 USD`, held `0 USD`). `PRINT` shows the `P` transaction on June 2 (@7 in the entry query), with Crate `-5 USD` and Stockroom `5 USD`. The posting CSV gives both `<check_closing>:0`. Both generated June 4 assertions pass. With the plugin line blanked, the two written June 5 balances instead generate padding from @17 and @18; no errors. |
 | `auto-accounts` | The Unlisted open is on September 2. On September 3: failed balance for Unlisted (`2 USD` held), invalid USD currency for the Limited balance, failed balance for Limited (`1 USD` held); all three at `<check_closing>:0`. Then invalid USD currency on the transaction @7. Reversing the plugins gives the same entries and diagnostics. Without `auto_accounts`, there are three extra unknown-account findings for Unlisted: at the generated assertion before its balance failure, at the marked transaction, and at the generated assertion again. |
-| `config` | Two `<load>:0: Error applying plugin "beancount.plugins.check_closing":` diagnostics. `PRINT` shows the marker and no `balance`. |
+| `config` (under `refused/`) | Two `<load>:0: Error applying plugin "beancount.plugins.check_closing":` diagnostics. `PRINT` shows the marker and no `balance`. |
 | `max-date` | One loader diagnostic; no `balance` and only AfterMarker still carries `closing`. Dropping the last transaction shows a failed `9999-12-31` zero balance for Earlier (`3 USD` held). Adding a second plugin line instead gives two loader diagnostics, no balance, and no remaining markers. A `check_commodity` run between them gives its missing USD finding between the two loader diagnostics. |
 | `root`, `root-off` | With the root plugin line, `PRINT` removes the included marker and shows one August 3 zero balance for Parcel. The failure at `<check_closing>:0` reports `5 USD` held, `2` from the included file and `3` from the root. Without the root line the included plugin line does nothing: no balance or failure, marker still visible. Both runs show the same two transactions and four postings. |
 

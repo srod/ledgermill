@@ -370,6 +370,15 @@ activity are in separate files, with the plugin in the root. Some roots declare 
 findings, transactions and postings and reports passes, failures, repeats and cross-file cases under `close_tree:`.
 `--save DIR` saves a failing case as `DIR/close-tree-SEED-N/` with its manifest and reference files.
 
+Both modes also generate one `check_closing` case per five requested cases, rounded up, from a separate
+seeded stream. The marked account settles either on the posting day (the assertion passes) or on the
+next day (the assertion fails). A false marker on a different, nonzero account must not add an assertion.
+Disabled controls have no root plugin line. In `--multi`, the marker is in the included file, settlement is
+in the root, and disabled controls declare the plugin only in the included file. Some cases declare the
+plugin twice, followed by `noduplicates`, so an extra generated assertion would fail even if it balances.
+The `check_closing:` summary counts verdicts, expected outcomes, repeats, and cross-file cases.
+`--save DIR` saves a failing case as `DIR/check-closing-SEED-N/`.
+
 The fuzzer (`fuzz.ts`) writes random, mostly valid hledger journals covering number forms and marks,
 directives, prices, lots, elided amounts, inferred prices, conversion postings, virtual postings
 and big numbers, and for hledger `=` and `~` rules, about a third of them invalid on purpose (they must
@@ -542,6 +551,12 @@ declaring it only in its included file.
 format check, and the trees `several-files/close-tree-root.beancount` and `close-tree-root-off.beancount`.
 The enabled root closes descendants across the include in both directions. The included plugin line alone
 has no effect. Both trees check the reference walk, the surviving postings and the exact findings.
+
+`bun harness/compare.ts --only check-closing` runs the single-file probes, the refused configuration's
+format check, and both `several-files/check-closing-root*` trees. The single-file probes include a
+first error at `<load>:0` on date overflow and generated pad postings at `<check_closing>:0`.
+The trees compare the reference walk, postings, and exact findings with the plugin enabled in the
+root and with the plugin line only in the included file.
 
 The `mixed-` cases hold an hledger include tree and a Beancount one in one set (`mixed-include-cases.ts`
 and `mixed-order`). They check each format separately, then the merged Wasm result: the two ledgers' own

@@ -69,7 +69,10 @@ sellgains.md). `check_commodity` is the same: with the line in the root, the use
 and the error points to the parent's first `open`, wherever it is (`leafonly-root`). The same tree with the plugin
 only in the included file reports nothing (`leafonly-root-off`). With [`close_tree`](close-tree.md) in the root, a
 parent close in either file can close a descendant opened in the other (`close-tree-root`). The same closes have no
-such effect with the plugin line only in the included file (`close-tree-root-off`).
+such effect with the plugin line only in the included file (`close-tree-root-off`). With [`check_closing`](check-closing.md)
+in the root, a marked posting in an included file triggers a balance at `<check_closing>:0`. That balance
+counts postings from both files (`check-closing-root`). A plugin line only in the included file adds no
+balance (`check-closing-root-off`).
 `settings-only` holds a `booking_method` and both plugins and nothing else: as an
 included file after `lots-a` it changes nothing there (the sale stays ambiguous, the gift's accounts stay unopened, no
 price is added), and as the root it applies to `lots-a`. ledgermill takes the ledger-wide options and plugins of the first

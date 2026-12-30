@@ -1351,6 +1351,16 @@ function generatedCloseTree(i: number, roll: (n: number) => number): { tree: Bea
   return { tree, repeated: repeat };
 }
 
+async function comparePluginTree(tree: BeanTree, keepDir: string | undefined) {
+  const verdict = await compareBeanTree(tree);
+  if (keepDir) saveCase(join(keepDir, tree.name), beanCaseFiles(tree), verdict.note);
+  if (verdict.status !== "PASS") {
+    console.log(`${verdict.status} ${tree.name}  ${verdict.note}\n${JSON.stringify(tree, null, 2)}`);
+    if (saveDir) saveCase(join(saveDir, tree.name), beanCaseFiles(tree), verdict.note);
+  }
+  return verdict;
+}
+
 // Keep these cases separate: a booking or plugin error in a general journal can mask the close_tree finding.
 async function fuzzCloseTrees(keepDir: string | undefined): Promise<void> {
   const random = rng(seed ^ 0x8de4f3a5);
@@ -1362,15 +1372,60 @@ async function fuzzCloseTrees(keepDir: string | undefined): Promise<void> {
     const { tree, repeated } = generatedCloseTree(i, roll);
     if (repeated) repeats++;
     if (tree.files.length > 1) crossFile++;
-    const verdict = await compareBeanTree(tree);
-    countVerdict(results, verdict);
-    if (keepDir) saveCase(join(keepDir, tree.name), beanCaseFiles(tree), verdict.note);
-    if (verdict.status !== "PASS") {
-      console.log(`${verdict.status} ${tree.name}  ${verdict.note}\n${JSON.stringify(tree, null, 2)}`);
-      if (saveDir) saveCase(join(saveDir, tree.name), beanCaseFiles(tree), verdict.note);
-    }
+    countVerdict(results, await comparePluginTree(tree, keepDir));
   }
   console.log(`  close_tree: ${countsLine(results)} (${repeats} written twice, ${crossFile} with closes and descendants in different files)`);
+  if (results.FAIL + results.SKIP > 0) process.exitCode = 1;
+}
+
+const closingScenarios = [["passing", 1], ["failing", 1], ["disabled", 0], ["failing", 2], ["passing", 2]] as const;
+
+function generatedCheckClosing(i: number, roll: (n: number) => number) {
+  const main = "main.beancount";
+  const child = "activity.beancount";
+  const [outcome, runs] = closingScenarios[i % closingScenarios.length] ?? closingScenarios[0];
+  const day = 2 + roll(25);
+  const date = (offset: number) => `2035-05-${String(day + offset).padStart(2, "0")}`;
+  const amount = 1 + roll(40);
+  const account = "Assets:Till";
+  const plugin = 'plugin "beancount.plugins.check_closing"\n';
+  const closing = roll(2) ? "TRUE" : '"FALSE"';
+  // Settle against a different account so the FALSE-marked posting still has a nonzero balance.
+  const marked = `${date(0)} * "Marked movement"\n  ${account}  ${amount} EUR\n    closing: ${closing}\n  Equity:Float  -${amount} EUR\n    closing: FALSE\n\n`;
+  const settlement = `${date(outcome === "passing" ? 0 : 1)} * "Settle balance"\n  Equity:Transfer  ${amount} EUR\n  ${account}  -${amount} EUR\n`;
+  const opens = [account, "Equity:Float", "Equity:Transfer"].map((a) => `${date(-1)} open ${a}\n`).join("");
+  const plugins = plugin.repeat(runs) + (runs === 2 ? 'plugin "beancount.plugins.noduplicates"\n' : "");
+  const body = multi ? `include "${child}"\n\n` : marked;
+  const files = [{ name: main, text: `${plugins}${opens}\n${body}${settlement}` }];
+  if (multi) files.push({ name: child, text: (outcome === "disabled" ? plugin : "") + marked });
+  const tree: BeanTree = {
+    name: `check-closing-${seed}-${i}`, main, files: multi && roll(2) ? files.toReversed() : files,
+    raw: { diagnostics: outcome === "failing" ? [
+      `<check_closing>:0: Balance failed for '${account}': expected 0 EUR != accumulated ${amount} EUR (${amount} too much)`,
+    ] : [] },
+    findings: outcome === "failing" ? [{ code: "assertion-failed", file: "<check_closing>", line: 0, details: {
+      account, accumulated: String(amount), currency: "EUR", difference: String(amount), expected: "0",
+    } }] : [],
+  };
+  return { tree, outcome, repeated: runs === 2 };
+}
+
+async function fuzzCheckClosing(keepDir: string | undefined): Promise<void> {
+  const random = rng(seed ^ 0x5ba79923);
+  const roll = (n: number) => Math.floor(random() * n);
+  const results = newCounts();
+  const outcomes = { passing: 0, failing: 0, disabled: 0 };
+  let repeats = 0;
+  let crossFile = 0;
+  for (let i = 0; i < Math.ceil(count / 5); i++) {
+    const { tree, outcome, repeated } = generatedCheckClosing(i, roll);
+    outcomes[outcome]++;
+    if (repeated) repeats++;
+    if (tree.files.length > 1) crossFile++;
+    countVerdict(results, await comparePluginTree(tree, keepDir));
+  }
+  const { passing, failing, disabled } = outcomes;
+  console.log(`  check_closing: ${countsLine(results)} (${passing} passing, ${failing} failing, ${disabled} disabled controls; ${repeats} repeated, ${crossFile} cross-file)`);
   if (results.FAIL + results.SKIP > 0) process.exitCode = 1;
 }
 
@@ -1496,4 +1551,7 @@ if (multi) {
   await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
   await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions });
 }
-if (multi || (beancount && !bothWays && !booking)) await fuzzCloseTrees(keep ? dir : undefined);
+if (multi || (beancount && !bothWays && !booking)) {
+  await fuzzCloseTrees(keep ? dir : undefined);
+  await fuzzCheckClosing(keep ? dir : undefined);
+}

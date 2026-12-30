@@ -109,10 +109,12 @@ For Beancount, `check()` gives the verdict `bean-check` gives, with the same fir
 unknown or closed accounts, balance assertions and their tolerance, unused pads, currency
 constraints, duplicates, unbalanced transactions and more (`spec/README.md` lists the codes).
 Beancount `pad` is read and its padding transactions are built. The supported plugins are
-`beancount.plugins.auto_accounts`, `beancount.plugins.check_commodity`,
+`beancount.plugins.auto_accounts`, [`beancount.plugins.check_closing`](spec/beancount/check-closing.md),
+`beancount.plugins.check_commodity`,
 [`beancount.plugins.close_tree`](spec/beancount/close-tree.md), `beancount.plugins.implicit_prices`,
 [`beancount.plugins.leafonly`](spec/beancount/leafonly.md), `beancount.plugins.noduplicates`,
-`beancount.plugins.sellgains` and `beancount.plugins.unique_prices`. `close_tree` extends a parent close to opened
+`beancount.plugins.sellgains` and `beancount.plugins.unique_prices`. `check_closing` adds next-day zero balance
+assertions for postings with a truthy `closing` marker. `close_tree` extends a parent close to opened
 descendants that have no close of their own, including in other files. `leafonly` reports direct use of accounts
 that have descendants. Neither plugin drops transactions or postings. Other plugins, configuration strings
 and backslash escapes on plugin lines, unusual options, and AVERAGE booking are refused with a finding.

@@ -131,6 +131,7 @@ Reference: Beancount 3.2.3 and beanquery 0.2.0.
 | [noduplicates](beancount/noduplicates.md) | `plugin "beancount.plugins.noduplicates"`: what counts as the same entry (metadata and posting order ignored, places not), which copy of a duplicate is blamed, where its error stands, that nothing is dropped |
 | [indented-tags](beancount/indented-tags.md) | tags and links on an indented line of their own: read before the first posting (any mix with metadata and comments), an error after it, an error under any other directive, what `noduplicates` makes of them |
 | [sellgains](beancount/sellgains.md) | `plugin "beancount.plugins.sellgains"`: which transactions are checked (a cost and a price), what is expected and what counts as proceeds, the limit (one unit of the last place of the coarsest amount), renamed roots, where its error stands, that nothing is dropped |
+| [check-closing](beancount/check-closing.md) | `plugin "beancount.plugins.check_closing"`: posting markers, next-day zero balance assertions, pad sources, plugin order, and includes |
 | [check-commodity](beancount/check-commodity.md) | `plugin "beancount.plugins.check_commodity"`: which uses of a currency count, one finding per currency naming one account (or `Price Directive Context`), their order, where the error stands, several files, the configuration string (refused, with the reason) |
 | [close-tree](beancount/close-tree.md) | `plugin "beancount.plugins.close_tree"`: generated descendant closes, explicit close precedence, plugin order, and includes |
 | [leafonly](beancount/leafonly.md) | `plugin "beancount.plugins.leafonly"`: what counts as direct use of a parent, diagnostic order and location, interaction with `auto_accounts`, and includes |
@@ -272,6 +273,7 @@ is the first supplied spelling. The Beancount ledger is refused.
   `cost-partial` (`{# 5 EUR}`, `{2 # EUR}`), `cost-merge` (`{..., *}`), `number-too-precise`;
 - `implicit-prices-limit`: more than 256 `implicit_prices` plugin lines, or more than 1,000,000 price entries
   from them;
+- `check-closing-limit`: more than 1,000,000 `check_closing` runs fail because a marked posting is on the last representable date;
 - `check-commodity-limit`: more than 256 `check_commodity` plugin lines, or more than 1,000,000 errors from them;
 - `leafonly-limit`: more than 256 `leafonly` plugin lines in one file, or more than 1,000,000 findings from the root's runs;
 - `noduplicates-limit`: more than 256 `noduplicates` plugin lines, or more than 1,000,000 errors from them;
@@ -286,6 +288,10 @@ Any of them leaves the Beancount ledger (all its files) with no transaction at a
 `plugin "beancount.plugins.auto_accounts"` is read, not refused: the accounts a file uses and never opens are open from their first
 use, so `account-not-open` (`never-opened`) and `close-without-open` do not occur for them; every other check is as without
 the plugin ([auto-accounts](beancount/auto-accounts.md)).
+
+`plugin "beancount.plugins.check_closing"` adds a next-day zero balance assertion at `<check_closing>:0`
+for each booked posting with a truthy `closing` marker. Configuration strings are refused
+([check-closing](beancount/check-closing.md)).
 
 `plugin "beancount.plugins.check_commodity"` is read and adds `missing-commodity` findings only ([check-commodity](beancount/check-commodity.md)); with a configuration string it is refused
 (`refused/check-commodity-config-*`: the reference accepts one, but it is a Python literal of regular expressions, which cannot be settled by probes).
@@ -320,6 +326,10 @@ that no `commodity` directive declares. One finding per currency and per plugin 
 `price` directives use); `details.commodity` is the currency. The finding is on `<check_commodity>`, line 0, as in the reference, whichever file the use is in. With several plugins the
 findings come out in the order of the `plugin` lines, after the booking and `document` findings and before the pad step ([check-commodity](beancount/check-commodity.md),
 [check-order](beancount/check-order.md)).
+
+`plugin-error` (error): `check_closing` cannot add a next-day balance for a marked posting on `9999-12-31`.
+The run adds no balances and reports one error at `<load>:0` with `details.name` set to
+`beancount.plugins.check_closing` and `details.reason` set to `date-overflow`.
 
 `non-leaf-account` (error): one finding per directly used account with a descendant and per
 `leafonly` plugin line in the root file. `details.account` names the parent. Findings within each run follow
@@ -378,8 +388,10 @@ still lists the transaction; ledgermill returns it too.
 The rest of what `bean-check` rejects (check-errors.md, check-order.md, balance-directive.md, pad.md).
 `check()` gives the same verdict as `bean-check` and, as its first finding, the one on the same file and
 line as the first error `bean-check` prints. That order is not line order: it is the steps of
-check-order.md, and the Beancount findings come in that order. One finding per error; an error `bean-check`
-prints twice is reported once. `details` names the account or currency, not the reference's message.
+check-order.md, and the Beancount findings come in that order. An unknown account on a written `balance`
+is reported once. For a balance generated by [`check_closing`](beancount/check-closing.md), both tools
+report the unknown account at `<check_closing>:0` in the balance pass and again in account validation.
+`details` names the account or currency, not the reference's message.
 
 All are errors, on the line check-errors.md gives for each:
 

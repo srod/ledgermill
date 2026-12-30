@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-594 journals: 248 accepted, 345 rejected, 1 crashed.
+607 journals: 250 accepted, 356 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -176,6 +176,15 @@ How to read it:
 | `spec/beancount/probes/check-account-open-close-days.beancount` | accepts | |
 | `spec/beancount/probes/check-account-unknown.beancount` | rejects | `check-account-unknown.beancount:3: Invalid reference to unknown account 'Expenses:Food'` |
 | `spec/beancount/probes/check-close-errors.beancount` | rejects | `check-close-errors.beancount:6: Unopened account Assets:B is being closed` |
+| `spec/beancount/probes/check-closing-auto-accounts.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:Unlisted': expected 0 USD != accumulated 2 USD (2 too much)` |
+| `spec/beancount/probes/check-closing-booking.beancount` | rejects | `check-closing-booking.beancount:32: You may not have more than one auto-posting per currency` |
+| `spec/beancount/probes/check-closing-day.beancount` | accepts | |
+| `spec/beancount/probes/check-closing-expressions.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:NonzeroExpression': expected 0 EUR != accumulated 1 EUR (1 too much)` |
+| `spec/beancount/probes/check-closing-markers.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:Brass': expected 0 USD != accumulated 0.01 USD (0.01 too much)` |
+| `spec/beancount/probes/check-closing-max-date.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_closing":` |
+| `spec/beancount/probes/check-closing-order.beancount` | rejects | `<check_closing>:0: Duplicate entry: ...` |
+| `spec/beancount/probes/check-closing-pad.beancount` | rejects | `check-closing-pad.beancount:8: Unused Pad entry` |
+| `spec/beancount/probes/check-closing-rollover.beancount` | rejects | `check-closing-rollover.beancount:12: Duplicate entry: ...` |
 | `spec/beancount/probes/check-commodity-accounts.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'CLO' in 'Assets:Closed'` |
 | `spec/beancount/probes/check-commodity-booked.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'ELD' in 'Assets:A'` |
 | `spec/beancount/probes/check-commodity-duplicate.beancount` | rejects | `check-commodity-duplicate.beancount:2: Duplicate commodity directives for 'EUR'` |
@@ -445,6 +454,7 @@ How to read it:
 | `spec/beancount/probes/prices-inferred-wrong-sign.beancount` | rejects | `prices-inferred-wrong-sign.beancount:6: Transaction does not balance: (100.00 EUR)` |
 | `spec/beancount/probes/prices.beancount` | accepts | |
 | `spec/beancount/probes/refused/average-booking.beancount` | rejects | `average-booking.beancount:8: AVERAGE method is not supported` |
+| `spec/beancount/probes/refused/check-closing-config.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.check_closing":` |
 | `spec/beancount/probes/refused/check-commodity-config-anchored.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USDX' in 'Assets:AB'` |
 | `spec/beancount/probes/refused/check-commodity-config-duplicate-key.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |
 | `spec/beancount/probes/refused/check-commodity-config-empty-dict.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'USD' in 'Assets:A'` |
@@ -550,6 +560,9 @@ How to read it:
 | `spec/beancount/probes/several-files/bal-a.beancount` | accepts | |
 | `spec/beancount/probes/several-files/bal-b.beancount` | rejects | `bal-b.beancount:6: Invalid reference to unknown account 'Assets:Bank'` |
 | `spec/beancount/probes/several-files/bal-wrong-b.beancount` | rejects | `bal-wrong-b.beancount:6: Invalid reference to unknown account 'Assets:Bank'` |
+| `spec/beancount/probes/several-files/check-closing-included.beancount` | rejects | `<check_closing>:0: Invalid reference to unknown account 'Assets:Parcel'` |
+| `spec/beancount/probes/several-files/check-closing-root-off.beancount` | accepts | |
+| `spec/beancount/probes/several-files/check-closing-root.beancount` | rejects | `<check_closing>:0: Balance failed for 'Assets:Parcel': expected 0 USD != accumulated 5 USD (5 too much)` |
 | `spec/beancount/probes/several-files/check-commodity-a.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'DECL' in 'Assets:Y'` |
 | `spec/beancount/probes/several-files/check-commodity-b.beancount` | rejects | `check-commodity-b.beancount:5: Invalid reference to unknown account 'Equity:Opening'` |
 | `spec/beancount/probes/several-files/check-commodity-c.beancount` | rejects | `<check_commodity>:0: Missing Commodity directive for 'CAD' in 'Assets:A'` |
