@@ -2,8 +2,8 @@
 //! its own module and one entry here, and the prescan, the refusal text and `format` all follow.
 
 use super::{
-    auto_accounts, check_commodity, close_tree, implicit_prices, leafonly, noduplicates, sellgains,
-    unique_prices,
+    auto_accounts, check_closing, check_commodity, close_tree, implicit_prices, leafonly,
+    noduplicates, sellgains, unique_prices,
 };
 use crate::problem::Unsupported;
 
@@ -15,6 +15,7 @@ pub(super) const MAX_FINDINGS: usize = 1_000_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Plugin {
     AutoAccounts,
+    CheckClosing(usize),
     CheckCommodity,
     CloseTree,
     ImplicitPrices,
@@ -26,6 +27,7 @@ pub(super) enum Plugin {
 
 enum Repeat {
     Once,
+    Closing,
     /// Only a new open from `auto_accounts` can make another run change anything.
     PerOpenStage,
     Limited {
@@ -46,6 +48,11 @@ pub(super) const SUPPORTED: &[Supported] = &[
         module: auto_accounts::MODULE,
         plugin: Plugin::AutoAccounts,
         repeat: Repeat::Once,
+    },
+    Supported {
+        module: check_closing::MODULE,
+        plugin: Plugin::CheckClosing(1),
+        repeat: Repeat::Closing,
     },
     Supported {
         module: check_commodity::MODULE,
@@ -123,6 +130,13 @@ impl Schedule {
                 self.plugins.push(plugin);
                 if plugin == Plugin::AutoAccounts {
                     self.expanded = false;
+                }
+            }
+            Repeat::Closing => {
+                if let Some(Plugin::CheckClosing(runs)) = self.plugins.last_mut() {
+                    *runs += 1;
+                } else {
+                    self.plugins.push(plugin);
                 }
             }
             Repeat::PerOpenStage if !self.expanded => {

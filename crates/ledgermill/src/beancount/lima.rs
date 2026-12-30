@@ -14,8 +14,8 @@ use super::book::fewest_places;
 use super::expr::Expressions;
 use super::figure::Figure;
 use super::plain::{
-    BookFailure, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost, RawPosting,
-    RawPrice, RawTransaction, Read, Row, Written,
+    BookFailure, Closing, Day, Fingerprint, IssueKind, Item, Lot, Method, ParseIssue, RawCost,
+    RawPosting, RawPrice, RawTransaction, Read, Row, Written,
 };
 use super::pydec::Num as Number;
 use super::tag_lines::{self, is_posting_line};
@@ -109,6 +109,26 @@ fn scoped(value: &parser::ScopedExprValue) -> (&parser::ExprValue, bool) {
     }
 }
 
+fn closing_marker(metadata: &parser::Metadata<'_>, found: &Expressions) -> Closing {
+    use parser::{MetaValue as M, SimpleValue as S};
+    let marked = metadata
+        .key_values()
+        .find(|(key, _)| key.item().as_ref() == "closing")
+        .is_some_and(|(_, value)| match value.item() {
+            M::Simple(S::Null) => false,
+            M::Simple(S::Bool(value)) => *value,
+            M::Simple(S::String(value)) => !value.is_empty(),
+            M::Simple(S::Expr(value)) => literal(value, found).is_some_and(|n| !n.is_zero()),
+            M::Amount(value) => literal(value.number().item(), found).is_some_and(|n| !n.is_zero()),
+            M::Simple(S::Currency(_) | S::Account(_) | S::Tag(_) | S::Link(_) | S::Date(_)) => true,
+        });
+    if marked {
+        Closing::Marked
+    } else {
+        Closing::Unmarked
+    }
+}
+
 /// A posting, or the construct that makes it unreadable for now.
 fn posting(
     p: &parser::Spanned<parser::Posting<'_>>,
@@ -196,6 +216,7 @@ fn posting(
         cost,
         price: price.filter(|_| total_without_units.is_none()),
         total_without_units,
+        closing: closing_marker(p.metadata(), found),
     })
 }
 
@@ -496,12 +517,7 @@ fn fingerprint(
             }),
         ) => (
             EntryKind::Balance,
-            vec![
-                account.clone(),
-                expected.to_string(),
-                format!("{:?}", tolerance.as_ref().map(ToString::to_string)),
-                currency.clone(),
-            ],
+            super::noduplicates::balance_fields(account, expected, tolerance.as_ref(), currency),
         ),
         _ => return None,
     };

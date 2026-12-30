@@ -1,0 +1,24 @@
+plugin "beancount.plugins.noduplicates"
+plugin "beancount.plugins.check_closing"
+plugin "beancount.plugins.noduplicates"
+
+2028-01-01 open Assets:Kiosk
+2028-01-01 open Equity:Float
+
+2028-02-28 * "Day before leap day"
+  Assets:Kiosk  1 USD
+    closing: TRUE
+  Equity:Float -1 USD
+2028-02-29 balance Assets:Kiosk 0 USD
+
+2028-02-29 * "Last day of February"
+  Assets:Kiosk  2 USD
+    closing: TRUE
+  Equity:Float -2 USD
+2028-03-01 balance Assets:Kiosk 0 USD
+
+2028-12-31 * "Last day of the year"
+  Assets:Kiosk  4 USD
+    closing: TRUE
+  Equity:Float -4 USD
+2029-01-01 balance Assets:Kiosk 0 USD

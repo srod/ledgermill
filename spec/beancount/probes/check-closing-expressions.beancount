@@ -1,0 +1,30 @@
+plugin "beancount.plugins.check_closing"
+
+2026-03-01 open Assets:ZeroExpression
+2026-03-01 open Assets:ZeroAmount
+2026-03-01 open Assets:NonzeroExpression
+2026-03-01 open Assets:NegativeAmount
+2026-03-01 open Assets:Empty
+2026-03-01 open Assets:Currency
+2026-03-01 open Assets:Tag
+2026-03-01 open Assets:Account
+2026-03-01 open Equity:Foundry
+
+2026-03-02 * "Marker values"
+  Assets:ZeroExpression  1 EUR
+    closing: (4 - 4) * 2
+  Assets:ZeroAmount  1 EUR
+    closing: (4 / 2 - 2) USD
+  Assets:NonzeroExpression  1 EUR
+    closing: 1 / 3
+  Assets:NegativeAmount  1 EUR
+    closing: -2 * 3 USD
+  Assets:Empty  1 EUR
+    closing: NULL
+  Assets:Currency  1 EUR
+    closing: USD
+  Assets:Tag  1 EUR
+    closing: #marker
+  Assets:Account  1 EUR
+    closing: Assets:Account
+  Equity:Foundry  -8 EUR

@@ -258,12 +258,20 @@ fn hledger_findings_of_one_journal_in_order() {
 
 #[test]
 fn beancount_refused_constructs() {
-    let plugins = "This plugin is not supported: only beancount.plugins.auto_accounts, beancount.plugins.check_commodity, beancount.plugins.close_tree, beancount.plugins.implicit_prices, beancount.plugins.leafonly, beancount.plugins.noduplicates, beancount.plugins.sellgains and beancount.plugins.unique_prices are, without a configuration string.";
+    let plugins = "This plugin is not supported: only beancount.plugins.auto_accounts, beancount.plugins.check_closing, beancount.plugins.check_commodity, beancount.plugins.close_tree, beancount.plugins.implicit_prices, beancount.plugins.leafonly, beancount.plugins.noduplicates, beancount.plugins.sellgains and beancount.plugins.unique_prices are, without a configuration string.";
     for (journal, name) in [
         ("plugin \"my.plugin\"\n", "my.plugin"),
         (
             "plugin \"beancount.plugins.sellgains\" \"c\"\n",
             "beancount.plugins.sellgains",
+        ),
+        (
+            "plugin \"beancount.plugins.check_closing\" \"\"\n",
+            "beancount.plugins.check_closing",
+        ),
+        (
+            "plugin \"beancount.plugins.check_closing\" \"settings\"\n",
+            "beancount.plugins.check_closing",
         ),
     ] {
         assert_eq!(

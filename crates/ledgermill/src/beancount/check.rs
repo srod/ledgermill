@@ -8,7 +8,7 @@
 //! then by the position of the file, as the reference does (spec/beancount/several-files.md).
 
 use super::close_tree;
-use super::plain::{Day, Item, Lot};
+use super::plain::{Closing, Day, Item, Lot};
 use super::pydec::Num;
 use crate::diagnostic::{CurrencyUse, Diagnostic, Inactive};
 use foldhash::{HashMap, HashSet};
@@ -26,6 +26,7 @@ pub(super) struct At {
 impl At {
     /// A synthetic source that cannot be an index into the loaded files.
     pub(super) const CLOSE_TREE_FILE: usize = usize::MAX;
+    pub(super) const CHECK_CLOSING_FILE: usize = usize::MAX - 1;
 }
 
 /// One posting of a kept transaction: what an account gained, and the lot it went into.
@@ -34,6 +35,7 @@ pub(super) struct Posted {
     pub currency: String,
     pub units: Num,
     pub lot: Option<Lot>,
+    pub closing: Closing,
 }
 
 /// A transaction the reference keeps (one that booking rejected is dropped before any check).
@@ -86,6 +88,7 @@ impl Padding {
                     currency: self.currency.clone(),
                     units,
                     lot: None,
+                    closing: Closing::Unmarked,
                 })
                 .collect(),
         }
@@ -259,6 +262,7 @@ pub(super) fn run(
     files: &[&[Item]],
     added: &[Item],
     closes: Option<close_tree::View<'_>>,
+    balances: &[Item],
     kept: &[Kept],
 ) -> Checked {
     let mut entries: Vec<Entry> = files
@@ -267,6 +271,7 @@ pub(super) fn run(
         .flat_map(|(file, items)| items.iter().map(move |item| (file, item)))
         .filter(|&(file, item)| closes.is_none_or(|closes| closes.retains_item(file, item)))
         .chain(added.iter().map(|item| (0, item)))
+        .chain(balances.iter().map(|item| (At::CHECK_CLOSING_FILE, item)))
         .chain(closes.into_iter().flat_map(|closes| {
             closes
                 .generated
@@ -514,8 +519,9 @@ fn balance_assertions(entries: &[Entry], accounts: &Accounts, problems: &mut Vec
                 date,
                 at,
             ) => {
-                if let Some(why @ (Inactive::NeverOpened | Inactive::NotYetOpen)) =
-                    accounts.inactive(account, *date, false)
+                // For generated balances, a late open is reported by the account walk below.
+                if let Some(why) = accounts.inactive(account, *date, false)
+                    && (matches!(why, Inactive::NeverOpened) || at.file != At::CHECK_CLOSING_FILE)
                 {
                     problems.push(not_open(account, why, *at));
                 }
@@ -623,6 +629,11 @@ fn accounts_used<'a>(entries: &[Entry<'a>], accounts: &Accounts, problems: &mut 
                 date,
                 at,
             ) => check(&mut std::iter::once(account.as_str()), *date, *at, false),
+            Entry::Directive(Item::Balance { account, .. }, date, at)
+                if at.file == At::CHECK_CLOSING_FILE =>
+            {
+                check(&mut std::iter::once(account.as_str()), *date, *at, false);
+            }
             _ => {}
         }
     }

@@ -14,6 +14,7 @@ mod align;
 mod auto_accounts;
 mod book;
 mod check;
+mod check_closing;
 mod check_commodity;
 mod close_tree;
 mod expr;
@@ -215,10 +216,9 @@ fn flatten<'a>(
             })
         })
         .collect();
-    rows.sort_by(|a, b| {
-        let (a_rank, b_rank) = (ranks.get(&*a.file), ranks.get(&*b.file));
-        (&a.date, a_rank, a.line).cmp(&(&b.date, b_rank, b.line))
-    });
+    // A synthetic balance source sorts after the journal files on the same day.
+    let rank = |file: &str| ranks.get(file).copied().unwrap_or(usize::MAX);
+    rows.sort_by(|a, b| (&a.date, rank(&a.file), a.line).cmp(&(&b.date, rank(&b.file), b.line)));
     rows
 }
 
@@ -541,6 +541,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                                     currency: p.currency,
                                     units: p.units,
                                     lot: p.lot,
+                                    closing: p.closing,
                                 })
                                 .collect(),
                         });
@@ -571,18 +572,21 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     }
     let items: Vec<&[Item]> = reads.iter().map(|read| read.items.as_slice()).collect();
     let mut accounts = account_plugins::AccountPlugins::new(root_plugins, &items, &reads, &kept);
+    let mut closing = match check_closing::Run::plan(root_plugins, &kept) {
+        Ok(run) => run,
+        Err(construct) => return too_many(manifest, root_name, findings, construct, root_names),
+    };
     let checked = check::run(
         &items,
         &accounts.added,
         accounts.closes_at(root_plugins.len()),
+        closing.balances(),
         &kept,
     );
-    let name_of = |at: check::At| {
-        if at.file == check::At::CLOSE_TREE_FILE {
-            close_tree::SOURCE
-        } else {
-            files.get(at.file).map_or("", |file| file.name.as_str())
-        }
+    let name_of = |at: check::At| match at.file {
+        check::At::CLOSE_TREE_FILE => close_tree::SOURCE,
+        check::At::CHECK_CLOSING_FILE => check_closing::SOURCE,
+        file => files.get(file).map_or("", |file| file.name.as_str()),
     };
     findings.extend(
         checked
@@ -599,7 +603,11 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
             root_names,
         );
     };
-    let duplicate_stage = |line| usize::from(accounts.closes_at(line).is_some());
+    let closing_at = closing.generated_at();
+    let duplicate_stage = |line| noduplicates::Stage {
+        expanded_closes: accounts.closes_at(line).is_some(),
+        closing_balances: closing_at.is_some_and(|at| at < line),
+    };
     let duplicate_findings = if duplicate_runs > 0 {
         compared.extend(reads.iter().enumerate().flat_map(|(file, read)| {
             read.fingerprints
@@ -609,16 +617,16 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     print: print.clone(),
                 })
         }));
-        let mut runs = [0; 2];
-        for (line, &plugin) in root_plugins.iter().enumerate() {
-            if plugin == Plugin::NoDuplicates {
-                runs[duplicate_stage(line)] += 1;
-            }
-        }
+        let stages = root_plugins
+            .iter()
+            .enumerate()
+            .filter(|&(_, &plugin)| plugin == Plugin::NoDuplicates)
+            .map(|(line, _)| duplicate_stage(line));
         let Some(reports) = noduplicates::reports(
             compared,
-            runs,
+            stages,
             accounts.closes_at(root_plugins.len()),
+            closing.balances(),
             name_of,
         ) else {
             let construct = Unsupported::NO_DUPLICATES_LIMIT;
@@ -626,7 +634,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
         };
         reports
     } else {
-        [Vec::new(), Vec::new()]
+        Default::default()
     };
     if mismatches.len().saturating_mul(sale_runs) > plugins::MAX_FINDINGS {
         return too_many(
@@ -680,6 +688,7 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
     let mut auto_accounts_ran = false;
     for (line, plugin) in root_plugins.iter().enumerate() {
         match plugin {
+            Plugin::CheckClosing(runs) => findings.extend(closing.findings(*runs)),
             Plugin::CheckCommodity => findings.extend(commodity_findings.iter().cloned()),
             Plugin::LeafOnly => findings.extend(
                 leafonly_offenses
@@ -689,7 +698,13 @@ fn load_for(manifest: &[&SourceFile], with_amount_lines: bool) -> Loaded {
                     .map(|offense| offense.finding(name_of, auto_accounts_ran)),
             ),
             Plugin::NoDuplicates => {
-                findings.extend(duplicate_findings[duplicate_stage(line)].iter().cloned())
+                findings.extend(
+                    duplicate_findings
+                        .get(&duplicate_stage(line))
+                        .into_iter()
+                        .flatten()
+                        .cloned(),
+                );
             }
             Plugin::SellGains => findings.extend(sale_findings.iter().cloned()),
             Plugin::UniquePrices => findings.extend(price_lines.next().into_iter().flatten()),
