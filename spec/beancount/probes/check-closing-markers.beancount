@@ -1,0 +1,44 @@
+plugin "beancount.plugins.check_closing"
+
+2026-02-01 open Assets:Tin
+2026-02-01 open Assets:Brass
+2026-02-01 open Assets:Copper
+2026-02-01 open Assets:Steel
+2026-02-01 open Assets:Zinc
+2026-02-01 open Assets:Lead
+2026-02-01 open Assets:Silver
+2026-02-01 open Assets:Gold
+2026-02-01 open Assets:Iron
+2026-02-01 open Assets:Nickel
+2026-02-01 open Assets:Aluminum
+2026-02-01 open Equity:Foundry
+
+2026-02-02 * "Transaction marker only"
+  closing: TRUE
+  Assets:Tin        1 USD
+  Equity:Foundry   -1 USD
+
+2026-02-03 * "Posting markers"
+  closing: FALSE
+  Assets:Brass   0.01 USD
+    closing: TRUE
+    batch: "keep this"
+  Assets:Copper     1 USD
+    closing: FALSE
+  Assets:Steel      1 USD
+    closing: 0.00
+  Assets:Zinc       1 USD
+    closing: ""
+  Assets:Lead       1 USD
+    closing: "FALSE"
+  Assets:Silver     1 USD
+    closing:
+  Assets:Gold       1 USD
+    closing: 2
+  Assets:Iron       1 USD
+    closing-note: TRUE
+  Assets:Nickel     1 USD
+    closing: 0 USD
+  Assets:Aluminum   1 USD
+    closing: 2026-02-03
+  Equity:Foundry  -9.01 USD

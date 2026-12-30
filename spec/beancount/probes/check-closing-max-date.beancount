@@ -1,0 +1,18 @@
+plugin "beancount.plugins.check_closing"
+
+9999-12-29 open Assets:Earlier
+9999-12-29 open Assets:AtLimit
+9999-12-29 open Assets:AfterMarker
+9999-12-29 open Equity:Counter
+
+9999-12-30 * "Earlier mark that would fail on the last day"
+  Assets:Earlier        3 USD
+    closing: TRUE
+  Equity:Counter       -3 USD
+
+9999-12-31 * "No next day"
+  Assets:AtLimit        2 USD
+    closing: TRUE
+  Assets:AfterMarker    1 USD
+    closing: TRUE
+  Equity:Counter       -3 USD

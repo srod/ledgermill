@@ -1,0 +1,12 @@
+plugin "beancount.plugins.check_closing"
+plugin "beancount.plugins.auto_accounts"
+
+2026-09-01 open Assets:Limited EUR
+2026-09-01 open Equity:Stand
+
+2026-09-02 * "Mark an undeclared account and a disallowed currency"
+  Assets:Unlisted   2 USD
+    closing: TRUE
+  Assets:Limited    1 USD
+    closing: TRUE
+  Equity:Stand     -3 USD

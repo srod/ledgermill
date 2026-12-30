@@ -1,0 +1,10 @@
+include "check-closing-included.beancount"
+
+2026-08-01 open Assets:Parcel
+2026-08-01 open Equity:Warehouse
+
+2026-08-02 * "Part of the marked account balance is in the root"
+  Assets:Parcel       3 USD
+  Equity:Warehouse   -3 USD
+
+plugin "beancount.plugins.check_closing"
