@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-609 journals: 250 accepted, 358 rejected, 1 crashed.
+611 journals: 251 accepted, 359 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -110,6 +110,8 @@ How to read it:
 | `spec/beancount/probes/booking-fifo-short-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo-then-another-commodity.beancount` | accepts | |
 | `spec/beancount/probes/booking-fifo.beancount` | accepts | |
+| `spec/beancount/probes/booking-full-sale-precision.beancount` | accepts | |
+| `spec/beancount/probes/booking-full-sale-sum-order.beancount` | rejects | `booking-full-sale-sum-order.beancount:21: Ambiguous matches for "-10 ABC {}": 0.000000000000000000000000005 ABC {1 EUR, 2026-01-02, "first"}, 0.000000000000000000000000005 ABC {1 EUR, 2026-01-02, "second"}, 10 ABC {1 EUR, 2026-01-02}` |
 | `spec/beancount/probes/booking-group-order.beancount` | rejects | `booking-group-order.beancount:32: Too many missing numbers for currency group 'EUR'` |
 | `spec/beancount/probes/booking-hifo-short-lots.beancount` | accepts | |
 | `spec/beancount/probes/booking-hifo-then-another-commodity-at-cost.beancount` | accepts | |
