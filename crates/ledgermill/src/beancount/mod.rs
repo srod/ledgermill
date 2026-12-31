@@ -133,7 +133,7 @@ fn posting(p: &book::BookedPosting) -> Posting {
             }),
             lot: p.lot.as_ref().map(|lot| Lot {
                 cost: Some(quantity(&lot.currency, &lot.per_unit)),
-                date: Some(lot.date.to_string()),
+                date: lot.date.map(|date| date.to_string()),
                 label: lot.label.clone(),
             }),
         }],

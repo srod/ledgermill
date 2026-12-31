@@ -285,7 +285,7 @@ pub(super) struct Row {
 pub(super) struct Lot {
     pub per_unit: Decimal,
     pub currency: String,
-    pub date: Day,
+    pub date: Option<Day>,
     pub label: Option<String>,
     /// The posting opened this lot; false when it reduced a lot held. Only an opened lot is a
     /// price for `implicit_prices` (spec/beancount/implicit-prices.md).

@@ -13,3 +13,35 @@
 2026-01-04 * "units that come out negative, beside a held lot, no date written"
   Assets:Short      BBB {2.00 USD}
   Assets:Cash       6 USD
+
+2026-01-05 open Assets:Fifo BBB "FIFO"
+2026-01-05 open Assets:Hifo BBB "HIFO"
+
+2026-01-06 * "buy without units for FIFO"
+  Assets:Fifo       BBB {4 USD}
+  Assets:Cash   -12 USD
+
+2026-01-06 * "buy without units for HIFO"
+  Assets:Hifo       BBB {3 USD}
+  Assets:Cash    -6 USD
+
+2026-01-07 * "add dated lots"
+  Assets:Fifo     2 BBB {3 USD}
+  Assets:Hifo     4 BBB {3 USD}
+  Assets:Cash   -18 USD
+
+2026-01-08 * "cost selects the undated FIFO lot"
+  Assets:Fifo    -1 BBB {4 USD}
+  Assets:Cash
+
+2026-01-09 * "date selects the dated FIFO lot"
+  Assets:Fifo    -2 BBB {2026-01-07}
+  Assets:Cash
+
+2026-01-10 * "empty selector with one FIFO lot left"
+  Assets:Fifo    -2 BBB {}
+  Assets:Cash
+
+2026-01-11 * "HIFO splits across undated and dated lots at the same cost"
+  Assets:Hifo    -4 BBB {}
+  Assets:Cash

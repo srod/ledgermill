@@ -1,0 +1,23 @@
+2026-01-01 open Assets:LargeFirst ABC
+2026-01-01 open Assets:SmallFirst ABC
+2026-01-01 open Assets:Cash EUR
+
+2026-01-02 * "Large lot first"
+  Assets:LargeFirst  10 ABC {1 EUR}
+  Assets:LargeFirst  (0.000000000000005 / 1000000000000) ABC {1 EUR, "first"}
+  Assets:LargeFirst  (0.000000000000005 / 1000000000000) ABC {1 EUR, "second"}
+  Assets:Cash
+
+2026-01-02 * "Small lots first"
+  Assets:SmallFirst  (0.000000000000005 / 1000000000000) ABC {1 EUR, "first"}
+  Assets:SmallFirst  (0.000000000000005 / 1000000000000) ABC {1 EUR, "second"}
+  Assets:SmallFirst  10 ABC {1 EUR}
+  Assets:Cash
+
+2026-01-03 * "Sell ten, large lot first"
+  Assets:LargeFirst  -10 ABC {EUR}
+  Assets:Cash
+
+2026-01-03 * "Sell ten, small lots first"
+  Assets:SmallFirst  -10 ABC {EUR}
+  Assets:Cash

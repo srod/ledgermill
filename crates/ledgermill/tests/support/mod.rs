@@ -63,7 +63,7 @@ pub fn headers(name: &str, content: &str) -> Value {
 
 /// Beancount: per transaction `[date, flag, payee, narration, line, postings]`, each posting
 /// `[account, quantity, commodity, line, price, lot]` where `price` is `"100.50 EUR"` or null and
-/// `lot` is `"10 EUR 2026-01-02 label"` or null.
+/// `lot` is `"10 EUR 2026-01-02 label"` (date and label optional) or null.
 pub fn beancount_rows(name: &str, content: &str) -> Value {
     let rows: Vec<Value> = load(&[file(name, content)])
         .transactions()
@@ -81,12 +81,11 @@ pub fn beancount_rows(name: &str, content: &str) -> Value {
                     });
                     let lot = a.lot.as_ref().map(|l| {
                         let cost = l.cost.as_ref().unwrap();
-                        let mut text = format!(
-                            "{} {} {}",
-                            cost.quantity,
-                            cost.commodity,
-                            l.date.as_ref().unwrap()
-                        );
+                        let mut text = format!("{} {}", cost.quantity, cost.commodity);
+                        if let Some(date) = &l.date {
+                            text.push(' ');
+                            text.push_str(date);
+                        }
                         if let Some(label) = &l.label {
                             text.push(' ');
                             text.push_str(label);

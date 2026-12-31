@@ -139,7 +139,7 @@ fn within(account: &str, root: &str) -> bool {
 }
 
 /// Key of a lot held inside an account: currency, lot cost currency, date, label, canonical cost.
-type LotKey = (String, String, Day, Option<String>, (String, i64));
+type LotKey = (String, String, Option<Day>, Option<String>, (String, i64));
 
 /// What every account holds, by currency, as the walk goes on.
 struct Sums {

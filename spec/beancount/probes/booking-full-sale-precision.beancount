@@ -1,0 +1,11 @@
+2026-01-01 open Assets:Fund ABC "STRICT_WITH_SIZE"
+2026-01-01 open Assets:Cash EUR
+
+2026-01-02 * "Two lots"
+  Assets:Fund  ABC {2 EUR, 2026-01-02}
+  Assets:Fund  3 ABC {{100 EUR}}
+  Assets:Cash  -116 EUR
+
+2026-01-03 * "Sell both"
+  Assets:Fund  -11 ABC {EUR}
+  Assets:Cash

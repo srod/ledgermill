@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { knownDifferences } from "./booking-known.ts";
-import { compareAll } from "./lib.ts";
+import { bookingFuzzer } from "./booking.ts";
+import { ALL_HIDDEN, compareAll, loadedBeancount } from "./lib.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "booking-known-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -96,9 +97,19 @@ describe("known booking differences", () => {
     expect(await knownDifferences(path, comparison)).toEqual(["the reference crashed"]);
   }, 30_000);
 
-  test("a journal with a second difference is not counted", async () => {
-    // An earlier one: the sale names the date of a lot which the reference left undated, so it finds no lot and ledgermill takes it.
-    const earlier = `2026-01-01 *
+  test("generated invalid sales leave journals with undated lots comparable", async () => {
+    const { text, meantValid } = bookingFuzzer(1622).journal();
+    const { transactions } = loadedBeancount("generated.beancount", text);
+    expect(transactions.some((t) => t.postings.some((p) => p.amounts.some((a) => a.lot?.date === null)))).toBe(true);
+    expect(meantValid).toBe(false);
+
+    const { comparison } = await compared(text, "generated");
+    expect(comparison.raw).toEqual({ status: "PASS", note: "both fail, same first error" });
+    expect(comparison.accepted).toBe(false);
+  }, 30_000);
+
+  test("both reject a sale that selects an undated lot by date", async () => {
+    const undated = `2026-01-01 *
   Assets:S  ZZZ {1.00 USD}
   Assets:C  -5 USD
 
@@ -107,8 +118,26 @@ describe("known booking differences", () => {
   Assets:C  5 USD
 
 `;
+    const { path, comparison } = await compared(`${HEAD}${undated}`, "undated");
+    expect(comparison.raw).toEqual({ status: "PASS", note: "both fail, same first error" });
+    expect(comparison.accepted).toBe(false);
+    expect(await knownDifferences(path, comparison)).toBeNull();
+  }, 30_000);
+
+  test("a known difference cannot hide an extra loss of transactions", async () => {
+    // The reference keeps this transaction with unbooked postings; ledgermill drops it.
+    const earlier = `2026-01-01 *
+  Assets:S  ZZZ @@ USD
+  Assets:C
+  Assets:S  USD
+
+`;
     const second = `${HEAD}${earlier}${known["no units at a cost, beside the error of another currency group"]}`;
-    expect((await differences(second, "second")).known).toBeNull();
+    const { path, comparison } = await compared(second, "second");
+    expect(comparison.raw.status).toBe("FAIL");
+    expect(comparison.raw.note.startsWith(ALL_HIDDEN)).toBe(true);
+    expect(comparison.formatCheck?.verdict.status).toBe("PASS");
+    expect(await knownDifferences(path, comparison)).toBeNull();
   }, 30_000);
 
   test("units left out which round to zero are no units too", async () => {

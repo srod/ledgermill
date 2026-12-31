@@ -398,11 +398,14 @@ some prices leave out their currency, there is foreign cash at a small rate, and
 their postings then often leave out (`7 {2 EUR}`, `@ 5 EUR`, `-2 {}`). A `NONE` account now and then sells a commodity in full
 before a price which names no currency. Now and then numbers are left out, one in each
 currency group at most, which may or may not divide: the units of a new lot
-(long or short), its cost, a price without a cost, or the cash (`Cash  USD`). A model of what is held picks postings that book.
+(long or short), its cost, a price without a cost, or the cash (`Cash  USD`). About half the new lots with units left out
+also omit the cost date. The summary counts those postings and reductions of undated lots. A model of what is held picks
+postings that book, without treating an undated lot as older or newer than another lot.
 About one journal in five has one or two invalid transactions on purpose (too many, no such lot, ambiguous, a price in another
 currency than the cost, a cost whose currency nothing says, a negative cost, too many numbers left out, or two of these in two
-currency groups). Of the others, one in eight has a transaction that does not balance, followed by a sale from what it sold, and
-some have no units at a cost. The reference still books those two, and a transaction with a price in another currency than
+currency groups). For an invalid sale, the generator tries another selector if the current one would make Beancount crash
+while ordering undated lots instead of reporting a comparable booking error. Of the other journals, one in eight has a
+transaction that does not balance, followed by a sale from what it sold, and some have no units at a cost. The reference still books those two, and a transaction with a price in another currency than
 the cost, so the rows are compared when the first error agrees. bean-check
 decides what is valid, not the model. The comparison is that of `--beancount`. A journal both reject whose lists are not
 compared is a FAIL too when only one side lists no transaction at all; bean-query may list a single one which ledgermill leaves
@@ -413,9 +416,8 @@ how many have it); `accepted by bean-check: N of M`, with how many of the journa
 rejected ones had their rows compared too; and `known differences, counted apart`. Only accepted journals have their prices,
 cost, value and holdings compared.
 
-Known differences each have a ticket of their own. Some are not written at all, by the switches at the top of `booking.ts`
-(turn one on to see its difference). The others are counted apart (`booking-known.ts`), out of the pass, fail and skip
-counts: a journal is counted only when, with that difference allowed for, the first error still agrees; such a journal is not
+Known differences are counted apart (`booking-known.ts`), outside the pass, fail and skip counts. A journal is counted only
+when, with that difference allowed for, the first error still agrees. Such a journal is not
 asked for its prices, cost, value or holdings. Its rows would not be compared either way, as the transaction is dropped. A
 journal the reference ends in a traceback on is never read as accepted, and is counted apart too.
 
