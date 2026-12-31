@@ -23,6 +23,8 @@ All notable changes to ledgermill are written here. The format follows
   including on later reductions. An explicit date selector cannot match them. If a sale needs to order
   undated lots by date, only that transaction is rejected with `booking-error` (`ambiguous-lot-match`);
   inventory is unchanged. See [sales of undated lots](spec/beancount/lots-and-booking.md#sales-of-undated-lots).
+- Beancount: STRICT and STRICT_WITH_SIZE accept a full sale or buyback when the rounded sum of the
+  matching lots equals the requested quantity. See [full sales at the precision limit](spec/beancount/lots-and-booking.md#full-sales-at-the-precision-limit).
 
 ## 0.4.0 – 2026-12-29
 
