@@ -269,6 +269,104 @@ fn only_a_sale_of_exactly_everything_takes_every_lot() {
     );
 }
 
+const FULL_SALE_LOT: &str = "33.33333333333333333333333333 EUR 2026-01-02";
+
+fn assert_full_sale(journal: &str, units: [&str; 2], first_lot: &str) {
+    assert_eq!(findings("b.beancount", journal), json!([]));
+    let rows = beancount_rows("b.beancount", journal);
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    assert_eq!(
+        postings_of(&rows, 1)[..2],
+        [
+            json!(["Assets:Fund", units[0], 10, first_lot]),
+            json!(["Assets:Fund", units[1], 10, FULL_SALE_LOT]),
+        ]
+    );
+}
+
+#[test]
+fn strict_full_sale_matches_the_rounded_sum_of_dated_lots() {
+    let journal = probe("booking-full-sale-precision").replace("STRICT_WITH_SIZE", "STRICT");
+    assert_full_sale(
+        &journal,
+        ["-8.000000000000000000000000005", "-3"],
+        "2 EUR 2026-01-02",
+    );
+}
+
+#[test]
+fn strict_with_size_full_sale_matches_the_rounded_sum_with_an_undated_lot() {
+    let journal = probe("booking-full-sale-precision").replace(", 2026-01-02}", "}");
+    assert_full_sale(&journal, ["-8.000000000000000000000000005", "-3"], "2 EUR");
+}
+
+#[test]
+fn strict_full_buyback_matches_the_rounded_sum_of_short_lots() {
+    let journal = probe("booking-full-sale-precision")
+        .replace("STRICT_WITH_SIZE", "STRICT")
+        .replace(" 3 ABC", " -3 ABC")
+        .replace("-116 EUR", "116 EUR")
+        .replace("-11 ABC", "11 ABC");
+    assert_full_sale(
+        &journal,
+        ["8.000000000000000000000000005", "3"],
+        "2 EUR 2026-01-02",
+    );
+}
+
+#[test]
+fn strict_full_sale_sums_in_acquisition_order_without_tolerance() {
+    let journal = probe("booking-full-sale-sum-order");
+    assert_eq!(
+        short_findings("b.beancount", &journal),
+        json!([[21, "booking-error", "ambiguous-lot-match"]])
+    );
+    let rows = beancount_rows("b.beancount", &journal);
+    assert_eq!(rows.as_array().unwrap().len(), 3);
+    assert_eq!(
+        postings_of(&rows, 2)[..3],
+        [
+            json!(["Assets:LargeFirst", "-10", 18, "1 EUR 2026-01-02"]),
+            json!(["Assets:LargeFirst", "-5E-27", 18, "1 EUR 2026-01-02 first"]),
+            json!(["Assets:LargeFirst", "-5E-27", 18, "1 EUR 2026-01-02 second"]),
+        ]
+    );
+}
+
+#[test]
+fn ordered_methods_leave_the_units_beyond_the_requested_sale() {
+    for method in ["FIFO", "LIFO", "HIFO"] {
+        let journal = probe("booking-full-sale-precision").replace("STRICT_WITH_SIZE", method);
+        let journal = format!(
+            "{journal}\n2026-01-04 * \"Sell remainder\"\n  Assets:Fund  (-0.000000000000005 / 1000000000000) ABC {{}}\n  Assets:Cash\n"
+        );
+        assert_eq!(findings("b.beancount", &journal), json!([]), "{method}");
+        let rows = beancount_rows("b.beancount", &journal);
+        let cheap = "2 EUR 2026-01-02";
+        let (sold, remaining_lot) = if method == "HIFO" {
+            ([("-3", FULL_SALE_LOT), ("-8", cheap)], cheap)
+        } else {
+            (
+                [
+                    ("-8.000000000000000000000000005", cheap),
+                    ("-2.999999999999999999999999995", FULL_SALE_LOT),
+                ],
+                FULL_SALE_LOT,
+            )
+        };
+        assert_eq!(
+            postings_of(&rows, 1)[..2],
+            sold.map(|(units, lot)| json!(["Assets:Fund", units, 10, lot])),
+            "{method}"
+        );
+        assert_eq!(
+            postings_of(&rows, 2)[0],
+            json!(["Assets:Fund", "-5E-27", 14, remaining_lot]),
+            "{method}"
+        );
+    }
+}
+
 #[test]
 fn an_unbalanced_sale_takes_only_what_it_asks_for() {
     let journal = probe("booking-sells-everything-errors");

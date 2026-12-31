@@ -57,11 +57,16 @@ and a price for it under `implicit_prices` has the digits it was written with. "
 - While another lot of the same sign is left, the posting is still a reduction and fails when
   none matches.
 
-Everything. The supported methods that match lots can take all the matching lots when a sale
-asks for exactly the units they hold. There is no tolerance. `-2.0` of `1.01` and `1.02`
-held is ambiguous under STRICT, and under FIFO takes `1.01` and `0.99`. So it is also in a
-transaction that does not balance. Asking for everything does not bypass date ordering under
-FIFO or LIFO.
+Everything. STRICT and STRICT_WITH_SIZE take all matching lots if the signed sum of the lots'
+units equals the opposite of the sale's units. Start with zero and add in acquisition order,
+rounding each sum to 28 significant digits, half to even. Compare for equality, without a tolerance;
+do not start the sum with the sale. Each row takes the lot's full units as held. This works for
+undated lots and for buying back shorts too. See [Full sales at the precision limit](#full-sales-at-the-precision-limit).
+
+FIFO, LIFO and HIFO instead take what is left of the request as they visit each lot. `-2.0` of
+`1.01` and `1.02` held is ambiguous under STRICT, and under FIFO takes `1.01` and `0.99`. So it is
+also in a transaction that does not balance. Asking for everything does not bypass date ordering
+under FIFO or LIFO.
 
 Refused lots come first within a currency group. A sale that asks for more than it matches, or
 matches no lot, is the error of its transaction, at its header line, also when a later posting of
@@ -881,6 +886,61 @@ ca9819,Assets:Cash,,-10.00,USD,,,,,,,7
 05ed36,Assets:S,,-2,BBB,3,USD,,,,,14
 05ed36,Assets:Cash,,6,USD,,,,,,,15
 ```
+
+### Full sales at the precision limit
+
+Beancount 3.2.3 and beanquery 0.2.0. The case came from booking fuzz seed 232, journal index 31
+(zero-based), where the first sale in `t8` takes all of the two remaining lots. The reduced
+[probe](probes/booking-full-sale-precision.beancount) buys 3 ABC for a total of 100 EUR. The
+rounded per-unit cost weighs `99.99999999999999999999999999 EUR` for 3 ABC. The rest of the
+116 EUR payment buys `8.000000000000000000000000005 ABC` at 2 EUR. The two quantities sum to
+`11` at 28 significant digits. Starting with `-11` and then adding the lots leaves `5E-27` instead.
+
+```sh
+ref=spec/beancount/run-ref.sh
+f=spec/beancount/probes/booking-full-sale-precision.beancount
+"$ref" bean-check "$f"
+"$ref" bean-query -f csv "$f" \
+  "SELECT date, number, cost_number, cost_date WHERE account = 'Assets:Fund'"
+```
+
+Both commands exit 0. The sale rows, with CSV padding removed, are:
+
+```csv
+date,number,cost_number,cost_date
+2026-01-03,-8.000000000000000000000000005,2,2026-01-02
+2026-01-03,-3,33.33333333333333333333333333,2026-01-02
+```
+
+Run the same two commands on each variant below, changing the probe afresh each time:
+
+- Use STRICT instead of STRICT_WITH_SIZE, or omit `, 2026-01-02` from the cost, or both.
+  The sale is still accepted; when the date was omitted its column is empty on the first row.
+- Reverse the signs on `3 ABC`, `-116 EUR` and `-11 ABC` under either strict method. The buy-back
+  is accepted and has the same two quantities with positive signs.
+- Under either strict method, change `-11 ABC` to `-10.99999999999999999999999999 ABC`.
+  `bean-check` exits 1 with `Ambiguous matches` at line 9, and the query lists only the buys.
+- With both dates present, FIFO and LIFO sell `-8.000000000000000000000000005` at 2 EUR, then
+  `-2.999999999999999999999999995` at the other cost. HIFO sells `-3` at the higher cost, then
+  `-8` at 2 EUR. All three accept a next-day sale of `(-0.000000000000005 / 1000000000000) ABC {}`
+  against a blank cash posting, and its stock row shows `-5E-27` at the cost of the last lot taken.
+
+[The sum-order probe](probes/booking-full-sale-sum-order.beancount) distinguishes rounding at
+each step from rounding just the final sum:
+
+```sh
+f=spec/beancount/probes/booking-full-sale-sum-order.beancount
+spec/beancount/run-ref.sh bean-check "$f"
+spec/beancount/run-ref.sh bean-query -f csv "$f" \
+  "SELECT account, number, cost_label WHERE date = 2026-01-03"
+```
+
+With the large lot first, adding each `5E-27` to `10` rounds back to `10`, so the sale has rows
+`-10`, `-5E-27` (`first`), and `-5E-27` (`second`). With the small lots first, their sum is `1E-26`
+before adding `10`, so the result is `10.00000000000000000000000001`. STRICT rejects the sale at
+line 21 with `Ambiguous matches` (`bean-check` exits 1); the query has no rows for that sale.
+Opening both stock accounts with STRICT_WITH_SIZE leaves the first sale unchanged, but accepts
+the second as a sale of the one 10 ABC lot, not of all three lots.
 
 ### Sales of undated lots
 
