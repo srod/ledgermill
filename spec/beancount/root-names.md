@@ -54,10 +54,9 @@ of one name; the swap ends with two distinct names, but for the length of its fi
 belongs to, and nothing in a transaction depends on it.
 
 **Escapes are read before validation.** `"Act\ifs"` gives `Actifs` and `"A\x42"` gives `Ax42`, not `AB`.
-A tab or a literal
-backslash is not a name character. Neither bad option changes the previous name (`root-names-invalid-escapes`).
+A tab or a literal backslash is not a name character. Neither bad option changes the previous name (`root-names-invalid-escapes`).
 
-With Beancount 3.2.3 this probe prints `bfnrt`: these escapes produce control characters, not letters.
+Beancount 3.2.3 turns these escaped letters into control characters:
 
 ```sh
 spec/beancount/run-ref.sh bean-python - <<'PY'
@@ -67,6 +66,10 @@ for c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1230É':
     if errors or options['name_assets'] != 'A'+c+'bc':
         print(c, end='')
 PY
+```
+
+```text
+bfnrt
 ```
 
 **The `account_*` options** (`account_rounding`, `account_previous_earnings`, `account_unrealized_gains` and the

@@ -308,7 +308,10 @@ fn shared_and_swapped_roots_keep_the_written_accounts() {
     }
     let journal = probe!("root-names-takes-default");
     assert_eq!(findings("d.beancount", journal), json!([]));
-    assert_eq!(root_names_of("d.beancount", journal).assets, "Equity");
+    assert_eq!(
+        root_names_of("d.beancount", journal),
+        roots(["Equity", "Liabilities", "Equity", "Income", "Expenses"])
+    );
 }
 
 #[test]

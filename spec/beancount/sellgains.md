@@ -394,6 +394,12 @@ sellgains-roots-unknown.beancount:19: Invalid account name: Assets:Cash
 sellgains-roots-unknown.beancount:17: PVP: (60 EUR) vs. (); difference: (60 EUR)
 sellgains-roots-unknown.beancount:22: PVP: (60 EUR) vs. (59 EUR); difference: (1 EUR)
 sellgains-roots-unknown.beancount:17: Invalid reference to unknown account 'Assets:Cash'
+sellgains-roots-equity-takes-income.beancount:16: PVP: (60 EUR) vs. (50 EUR); difference: (10 EUR)
+sellgains-roots-expenses-takes-income.beancount:16: PVP: (60 EUR) vs. (50 EUR); difference: (10 EUR)
+sellgains-roots-income-takes-assets.beancount:15: PVP: (60 EUR) vs. (50 EUR); difference: (10 EUR)
+sellgains-roots-income-takes-expenses.beancount:16: PVP: (60 EUR) vs. (50 EUR); difference: (10 EUR)
+sellgains-roots-income-takes-expenses.beancount:21: PVP: (60 EUR) vs. (50 EUR); difference: (10 EUR)
+sellgains-roots-swap.beancount: (no output)
 ```
 
 The sets (`show-sellgains.sh -r`; `a` the root, `b` after it, then `b` the root, then `a c b`, `c` being a file with the line itself):
@@ -418,9 +424,6 @@ Refused:
 refused/sellgains-config:                <load>:0: Error applying plugin "beancount.plugins.sellgains":
 refused/sellgains-inferred-price:        …:22: Cannot infer price for postings with units held at cost
                                          <load>:0: Error applying plugin "beancount.plugins.sellgains":
-sellgains-roots-income-takes-expenses: …:16 and …:21, both (60 EUR) vs. (50 EUR)
-sellgains-roots-income-takes-assets, -expenses-takes-income, -equity-takes-income: …:16 (or 15), (60 EUR) vs. (50 EUR)
-sellgains-roots-swap:            (no output)
 refused/sellgains-tolerance-multiplier:  …:23 (60 EUR) vs. (60.01 EUR)   (and …:18 Transaction does not balance: (0.005 EUR))
 refused/sellgains-tolerance-multiplier-old-name: …:6 Renamed to 'tolerance_multiplier'., then as above
 refused/sellgains-tolerance-options:     …:27 (12.11 EUR) vs. (12 EUR)

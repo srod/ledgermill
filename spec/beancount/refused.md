@@ -153,7 +153,6 @@ cd92b5,Assets:A,,1,EUR,,,,,,,7
 cd92b5,Assets:B,,-1,EUR,,,,,,,8
 ```
 
-
 plugin-auto-accounts-config and plugin-unknown-module (`show-opens.sh`, a Python traceback replaced by a marker):
 
 ```text

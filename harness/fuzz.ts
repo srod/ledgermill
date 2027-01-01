@@ -1147,14 +1147,14 @@ const rootChoice = rng(seed ^ 0x98c44329);
 function withRootNames(text: string): string {
   switch (Math.floor(rootChoice() * 10)) {
     case 0:
-      return 'option "name_assets" "Épargne"\n' + text.replaceAll("Assets:", "Épargne:");
+      return 'option "name_assets" "Épargne"\n' + text.replaceAll(/\bAssets:/g, "Épargne:");
     case 1:
       return 'option "name_assets" "Biens"\noption "name_equity" "Biens"\n' + text.replaceAll(/\b(?:Assets|Equity):/g, "Biens:");
     case 2:
       return 'option "name_assets" "Equity"\noption "name_equity" "Assets"\n' +
         text.replaceAll(/\b(?:Assets|Equity):/g, (root) => root === "Assets:" ? "Equity:" : "Assets:");
     case 3:
-      return 'option "name_assets" "Act\\ifs"\n' + text.replaceAll("Assets:", "Actifs:");
+      return 'option "name_assets" "Act\\ifs"\n' + text.replaceAll(/\bAssets:/g, "Actifs:");
     default:
       return text;
   }
