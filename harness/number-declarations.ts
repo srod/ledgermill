@@ -1,4 +1,4 @@
-// The journals of `fuzz.ts --numbers`: `commodity` (with a sample, with a `format` line, or with neither), `D` and now and then
+// The journals of `fuzz.ts --numbers`: `commodity` (with a sample, with `format` lines, or with neither), `D` and now and then
 // `decimal-mark`, declared again and again between transactions whose amounts mean one number or another by what is declared at that
 // line (`1,000`, `12.5`). The other random journals declare a mark at most once, at the top. hledger decides what each amount is.
 // Its own random stream.
@@ -28,7 +28,9 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
     if (chance(0.15)) return `D ${amount(pick(["EUR", "USD", "$"]), pick(SAMPLES))}\n`;
     const name = pick(NAMES);
     if (chance(0.45)) return `commodity ${amount(name, pick(SAMPLES))}\n`;
-    const indented = chance(0.4) ? `  format ${amount(name, pick(SAMPLES))}\n` : chance(0.2) ? "  note n\n" : "";
+    // Several `format` lines: each is read with the mark from before the directive, and the last one wins.
+    const lines = chance(0.5) ? 0 : 1 + int(3);
+    const indented = Array.from({ length: lines }, () => (chance(0.8) ? `  format ${amount(name, pick(SAMPLES))}\n` : "  note n\n")).join("");
     return `commodity ${name}${chance(0.1) ? "  ; c" : ""}\n${indented}`;
   };
   const transaction = (k: number): string => {

@@ -1149,7 +1149,8 @@ const unquote = (name: string): string => (name.startsWith('"') ? name.slice(1, 
 
 /**
  * Decode the rows of `hledger prices` as the second run of `spec/hledger/prices-list.md` prints them (the rate as
- * `NUMBER COMMODITY`, a quoted name keeping its quotes). The commodity before the rate is accepted too.
+ * `NUMBER COMMODITY`, a quoted name keeping its quotes). The commodity before the rate is accepted too, and so is the
+ * commodity `,`, which hledger prints glued to its number (`,5` is 5 of `,`).
  */
 export function decodePrices(text: string): PriceRow[] {
   return text
@@ -1160,7 +1161,7 @@ export function decodePrices(text: string): PriceRow[] {
       if (!m) throw new Error(`not a P row: ${l}`);
       const rate = m[3] as string;
       const after = /^(-?[0-9][0-9.]*)(?: (.*))?$/.exec(rate);
-      const before = /^("[^"]*"|[^\s\d-]\S*) (-?[0-9][0-9.]*)$/.exec(rate);
+      const before = /^("[^"]*"|[^\s\d-]\S*) (-?[0-9][0-9.]*)$/.exec(rate) ?? /^(,)(-?[0-9][0-9.]*)$/.exec(rate);
       if (!after && !before) throw new Error(`cannot read the rate of: ${l}`);
       const [quantity, commodity] = after ? [after[1], after[2] ?? ""] : [before?.[2], before?.[1]];
       return { date: m[1] as string, commodity: unquote(m[2] as string), rate: { commodity: unquote(commodity as string), quantity: quantity as string } };
