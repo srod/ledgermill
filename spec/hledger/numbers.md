@@ -20,8 +20,9 @@ number). Which separator is the decimal mark is decided per number:
 - A leading `.` (`.5`) and a trailing mark (`5.`, `1,000.`) are decimal marks.
 - A leading `,` is one too, but only after a commodity symbol: `EUR ,5` and `"X1",5` are 0.5, whatever was
   declared. With no symbol before it the comma is a symbol itself (`,5` is 5 of `,`), and glued to a bare one it
-  belongs to it (`EUR,5` is 5 of `EUR,`). Nothing but digits and an exponent may follow it: `EUR ,5,` and
-  `EUR ,5.0` are errors, and so is `,5 EUR` (`probes/amount-leading-comma.journal`, 2026-12-29).
+  belongs to it (`EUR,5` is 5 of `EUR,`) (`probes/amount-leading-comma.journal`, 2026-12-29). Nothing but digits
+  and an exponent may follow it: `EUR ,`, `EUR ,5,` and `EUR ,5.0` are errors, and so is `,5 EUR` ("leading comma,
+  rejected" below, 2027-01-01).
 
 Other forms: a leading `+`; leading zeros (`007.50` is 7.50); one or more blanks between the sign
 and the number (`- 3`); an exponent `e`/`E` with an optional sign (`1.5e2` is 150, `1.5e-1` is
@@ -50,6 +51,9 @@ spec/hledger/show.sh spec/hledger/probes/numbers-big.journal
 spec/hledger/show.sh spec/hledger/probes/amount-leading-comma.journal
 hledger --no-conf -f spec/hledger/probes/numbers-invalid-separators.journal print -O json
 hledger --no-conf -f spec/hledger/probes/numbers-groups-and-exponent.journal print -O json
+for a in 'EUR ,' 'EUR ,5,' 'EUR ,5.0' ',5 EUR'; do
+  echo "[$a]"; printf '2026-01-01 x\n  a  %s\n  b\n' "$a" | hledger --no-conf -f - print
+done
 ```
 
 ## Output
@@ -69,6 +73,37 @@ amount-leading-comma (each line's `a` posting):
 2026-01-10 ["GBP",125,0]
 2026-01-11 ["CHF",125,0]
 2026-01-12 ["SEK",125,0]
+```
+
+leading comma, rejected (the last command; each exits 1):
+
+```text
+[EUR ,]
+hledger: Error: -:2:11:
+  |
+2 |   a  EUR ,
+  |           ^
+unexpected newline
+expecting digits
+[EUR ,5,]
+hledger: Error: -:2:12:
+  |
+2 |   a  EUR ,5,
+  |            ^
+invalid number (invalid use of separator)
+[EUR ,5.0]
+hledger: Error: -:2:12:
+  |
+2 |   a  EUR ,5.0
+  |            ^
+invalid number (invalid use of separator)
+[,5 EUR]
+hledger: Error: -:2:9:
+  |
+2 |   a  ,5 EUR
+  |         ^
+unexpected 'E'
+expecting ';', '=', end of input, ledger-style lot cost, ledger-style lot date, ledger-style lot note, newline, transaction price, or valuation expression
 ```
 
 numbers-marks:

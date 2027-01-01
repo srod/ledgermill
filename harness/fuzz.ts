@@ -70,6 +70,11 @@ const count = Number(args[0] ?? 500);
 const seed = Number(args[1] ?? 1);
 const keep = process.argv.includes("--keep");
 const saveSkipped = process.argv.includes("--save-skipped");
+const modes = ["--numbers", "--graph", "--beancount", "--booking", "--both-ways", "--multi"].filter((m) => process.argv.includes(m));
+if (modes.length > 1) {
+  console.error(`fuzz.ts runs one kind of journal at a time, not ${modes.join(" and ")}`);
+  process.exit(2);
+}
 const graph = process.argv.includes("--graph");
 const bothWays = process.argv.includes("--both-ways");
 const booking = process.argv.includes("--booking");

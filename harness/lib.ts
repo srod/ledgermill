@@ -1149,8 +1149,7 @@ const unquote = (name: string): string => (name.startsWith('"') ? name.slice(1, 
 
 /**
  * Decode the rows of `hledger prices` as the second run of `spec/hledger/prices-list.md` prints them (the rate as
- * `NUMBER COMMODITY`, a quoted name keeping its quotes). The commodity before the rate is accepted too, and so is the
- * commodity `,`, which hledger prints glued to its number (`,5` is 5 of `,`).
+ * `NUMBER COMMODITY`, a quoted name keeping its quotes). The commodity before the rate is accepted too.
  */
 export function decodePrices(text: string): PriceRow[] {
   return text
@@ -1161,17 +1160,20 @@ export function decodePrices(text: string): PriceRow[] {
       if (!m) throw new Error(`not a P row: ${l}`);
       const rate = m[3] as string;
       const after = /^(-?[0-9][0-9.]*)(?: (.*))?$/.exec(rate);
-      const before = /^("[^"]*"|[^\s\d-]\S*) (-?[0-9][0-9.]*)$/.exec(rate) ?? /^(,)(-?[0-9][0-9.]*)$/.exec(rate);
+      const before = /^("[^"]*"|[^\s\d-]\S*) (-?[0-9][0-9.]*)$/.exec(rate);
       if (!after && !before) throw new Error(`cannot read the rate of: ${l}`);
       const [quantity, commodity] = after ? [after[1], after[2] ?? ""] : [before?.[2], before?.[1]];
       return { date: m[1] as string, commodity: unquote(m[2] as string), rate: { commodity: unquote(commodity as string), quantity: quantity as string } };
     });
 }
 
-/** The commodity of the rate column of a first-run row (`RATE COMM` or `COMM RATE`; a quoted name keeps its quotes). */
+/**
+ * The commodity of the rate column of a first-run row (`RATE COMM` or `COMM RATE`; a quoted name keeps its quotes). A comma
+ * never starts a number here, it is the commodity `,` (`,5` is 5 of `,`).
+ */
 export function rateCommodity(row: string): string {
   const rate = row.replace(/^P \S+ ("[^"]*"|[^ ]*) ?/, "");
-  return /^[-+0-9.,]/.test(rate) ? rate.replace(/^[-+0-9., ]*[0-9.,] ?/, "") : rate.replace(/ ?[-+]? ?[0-9][-+0-9.,eE ]*$/, "");
+  return /^[-+0-9.]/.test(rate) ? rate.replace(/^[-+0-9., ]*[0-9.,] ?/, "") : rate.replace(/ ?[-+]? ?[0-9][-+0-9.,eE ]*$/, "");
 }
 
 /** `hledger prices`, twice: the second with `-c "1.000000000000000000 COMM"` per rate commodity (spec/hledger/show-prices.sh). */

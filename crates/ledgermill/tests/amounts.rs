@@ -73,7 +73,9 @@ fn format_lines_are_read_with_the_mark_from_before_the_directive() {
     );
     // The point groups digits here, so the sample has no decimal mark: hledger rejects it.
     let rejected = "commodity 1.000,00 EUR\ncommodity EUR\n  format 1000.00 EUR\n";
-    assert_eq!(findings("rejected.journal", rejected)[0]["line"], 3);
+    let rejected = findings("rejected.journal", rejected);
+    assert_eq!(rejected[0]["line"], 3);
+    assert_eq!(rejected[0]["code"], "parse-error");
 }
 
 #[test]

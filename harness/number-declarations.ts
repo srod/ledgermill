@@ -38,7 +38,7 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
     const written = chance(0.2) ? signed(pick(NUMBERS.filter((n) => !n.startsWith(",")))) : amount(pick(NAMES), signed(pick(NUMBERS)));
     return `2026-01-0${1 + int(9)} t${k}\n    a  ${written}\n    b\n`;
   };
-  const price = (): string => `P 2026-01-0${1 + int(9)} AAA ${amount(pick(["EUR", "USD", "$"]), pick(NUMBERS))}\n`;
+  const price = (): string => `P 2026-01-0${1 + int(9)} AAA ${amount(pick(["EUR", "USD", "$", '"X1"']), pick(NUMBERS))}\n`;
 
   return {
     journal: () => {
@@ -48,7 +48,7 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
         blocks.push(transaction(k));
         if (chance(0.2)) blocks.push(price());
       }
-      return { text: blocks.join("\n"), used: ["EUR", "USD", "$", "AAA"] };
+      return { text: blocks.join("\n"), used: ["EUR", "USD", "$", "X1", "AAA"] };
     },
   };
 }

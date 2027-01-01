@@ -466,6 +466,8 @@ test("rateCommodity reads the commodity of a first-run row whichever side it is 
   expect(rateCommodity("P 2026-01-17  3 EUR")).toBe("EUR");
   expect(rateCommodity("P 2026-01-08 USD 3")).toBe("");
   expect(rateCommodity("P 2026-01-08 USD 1.234,5")).toBe("");
+  expect(rateCommodity("P 2026-01-07 AAA ,5")).toBe(",");
+  expect(rateCommodity("P 2026-01-07 AAA ,-12.5")).toBe(",");
 });
 
 test("decodePrices reads quoted names, an empty first commodity, a bare rate, a negative rate and the commodity `,`", () => {
@@ -475,7 +477,7 @@ test("decodePrices reads quoted names, an empty first commodity, a bare rate, a 
     "P 2026-01-08 USD 3",
     "P 2026-01-19 USD -3 EUR",
     "P 2026-01-01 USD 0.123456789012345678901234 €",
-    "P 2026-01-07 AAA ,5",
+    "P 2026-01-07 AAA 5 ,",
     "",
   ].join("\n");
   expect(decodePrices(text)).toEqual([
