@@ -276,7 +276,7 @@ pub enum Severity {
 ///
 /// A file can rename them with `option "name_assets" "Actifs"` and the four like it
 /// (spec/beancount/root-names.md); the default names are `Assets`, `Liabilities`, `Equity`, `Income`
-/// and `Expenses`. What `Ledger::roots` gives: use it to tell which root of an account is which.
+/// and `Expenses`. Names need not be unique, so an account can match more than one root.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountRoots {
     /// The root of the accounts that hold what you own (`Assets` by default).

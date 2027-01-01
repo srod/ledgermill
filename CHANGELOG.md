@@ -8,6 +8,9 @@ All notable changes to ledgermill are written here. The format follows
 
 ### Added
 
+- Beancount: account roots can start with a Unicode capital, share or swap names, and use escapes
+  such as `"Act\ifs"` for `Actifs`. See [renamed roots](spec/beancount/root-names.md).
+
 - Beancount: `plugin "beancount.plugins.leafonly"` reports a `non-leaf-account` error for each directly
   used account that has a descendant, including across included files. Transactions and postings are retained.
   See [the leafonly spec](spec/beancount/leafonly.md).

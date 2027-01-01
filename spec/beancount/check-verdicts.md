@@ -48,7 +48,7 @@ How to read it:
 
 ## Output
 
-611 journals: 251 accepted, 359 rejected, 1 crashed.
+612 journals: 251 accepted, 360 rejected, 1 crashed.
 
 | Journal | Verdict | First error line |
 |---|---|---|
@@ -503,18 +503,8 @@ How to read it:
 | `spec/beancount/probes/refused/plugin-multiline-name.beancount` | rejects | `<load>:0: Error importing "beancount.plugins.auto_accou` |
 | `spec/beancount/probes/refused/plugin-unknown-module.beancount` | rejects | `<load>:0: Error importing "no.such.module":` |
 | `spec/beancount/probes/refused/price-both-ways-zero.beancount` | accepts | |
-| `spec/beancount/probes/refused/root-names-backslash.beancount` | accepts | |
-| `spec/beancount/probes/refused/root-names-non-ascii-initial.beancount` | accepts | |
-| `spec/beancount/probes/refused/root-names-same-name.beancount` | accepts | |
-| `spec/beancount/probes/refused/root-names-swap.beancount` | accepts | |
-| `spec/beancount/probes/refused/root-names-takes-default.beancount` | accepts | |
 | `spec/beancount/probes/refused/sellgains-config.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.sellgains":` |
 | `spec/beancount/probes/refused/sellgains-inferred-price.beancount` | rejects | `sellgains-inferred-price.beancount:22: Cannot infer price for postings with units held at cost` |
-| `spec/beancount/probes/refused/sellgains-roots-equity-takes-income.beancount` | rejects | `sellgains-roots-equity-takes-income.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
-| `spec/beancount/probes/refused/sellgains-roots-expenses-takes-income.beancount` | rejects | `sellgains-roots-expenses-takes-income.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
-| `spec/beancount/probes/refused/sellgains-roots-income-takes-assets.beancount` | rejects | `sellgains-roots-income-takes-assets.beancount:15: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
-| `spec/beancount/probes/refused/sellgains-roots-income-takes-expenses.beancount` | rejects | `sellgains-roots-income-takes-expenses.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
-| `spec/beancount/probes/refused/sellgains-roots-swap.beancount` | accepts | |
 | `spec/beancount/probes/refused/sellgains-tolerance-cost.beancount` | rejects | `sellgains-tolerance-cost.beancount:23: Invalid price vs. proceeds/gains: (12.01 EUR) vs. (12 EUR); difference: (0.01 EUR)` |
 | `spec/beancount/probes/refused/sellgains-tolerance-default-star.beancount` | rejects | `sellgains-tolerance-default-star.beancount:23: Invalid price vs. proceeds/gains: (12.11 EUR) vs. (12 EUR); difference: (0.11 EUR)` |
 | `spec/beancount/probes/refused/sellgains-tolerance-multiplier-old-name.beancount` | rejects | `sellgains-tolerance-multiplier-old-name.beancount:6: Renamed to 'tolerance_multiplier'.` |
@@ -528,17 +518,23 @@ How to read it:
 | `spec/beancount/probes/refused/unique-prices-config-text.beancount` | rejects | `<load>:0: Error applying plugin "beancount.plugins.unique_prices":` |
 | `spec/beancount/probes/root-names-account-options.beancount` | accepts | |
 | `spec/beancount/probes/root-names-after-use.beancount` | accepts | |
+| `spec/beancount/probes/root-names-backslash.beancount` | accepts | |
 | `spec/beancount/probes/root-names-before-option.beancount` | rejects | `root-names-before-option.beancount:2: Invalid account name: Actifs:Banque` |
 | `spec/beancount/probes/root-names-characters.beancount` | accepts | |
 | `spec/beancount/probes/root-names-check-findings.beancount` | rejects | `root-names-check-findings.beancount:10: Unused Pad entry` |
 | `spec/beancount/probes/root-names-english.beancount` | accepts | |
 | `spec/beancount/probes/root-names-french.beancount` | accepts | |
+| `spec/beancount/probes/root-names-invalid-escapes.beancount` | rejects | `root-names-invalid-escapes.beancount:2: Error for option 'name_assets': Invalid root account name: 'Ac\tifs'` |
 | `spec/beancount/probes/root-names-invalid-values.beancount` | rejects | `root-names-invalid-values.beancount:2: Error for option 'name_assets': Invalid root account name: 'actifs'` |
+| `spec/beancount/probes/root-names-non-ascii-initial.beancount` | accepts | |
 | `spec/beancount/probes/root-names-old-name.beancount` | rejects | `root-names-old-name.beancount:7: Invalid account name: Assets:Banque` |
 | `spec/beancount/probes/root-names-pad.beancount` | accepts | |
 | `spec/beancount/probes/root-names-repeated-same.beancount` | accepts | |
 | `spec/beancount/probes/root-names-repeated-stale.beancount` | rejects | `root-names-repeated-stale.beancount:4: Invalid account name: Actifs:Banque` |
 | `spec/beancount/probes/root-names-repeated.beancount` | accepts | |
+| `spec/beancount/probes/root-names-same-name.beancount` | accepts | |
+| `spec/beancount/probes/root-names-swap.beancount` | accepts | |
+| `spec/beancount/probes/root-names-takes-default.beancount` | accepts | |
 | `spec/beancount/probes/sellgains-currencies-order.beancount` | rejects | `sellgains-currencies-order.beancount:22: Invalid price vs. proceeds/gains: (55 USD, 60 EUR, 75 JPY, 80 CAD, 65 GBP, 70 AAA, 85 BBB) vs. (); difference: (55 USD, 60 EUR, 75 JPY, 80 CAD, 65 GBP, 70 AAA, 85 BBB)` |
 | `spec/beancount/probes/sellgains-currencies.beancount` | rejects | `sellgains-currencies.beancount:36: Invalid price vs. proceeds/gains: (115 EUR) vs. (114 EUR); difference: (1 EUR)` |
 | `spec/beancount/probes/sellgains-forms.beancount` | rejects | `sellgains-forms.beancount:20: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |
@@ -551,8 +547,13 @@ How to read it:
 | `spec/beancount/probes/sellgains-proceeds.beancount` | rejects | `sellgains-proceeds.beancount:36: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |
 | `spec/beancount/probes/sellgains-rejected.beancount` | rejects | `sellgains-rejected.beancount:15: No position matches "Posting(account='Assets:Stock', units=-5 STOCK, cost=CostSpec(number_per=Decimal('11'), number_total=None, currency='EUR', date=None, label=None, merge=False), price=12 EUR, flag=None, meta={'filename': 'sellgains-rejected.beancount', 'lineno': 16})" against balance (10 STOCK {10 EUR, 2026-01-02})` |
 | `spec/beancount/probes/sellgains-roots-after.beancount` | rejects | `sellgains-roots-after.beancount:22: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |
+| `spec/beancount/probes/sellgains-roots-equity-takes-income.beancount` | rejects | `sellgains-roots-equity-takes-income.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
+| `spec/beancount/probes/sellgains-roots-expenses-takes-income.beancount` | rejects | `sellgains-roots-expenses-takes-income.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
+| `spec/beancount/probes/sellgains-roots-income-takes-assets.beancount` | rejects | `sellgains-roots-income-takes-assets.beancount:15: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
+| `spec/beancount/probes/sellgains-roots-income-takes-expenses.beancount` | rejects | `sellgains-roots-income-takes-expenses.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (50 EUR); difference: (10 EUR)` |
 | `spec/beancount/probes/sellgains-roots-income.beancount` | rejects | `sellgains-roots-income.beancount:22: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |
 | `spec/beancount/probes/sellgains-roots-others.beancount` | rejects | `sellgains-roots-others.beancount:24: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |
+| `spec/beancount/probes/sellgains-roots-swap.beancount` | accepts | |
 | `spec/beancount/probes/sellgains-roots-unknown.beancount` | rejects | `sellgains-roots-unknown.beancount:19: Invalid account name: Assets:Cash` |
 | `spec/beancount/probes/sellgains-tolerance.beancount` | rejects | `sellgains-tolerance.beancount:22: Invalid price vs. proceeds/gains: (12.001 EUR) vs. (12 EUR); difference: (0.001 EUR)` |
 | `spec/beancount/probes/sellgains-twice.beancount` | rejects | `sellgains-twice.beancount:16: Invalid price vs. proceeds/gains: (60 EUR) vs. (59 EUR); difference: (1 EUR)` |

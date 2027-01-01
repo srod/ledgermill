@@ -59,11 +59,11 @@ the test is "under one of the four names of the other roots", not "not under the
 - An account under a root that was renamed away (`Assets:Cash` once `name_assets` says `Actifs`) is a parse error of the
   reference (`Invalid account name`), the transaction stays in its list, and the posting counts for nothing:
   `(60 EUR) vs. ()` for a cash of 60 (`sellgains-roots-unknown.beancount`, line 17, after the parse error at 19).
-- **Two roots with one name** (refused by ledgermill, root-names.md): a posting under it counts as soon as one of the roots
+- **Two roots with one name** (root-names.md): a posting under it counts as soon as one of the roots
   of that name is one of the four. `name_income "Expenses"`, `"Assets"`, or `name_expenses "Income"`, `name_equity "Income"`:
   the shared name counts, the income root does not win. And the exchange of the names of the Income and Expenses roots
   gives what the names say (Income's name belongs to Expenses now, and counts), nothing is reported on its journal
-  (`refused/sellgains-roots-income-takes-expenses`, `-income-takes-assets`, `-expenses-takes-income`, `-equity-takes-income`,
+  (`sellgains-roots-income-takes-expenses`, `-income-takes-assets`, `-expenses-takes-income`, `-equity-takes-income`,
   `-swap`).
 
 ### Which transactions are looked at
@@ -228,8 +228,7 @@ the line.
 
 Refused (`probes/refused/`, not run by the harness): `sellgains-config.beancount` (a configuration string),
 `sellgains-inferred-price.beancount` (a cost with a price left out: the plugin fails),
-`sellgains-roots-income-takes-expenses`, `-income-takes-assets`, `-expenses-takes-income`, `-equity-takes-income`, `-swap`
-(two roots with one name), `sellgains-tolerance-multiplier`, `-tolerance-multiplier-old-name`, `-tolerance-options`, `-tolerance-default-star`, `-tolerance-cost`
+`sellgains-tolerance-multiplier`, `-tolerance-multiplier-old-name`, `-tolerance-options`, `-tolerance-default-star`, `-tolerance-cost`
 (the tolerance options).
 
 Command (a Python traceback replaced by a marker; `-d` also compares the postings with and without the plugin lines):
@@ -419,9 +418,9 @@ Refused:
 refused/sellgains-config:                <load>:0: Error applying plugin "beancount.plugins.sellgains":
 refused/sellgains-inferred-price:        …:22: Cannot infer price for postings with units held at cost
                                          <load>:0: Error applying plugin "beancount.plugins.sellgains":
-refused/sellgains-roots-income-takes-expenses: …:16 and …:21, both (60 EUR) vs. (50 EUR)
-refused/sellgains-roots-income-takes-assets, -expenses-takes-income, -equity-takes-income: …:16 (or 15), (60 EUR) vs. (50 EUR)
-refused/sellgains-roots-swap:            (no output)
+sellgains-roots-income-takes-expenses: …:16 and …:21, both (60 EUR) vs. (50 EUR)
+sellgains-roots-income-takes-assets, -expenses-takes-income, -equity-takes-income: …:16 (or 15), (60 EUR) vs. (50 EUR)
+sellgains-roots-swap:            (no output)
 refused/sellgains-tolerance-multiplier:  …:23 (60 EUR) vs. (60.01 EUR)   (and …:18 Transaction does not balance: (0.005 EUR))
 refused/sellgains-tolerance-multiplier-old-name: …:6 Renamed to 'tolerance_multiplier'., then as above
 refused/sellgains-tolerance-options:     …:27 (12.11 EUR) vs. (12 EUR)
@@ -461,7 +460,7 @@ string on it, and a module name written with a backslash, stay refused by name (
   parse errors, in file order, before every booking error, also in a file that does not read (`negative-price-order.beancount`; check-order.md).
   With no cost the same price still leaves the transaction out (check-errors.md).
 - **Refused as before**: every tolerance option (`tolerance_multiplier`, `inferred_tolerance_multiplier`,
-  `inferred_tolerance_default`, `infer_tolerance_from_cost`), two roots with one name, and a cost with a price left to work out. An
+  `inferred_tolerance_default`, `infer_tolerance_from_cost`) and a cost with a price left to work out. An
   unknown root is not refused: the transaction a parse error left is the parser's business (see below).
 - **Nothing else changes**: `transactions()`, `postings()`, `prices()`, `value()`, `holdings()` and `format()` are those of the
   journal without the line.

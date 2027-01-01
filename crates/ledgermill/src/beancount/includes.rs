@@ -1,7 +1,7 @@
 //! Resolve Beancount includes against the Beancount part of the supplied manifest.
 
 use super::include_glob::{self, Component};
-use super::text::{Prescan, prescan, string_at};
+use super::text::{Prescan, decode_string, prescan, string_at};
 use crate::alias::charge;
 use crate::diagnostic::Diagnostic;
 use crate::include::{Failure, climb, directory, expansion_budget, names_directory, normalise};
@@ -29,29 +29,7 @@ impl<'a> Directive<'a> {
         if !after.is_empty() && !after.starts_with(';') {
             return None;
         }
-        let path = if written.contains('\\') {
-            let mut decoded = String::with_capacity(written.len());
-            let mut chars = written.chars();
-            while let Some(c) = chars.next() {
-                decoded.push(if c == '\\' {
-                    match chars.next()? {
-                        // A backslash cannot escape a line feed: the reference rejects the string.
-                        '\n' => return None,
-                        't' => '\t',
-                        'n' => '\n',
-                        'r' => '\r',
-                        'f' => '\u{c}',
-                        'b' => '\u{8}',
-                        escaped => escaped,
-                    }
-                } else {
-                    c
-                });
-            }
-            Cow::Owned(decoded)
-        } else {
-            Cow::Borrowed(written)
-        };
+        let path = decode_string(written)?;
         let continued = written.bytes().filter(|&b| b == b'\n').count();
         Some(Self {
             line,

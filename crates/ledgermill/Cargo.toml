@@ -15,7 +15,7 @@ include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 [dependencies]
 # Our forks without GPL files, pinned by commit, published on crates.io under our names (the
 # published crate takes them from there, by version). Their types stay inside src/beancount/lima.rs.
-beancount-parser-lima = { package = "ledgermill-beancount-parser", git = "https://github.com/srod/beancount-parser-lima", rev = "2771ebe893235571a55702ecbebabdf6743b0b57", version = "=0.16.4" }
+beancount-parser-lima = { package = "ledgermill-beancount-parser", git = "https://github.com/srod/beancount-parser-lima", rev = "3c0b6f6cd2d7b294dd297ae1a44f879b2e064090", version = "=0.16.5" }
 # A fast hasher for the maps of a load (SipHash was ~4% of it); already in the tree via chumsky.
 foldhash = "0.1"
 limabean-booking = { package = "ledgermill-beancount-booking", git = "https://github.com/srod/limabean-booking", rev = "c8423ab912e2f77491564ba22de56050d6667158", version = "=0.11.0", default-features = false, features = ["rust-decimal"] }

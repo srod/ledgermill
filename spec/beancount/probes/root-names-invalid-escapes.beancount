@@ -1,0 +1,4 @@
+option "name_assets" "Act\ifs"
+option "name_assets" "Ac\tifs"
+option "name_assets" "Act\\ifs"
+2026-01-01 open Actifs:Banque
