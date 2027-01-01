@@ -4,6 +4,8 @@
 // bun harness/fuzz.ts --both-ways [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
 // bun harness/fuzz.ts --multi [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
 // bun harness/fuzz.ts --booking [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
+// bun harness/fuzz.ts --numbers [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
+// `--numbers`: hledger journals that declare how numbers are written again and again, from number-declarations.ts.
 // `--booking`: Beancount journals about lots and booking methods, from booking.ts; the summary counts the shapes written.
 // Random journals, mostly valid, compared like the corpus: hledger against our wasm. Covers
 // amount forms, decimal marks and digit groups, directives, prices, lots, elided amounts,
@@ -58,6 +60,7 @@ import { saveCase } from "./include-tree.ts";
 import { fuzzTrees } from "./includes-fuzz.ts";
 import { fuzzMixedTrees } from "./mixed-tree-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
+import { numberDeclarations } from "./number-declarations.ts";
 import { rng } from "./rng.ts";
 
 const saveAt = process.argv.indexOf("--save");
@@ -72,6 +75,7 @@ const bothWays = process.argv.includes("--both-ways");
 const booking = process.argv.includes("--booking");
 const beancount = bothWays || booking || process.argv.includes("--beancount");
 const multi = process.argv.includes("--multi");
+const numbers = process.argv.includes("--numbers") ? numberDeclarations(seed) : null;
 
 const r = rng(seed);
 // Its own stream: asking holdings questions must not change the journals a seed gives.
@@ -1452,7 +1456,7 @@ try {
       files.push(...multiSet(k));
       used = [...MULTI_COMMODITIES];
     } else {
-      const j = bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
+      const j = numbers ? numbers.journal() : bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
       files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(withLeafOnly(oddDigits(j.text))) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
@@ -1493,7 +1497,7 @@ try {
       if (saveDir) {
         mkdirSync(saveDir, { recursive: true });
         const questions = asked.map((q) => `${q.end ?? "-"},${q.commodity}`).join(" ");
-        const name = join(saveDir, `${multi ? "multi" : bothWays ? "both" : booking ? "booking" : beancount ? "bean" : graph ? "graph" : "fuzz"}-${seed}-${k}`);
+        const name = join(saveDir, `${multi ? "multi" : numbers ? "numbers" : bothWays ? "both" : booking ? "booking" : beancount ? "bean" : graph ? "graph" : "fuzz"}-${seed}-${k}`);
         if (multi) {
           // The manifest order is the order of the indexes; real.ts loads the files as given, so rerun with `real.ts $(ls FILES)`.
           files.forEach((f, i) => writeFileSync(`${name}-${i}.${f.name.split(".").pop()}`, f.text));
@@ -1512,7 +1516,7 @@ try {
   else console.log(`journals kept in ${dir}`);
 }
 const counts = countsLine;
-console.log(`fuzz${graph ? " --graph" : ""}${multi ? " --multi" : bothWays ? " --both-ways" : booking ? " --booking" : beancount ? " --beancount" : ""} (seed ${seed}): raw ${raw.PASS} pass (${valid} valid, the rest fail in both), ${countsLine(raw).replace(/^\d+ pass, /, "")}`);
+console.log(`fuzz${graph ? " --graph" : ""}${numbers ? " --numbers" : ""}${multi ? " --multi" : bothWays ? " --both-ways" : booking ? " --booking" : beancount ? " --beancount" : ""} (seed ${seed}): raw ${raw.PASS} pass (${valid} valid, the rest fail in both), ${countsLine(raw).replace(/^\d+ pass, /, "")}`);
 if (bookings) console.log(`${bookings.summary()}\n  accepted by bean-check: ${accepted} of ${count}; meant to be valid but rejected: ${rejected}; rejected journals with the same rows too: ${rejectedWithRows}`);
 if (bookings) console.log(`  known differences, counted apart (${knownJournals} journals): ${[...known].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k} ${n}`).join("; ") || "none"}`);
 if ((beancount && !bothWays && !booking) || multi) {

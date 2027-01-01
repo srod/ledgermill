@@ -26,6 +26,18 @@ pub(crate) struct Styles {
 }
 
 impl Styles {
+    /// What the latest `commodity` directive for `commodity` says: its mark, or none.
+    pub(crate) fn set_commodity_mark(&mut self, commodity: String, mark: Option<Mark>) {
+        match mark {
+            Some(mark) => {
+                self.commodity_marks.insert(commodity, mark);
+            }
+            None => {
+                self.commodity_marks.remove(&commodity);
+            }
+        }
+    }
+
     /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
     /// written, whatever `D` then gives it): a `decimal-mark` directive, else a `commodity`
     /// directive for that commodity, else a `D` directive.

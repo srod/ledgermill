@@ -94,6 +94,8 @@ jobs:
       - run: bun harness/compare.ts --quiet
       - name: Random journals
         run: bun harness/fuzz.ts 1000 "$GITHUB_RUN_NUMBER"
+      - name: Random journals that keep declaring how numbers are written
+        run: bun harness/fuzz.ts --numbers 300 "$GITHUB_RUN_NUMBER"
       - name: Random networks of prices
         run: bun harness/fuzz.ts --graph 300 "$GITHUB_RUN_NUMBER"
       - name: Random Beancount journals

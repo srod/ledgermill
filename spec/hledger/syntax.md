@@ -47,7 +47,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | virtual `(a)` and balanced virtual `[a]` postings | supported | `posting-virtual`, `posting-status-and-virtual` |
 | account names: spaces, unicode, `:`, the two-blank delimiter | supported | `posting-account-separators`, `posting-single-space-before-amount` |
 | amounts: commodity before or after, spaced or not, quoted symbols, signs | supported | `amount-forms`, `posting-forms` |
-| numbers: digit groups, decimal marks, exponents, trailing point | supported | `numbers-forms`, `numbers-marks`, `numbers-groups-and-exponent`, `numbers-group-spaces`, `numbers-invalid-separators`, `numbers-big` |
+| numbers: digit groups, decimal marks, exponents, trailing point | supported | `numbers-forms`, `numbers-marks`, `numbers-groups-and-exponent`, `numbers-group-spaces`, `numbers-invalid-separators`, `numbers-big`, `amount-leading-comma` |
 | a number of up to 255 decimal places | supported | `numbers-places-limit`, `numbers-many-places` |
 | a number of more than 255 decimal places (an error) | supported | `numbers-too-many-places`, `numbers-too-many-places-exponent` |
 | a number written with up to 4097 digits | supported | `numbers-digits-limit` |
@@ -74,7 +74,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | `account` (a `type:` tag, indented lines, a comment) | supported | `directive-ignored`, `conversion-type-tags`, `conversion-type-invalid`, `directive-account-virtual-name`, `directive-account-balanced-virtual-name` |
 | `alias`, regex alias, `end aliases` | supported | `directive-alias`, `directive-alias-order`, `directive-alias-no-equals`, `directive-alias-empty-pattern` |
 | `apply account`, `end apply account` | supported | `directive-apply-account` |
-| `commodity` (a symbol, a sample amount, `format` and other indented lines) | supported | `directive-commodity-format`, `directive-commodity-needs-mark`, `directive-ignored`, `directive-commodity-lone-mark` |
+| `commodity` (a symbol, a sample amount, `format` and other indented lines) | supported | `directive-commodity-format`, `directive-commodity-needs-mark`, `directive-ignored`, `directive-commodity-lone-mark`, `directive-commodity-cleared`, `directive-commodity-format-block` |
 | `decimal-mark` | supported | `directive-decimal-mark` |
 | `D` | supported | `directive-default-commodity`, `directive-default-commodity-text` |
 | `payee`, `tag` | supported | `directive-ignored`, `directive-tag-two-words` |

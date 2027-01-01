@@ -108,6 +108,7 @@ export function parityTrees(): IncludeTree[] {
     tree("marks", ["up", "only-mark"]),
     tree("marks", ["up-format", "format-mark"]),
     tree("marks", ["restored", "own-default", "own-mark"]),
+    tree("marks", ["cleared", "clears", "only-mark"]),
     tree("marks", ["sample", "bare-sample"]),
     tree("marks", ["sample-control", "bare-sample"]),
     { ...tree("marks", ["up", "plain", "only-mark"], { starts: ["up.journal", "plain.journal"] }), name: "marks/up then a plain start" },

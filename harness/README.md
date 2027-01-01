@@ -40,6 +40,7 @@ bun harness/compare.ts --quiet    # only the lines that are not PASS
 bun harness/compare.ts --only bean-includes # only the Beancount include trees
 bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,000 with a new seed each run
                                   # (--save DIR writes the journals that fail to DIR, with their holdings questions)
+bun harness/fuzz.ts --numbers [N] [SEED]   # N random hledger journals that declare how numbers are written again and again; CI runs 300
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
 bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets, N include trees of each format and N/5 mixed sets; CI runs N = 60
@@ -55,7 +56,7 @@ bun harness/device-bench/server.ts   # the phone bench, for the release gate: ha
 so every method of the interface is compared with the reference tools.
 
 The release gate (`.github/workflows/release-gate.yml`, run by hand before a release, see `RELEASING.md`) runs 5,000 of
-each kind of random journal (hledger, `--graph`, `--beancount`, `--booking`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
+each kind of random journal (hledger, `--numbers`, `--graph`, `--beancount`, `--booking`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
 harness's own checks, the stress test, the desktop bench against the last published package, the similarity check
 (`scripts/similarity/`) and what the packages would ship.
 

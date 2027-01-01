@@ -25,6 +25,13 @@ All notable changes to ledgermill are written here. The format follows
   inventory is unchanged. See [sales of undated lots](spec/beancount/lots-and-booking.md#sales-of-undated-lots).
 - Beancount: STRICT and STRICT_WITH_SIZE accept a full sale or buyback when the rounded sum of the
   matching lots equals the requested quantity. See [full sales at the precision limit](spec/beancount/lots-and-booking.md#full-sales-at-the-precision-limit).
+- hledger: a later `commodity EUR` with no sample amount clears the decimal mark an earlier `commodity` directive
+  gave, as in hledger. After `commodity 1.000,00 EUR` and `commodity EUR`, `12.5 EUR` was read as 125 with no
+  finding; it is 12.5. **Amounts of a journal with such a line can change.**
+- hledger: with several `format` lines under one `commodity`, each sample is read with the mark from before the
+  directive, as in hledger, and no longer with the one the line above it gives.
+- hledger: a number can start with a comma after a commodity symbol (`EUR ,5`), in amounts and in the sample of
+  `commodity`, `format` and `D`. It was a `parse-error`.
 
 ## 0.4.0 – 2026-12-29
 

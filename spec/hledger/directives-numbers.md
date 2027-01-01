@@ -20,6 +20,17 @@ directive for the commodity `D` then gives it: after `D 1,000.00 EUR` and
 `commodity 1.000,00 EUR`, `1,000` is 1000 EUR and `1,000 EUR` is 1.000 EUR
 (`probes/directive-bare-number-marks.journal`, 2026-12-27).
 
+The latest `commodity` directive for a commodity replaces the one before it, also when it gives no
+sample: after `commodity 1.000,00 EUR`, a line `commodity EUR` (quoted or not, with a comment, or
+with indented lines other than `format`) leaves the commodity with no mark, so `12.5 EUR` is 12.5
+again and not 125. Rules 3 and 4 then decide. It clears nothing for other commodities, and
+`decimal-mark` still comes first (`probes/directive-commodity-cleared.journal`, 2026-12-29).
+
+A `commodity` directive with `format` lines takes effect when it ends, with the last of them. Each
+sample is read with the mark from before the directive, so after `commodity 1.000,00 EUR` the lines
+`commodity EUR` and `format 1000.00 EUR` are an error: the point groups digits there
+(`probes/directive-commodity-format-block.journal`, 2026-12-29).
+
 The declared mark wins even when the separator is not followed by three digits: after
 `commodity 1,000.00 EUR`, `1,5 EUR` is 15. Space groups override every declaration.
 
@@ -38,7 +49,7 @@ declares them ([includes](includes.md#commodity-marks)).
 ## Probe
 
 `probes/directive-decimal-mark.journal`, `probes/directive-commodity-format.journal`, `probes/directive-default-commodity.journal`, `probes/directive-precedence.journal`, `probes/directive-commodity-needs-mark.journal`, `probes/directive-scope-a.journal` + `probes/directive-scope-b.journal`,
-`probes/directive-commodity-format-glued.journal`, `probes/directive-commodity-format-word.journal`
+`probes/directive-commodity-format-glued.journal`, `probes/directive-commodity-format-word.journal`, `probes/directive-commodity-cleared.journal`, `probes/directive-commodity-format-block.journal`
 
 Command:
 
@@ -48,6 +59,8 @@ spec/hledger/show.sh spec/hledger/probes/directive-commodity-format.journal
 spec/hledger/show.sh spec/hledger/probes/directive-default-commodity.journal
 spec/hledger/show.sh spec/hledger/probes/directive-precedence.journal
 spec/hledger/show.sh spec/hledger/probes/directive-scope-a.journal spec/hledger/probes/directive-scope-b.journal
+spec/hledger/show.sh spec/hledger/probes/directive-commodity-cleared.journal
+spec/hledger/show.sh spec/hledger/probes/directive-commodity-format-block.journal
 hledger --no-conf -f spec/hledger/probes/directive-commodity-needs-mark.journal print -O json
 spec/hledger/probe-verdicts.sh spec/hledger/probes/directive-commodity-format-glued.journal \
   spec/hledger/probes/directive-commodity-format-word.journal
@@ -86,6 +99,29 @@ directive-scope-a + directive-scope-b:
 
 ```text
 {"date":"2026-01-01","status":"Unmarked","code":"","description":"nothing from the other file applies","comment":"","line":1,"postings":[{"account":"a","type":"RegularPosting","comment":"","amounts":[["",1000,3]]},{"account":"b","type":"RegularPosting","comment":"","amounts":[["",-1000,3]]}]}
+```
+
+directive-commodity-cleared (each line's `a` posting; `b` is its opposite):
+
+```text
+2026-01-01 ["EUR",125,0]
+2026-01-02 ["EUR",125,1]
+2026-01-03 ["EUR",125,0]
+2026-01-04 ["EUR",125,1]
+2026-01-05 ["EUR",125,0]
+2026-01-06 ["",125,1]
+2026-01-07 ["EUR",125,0]
+2026-01-08 ["EUR",125,0]
+2026-01-09 ["EUR",125,0]
+```
+
+directive-commodity-format-block (each line's `a` posting):
+
+```text
+2026-01-01 ["EUR",125,1]
+2026-01-02 ["EUR",125,0]
+2026-01-03 ["EUR",125,0]
+2026-01-04 ["USD",125,1]
 ```
 
 directive-commodity-needs-mark:
