@@ -69,6 +69,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | a blank line, or a line of blanks, ends a transaction | supported | `comments-blank-ends-transaction`, `comments-spaces-only-line-ends-transaction`, `blank-unicode-line-ends-transaction` |
 | a line of blanks inside the block of `account`, `payee`, `tag`, `commodity` or `python` | supported | `blank-line-in-directive-block`, `blank-line-last-in-block`, `blank-line-empty-crlf-ends-block` |
 | BOM, CRLF, no final newline, a last line of blanks | supported | `bom`, `crlf`, `no-final-newline`, `spaces-only-last-line-with-newline`, `spaces-only-last-line-no-newline` |
+| a last line that needs its newline (`comment` block, `apply account`, `end tag`, some with trailing blanks), a final carriage return in a symbol | supported (refused like hledger) | `last-line-*` ([source lines](source-lines.md#a-last-line-with-no-newline)) |
 | an empty file | supported | `empty` |
 | a carriage return inside a line | unsupported | `refused/control-character-in-line`, `refused/control-character-line-ends` |
 | several files read together | supported | `order-file-a` with `order-file-b`, `assert-file-a` with `assert-file-b` |

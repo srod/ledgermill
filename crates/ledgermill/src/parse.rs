@@ -16,7 +16,7 @@ use crate::diagnostic::{Diagnostic, Ignored, issue_finding};
 use crate::exact::{Exact, ExactPosting};
 use crate::flat;
 use crate::include::{self, Failure, Resolved, Target};
-use crate::lines::{Item, Lines, split_directive};
+use crate::lines::{Item, Lines, has_stray_return, split_directive};
 use crate::model::{
     Amount, Cost, Finding, FlatPosting, Lot, Posting, PostingKind, Quantity, Source, SourceFile,
     Status, Transaction,
@@ -441,6 +441,34 @@ fn is_lone_star(content: &str) -> bool {
         .is_some_and(|rest| trim_blank(rest).is_empty())
 }
 
+/// Whether the reference tool refuses this directive line when no newline ends it
+/// (spec/hledger/source-lines.md). A line it refuses either way may be answered either way.
+fn needs_newline(line: &str) -> bool {
+    let (word, rest) = split_directive(line);
+    // Some directives stop at their last word and take blanks only before a newline or a
+    // comment.
+    let blanks_last = || line.ends_with(is_blank) && !line.contains([';', '#', '*']);
+    let name = rest.trim_start_matches(is_blank);
+    match word {
+        "apply" if name.starts_with("account") => true,
+        "apply" => name.starts_with("year") && blanks_last(),
+        "end" if name.starts_with("aliases") => blanks_last(),
+        "end" if name.starts_with("tag") => true,
+        "end" => name.strip_prefix("apply").is_some_and(|after| {
+            let after = after.trim_start_matches(is_blank);
+            if after.starts_with("tag") {
+                !rest.starts_with(" apply tag")
+            } else {
+                after.starts_with("account") && blanks_last()
+            }
+        }),
+        _ => {
+            let year = word.strip_prefix('Y').or_else(|| word.strip_prefix("year"));
+            year.is_some_and(|glued| glued.chars().all(|c| c.is_ascii_digit())) && blanks_last()
+        }
+    }
+}
+
 impl<'a> TreeParser<'_, 'a> {
     fn run(mut self, refused: Option<Unsupported>) {
         let mut stack = Vec::new();
@@ -543,18 +571,15 @@ impl<'a> TreeParser<'_, 'a> {
         if let Item::Line { line, text } = item {
             return self.line(state, line, text);
         }
-        // Everything else is a directive or a comment at column 0, which ends what is open.
-        // A last line of blanks with no newline is an error unless a directive's block takes it.
-        if let Item::Cut { .. } = item
-            && matches!(&state, State::InDirective(body) if body.takes_lines())
-        {
-            self.finish(state);
-            return State::Top;
+        if let Item::Cut { line, text } = item {
+            self.unended_line(&state, line, text);
+            return state;
         }
+        // Everything else is a directive or a comment at column 0, which ends what is open.
         self.finish(state);
         let after_directive = State::InDirective(DirectiveBody::Plain);
         match item {
-            Item::Line { .. } | Item::CommentBlock => State::Top,
+            Item::Line { .. } | Item::Cut { .. } | Item::CommentBlock => State::Top,
             Item::Include { .. } => after_directive,
             Item::EndCommentJunk { line } => {
                 let problem = Problem::Invalid("Unexpected text after end comment.");
@@ -571,11 +596,25 @@ impl<'a> TreeParser<'_, 'a> {
                 self.report(line, None, Problem::Invalid("An alias needs `=`."), None);
                 after_directive
             }
-            Item::Cut { line } => {
-                let problem = Problem::Invalid("The file ends inside a line.");
-                self.report(line, None, problem, None);
-                State::Top
+        }
+    }
+
+    /// The last line, which no newline follows: see [`Item::Cut`].
+    fn unended_line(&mut self, state: &State, line: u32, text: Option<&str>) {
+        let refused = match text {
+            None => true,
+            // A line of blanks, which a directive's open block takes.
+            Some(text) if trim_blank(text).is_empty() => {
+                !matches!(state, State::InDirective(body) if body.takes_lines())
             }
+            Some(text) => needs_newline(text),
+        };
+        // A line already refused for what it says is not reported again.
+        let reported = (self.load.out.findings.last())
+            .is_some_and(|(file, found)| *file == self.current && found.line == line);
+        if refused && !reported {
+            let problem = Problem::Invalid("The file ends inside a line.");
+            self.report(line, None, problem, None);
         }
     }
 
@@ -715,7 +754,7 @@ impl<'a> TreeParser<'_, 'a> {
             return self.indented(state, line_no, line);
         }
         self.finish(state);
-        if line.contains('\r') {
+        if has_stray_return(&self.file().content, line) {
             self.report(
                 line_no,
                 None,
@@ -1005,10 +1044,15 @@ impl<'a> TreeParser<'_, 'a> {
                 }
                 return plain;
             }
-            // None of these reads what follows its words; `year` and `fixed`, unlike `tag`,
-            // want those words apart by single spaces.
-            let literal = rest.starts_with(" apply year") || rest.starts_with(" apply fixed");
-            if literal || word.starts_with("tag") {
+            // With single spaces, none of these three reads what follows its words. Apart by
+            // other blanks, only `tag` is known, and nothing may follow it.
+            let literal = [" apply year", " apply fixed", " apply tag"]
+                .iter()
+                .any(|words| rest.starts_with(words));
+            let bare_tag = word
+                .strip_prefix("tag")
+                .is_some_and(|after| trim_blank(after).is_empty());
+            if literal || bare_tag {
                 return plain;
             }
         }
@@ -1228,7 +1272,7 @@ impl<'a> TreeParser<'_, 'a> {
 
     fn indented(&mut self, state: State, line_no: u32, line: &str) -> State {
         let content = line.trim_start_matches(is_blank);
-        if line.contains('\r') {
+        if has_stray_return(&self.file().content, line) {
             self.report(
                 line_no,
                 None,
