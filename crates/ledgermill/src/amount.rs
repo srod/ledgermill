@@ -1,7 +1,7 @@
 //! Amounts as journals write them: a number with an optional commodity symbol on either side,
 //! signs, quotes. See `spec/hledger/amount-forms.md` and `spec/hledger/numbers.md`.
 
-use crate::chars::is_symbol_char;
+use crate::chars::{is_blank, is_symbol_char, trim_blank};
 use crate::cursor::Cursor;
 use crate::decimal::Decimal;
 use crate::number::{Mark, read_number};
@@ -38,14 +38,55 @@ impl Styles {
         }
     }
 
-    /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
-    /// written, whatever `D` then gives it): a `decimal-mark` directive, else a `commodity`
-    /// directive for that commodity, else a `D` directive.
-    fn mark_for(&self, commodity: &str) -> Option<Mark> {
-        self.decimal_mark
-            .or_else(|| self.commodity_marks.get(commodity).copied())
-            .or_else(|| self.default_commodity.as_ref().and_then(|(_, mark)| *mark))
+    /// Styles that read every amount with `mark`.
+    pub(crate) fn with_decimal_mark(mark: Option<Mark>) -> Self {
+        Self {
+            decimal_mark: mark,
+            ..Self::default()
+        }
     }
+
+    /// The mark of `D`'s sample.
+    pub(crate) fn default_mark(&self) -> Option<Mark> {
+        self.default_commodity.as_ref().and_then(|(_, mark)| *mark)
+    }
+
+    /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
+    /// written, whatever `D` then gives it).
+    fn mark_for(&self, commodity: &str) -> Option<Mark> {
+        let declared = self.commodity_marks.get(commodity).copied();
+        precedence(self.decimal_mark, declared, self.default_mark())
+    }
+}
+
+/// A `decimal-mark` directive, else a `commodity` directive for the commodity, else `D`.
+pub(crate) fn precedence(
+    decimal: Option<Mark>,
+    commodity: Option<Mark>,
+    default: Option<Mark>,
+) -> Option<Mark> {
+    decimal.or(commodity).or(default)
+}
+
+/// The sample amount of a `commodity`, `format` or `D` line: its commodity, mark and places. It is
+/// read like any amount, so the marks in `styles` decide a lone `.`/`,`; it must end up with a
+/// decimal mark.
+pub(crate) fn sample_mark(
+    styles: &Styles,
+    text: &str,
+    trailing_ok: bool,
+) -> Parsed<(String, Option<Mark>, u32)> {
+    let mut cur = Cursor::new(text);
+    cur.take_while(is_blank);
+    let amount = read_amount(&mut cur, styles, Default::Ignore)?;
+    if amount.mark.is_none() {
+        return invalid("A commodity directive's number needs a decimal mark.");
+    }
+    let after = trim_blank(cur.rest());
+    if !(trailing_ok || after.is_empty() || after.starts_with(';')) {
+        return invalid("Unexpected text after the amount.");
+    }
+    Ok((amount.commodity, amount.mark, amount.quantity.places()))
 }
 
 /// An amount as read: its commodity and exact quantity, and the decimal mark it used.

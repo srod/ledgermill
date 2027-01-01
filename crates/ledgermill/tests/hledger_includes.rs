@@ -1205,6 +1205,128 @@ fn a_commodity_directive_without_a_sample_clears_the_mark_across_files() {
     );
 }
 
+/// `main` with `c.journal` holding `child`, and what else is given.
+fn with_child(main: &str, child: &str, others: &[(&str, &str)]) -> Ledger {
+    let mut files = vec![("main.journal", main), ("c.journal", child)];
+    files.extend_from_slice(others);
+    set(&files)
+}
+
+const TWICE: &str = "include c.journal\ncommodity 1.000,00 EUR\ninclude c.journal\n";
+const REFUSED_AT_1: [&str; 1] = ["c.journal:1 parse-error"];
+
+#[test]
+fn a_sample_is_read_again_with_the_marks_in_force_when_its_file_is_included_again() {
+    let inline = "commodity 1000.00 EUR\n";
+    assert_eq!(found(&with_child(TWICE, inline, &[])), REFUSED_AT_1);
+    let format = "commodity EUR\n  format 1000.00 EUR\n";
+    assert_eq!(
+        found(&with_child(TWICE, format, &[])),
+        ["c.journal:2 parse-error"]
+    );
+    assert_eq!(
+        found(&with_child(TWICE, "D 1000.00 EUR\n", &[])),
+        REFUSED_AT_1
+    );
+    // `decimal-mark` and the parent's `D` are as much in force.
+    for between in ["decimal-mark ,\n", "D 1.000,00 USD\n"] {
+        let main = format!("include c.journal\n{between}include c.journal\n");
+        let ledger = with_child(&main, "D 1000.00 EUR\n", &[]);
+        assert_eq!(found(&ledger), REFUSED_AT_1, "{between}");
+    }
+    // Two separators, and a mark that agrees, are read as before.
+    let grouped = "commodity 1,000.00 EUR\n";
+    assert_eq!(found(&with_child(TWICE, grouped, &[])), NONE);
+    let same = "include c.journal\ncommodity 1,000.00 EUR\ninclude c.journal\n";
+    assert_eq!(found(&with_child(same, inline, &[])), NONE);
+}
+
+#[test]
+fn the_lines_of_a_file_read_again_change_the_marks_for_its_next_sample() {
+    let twice = "include c.journal\ninclude c.journal\n";
+    // Its own first line clears the comma before the sample is read.
+    let cleared = "commodity EUR\ncommodity 1000.00 EUR\n";
+    assert_eq!(found(&with_child(TWICE, cleared, &[])), NONE);
+    // Its own last line leaves the comma for the first one, the second time.
+    let two = "commodity 1000.00 EUR\ncommodity 1.000,00 EUR\n";
+    assert_eq!(found(&with_child(twice, two, &[])), REFUSED_AT_1);
+    // `decimal-mark` of the file hides what the parent holds, and ends with it.
+    let pointed = "decimal-mark .\ncommodity 1000.00 EUR\n";
+    assert_eq!(found(&with_child(TWICE, pointed, &[])), NONE);
+    // Its `D` does not: the commodity mark left by the first reading comes first.
+    let defaulted = "D 1.000,00 USD\ncommodity 1000.00 EUR\n";
+    assert_eq!(
+        found(&with_child(twice, defaulted, &[])),
+        ["c.journal:2 parse-error"]
+    );
+}
+
+#[test]
+fn a_file_included_again_through_another_file_has_its_samples_read_again() {
+    let child = "commodity 1000.00 EUR\n";
+    let inner = ("d.journal", "include c.journal\n");
+    let nested = "include d.journal\ncommodity 1.000,00 EUR\ninclude d.journal\n";
+    assert_eq!(found(&with_child(nested, child, &[inner])), REFUSED_AT_1);
+    let siblings = "include d.journal\ninclude e.journal\n";
+    let e = ("e.journal", "commodity 1.000,00 EUR\ninclude c.journal\n");
+    assert_eq!(
+        found(&with_child(siblings, child, &[inner, e])),
+        REFUSED_AT_1
+    );
+    // The sample stands in the middle file, after the include that changes the marks.
+    let middle = ("d.journal", "include c.journal\ncommodity 1000.00 EUR\n");
+    let ledger = with_child(nested, "commodity EUR\n", &[middle]);
+    assert_eq!(found(&ledger), NONE);
+}
+
+#[test]
+fn a_start_that_names_a_file_of_an_earlier_start_reads_its_samples_with_its_own_marks() {
+    let shared = ("c.journal", "commodity 1000.00 EUR\n");
+    let ledger = set(&[
+        ("a.journal", "include c.journal\n"),
+        ("b.journal", "commodity 1.000,00 EUR\ninclude c.journal\n"),
+        shared,
+    ]);
+    assert_eq!(found(&ledger), REFUSED_AT_1);
+    // The marks of the first start do not reach the second.
+    let ledger = set(&[
+        ("a.journal", "commodity 1,000.00 EUR\ninclude c.journal\n"),
+        ("b.journal", "include c.journal\n"),
+        shared,
+    ]);
+    assert_eq!(found(&ledger), NONE);
+}
+
+#[test]
+fn a_sample_refused_on_a_repeated_include_is_reported_once() {
+    let main = format!("{TWICE}include c.journal\n");
+    let ledger = with_child(&main, "commodity 1000.00 EUR\n", &[]);
+    assert_eq!(found(&ledger), REFUSED_AT_1);
+}
+
+#[test]
+fn files_that_include_each_other_many_times_are_judged_at_once() {
+    // f0 includes f1 twice, f1 includes f2 twice, and so on: 2^40 readings.
+    let levels = 40;
+    for sample in ["", "commodity 1000.00 EUR\n", "D 1000.00 EUR\n"] {
+        let files: Vec<(String, String)> = (0..=levels)
+            .map(|i| {
+                let content = if i < levels {
+                    format!("include f{}.journal\n", i + 1).repeat(2)
+                } else {
+                    sample.to_string()
+                };
+                (format!("f{i}.journal"), content)
+            })
+            .collect();
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(n, c)| (n.as_str(), c.as_str()))
+            .collect();
+        assert_eq!(found(&set(&files)), NONE, "{sample}");
+    }
+}
+
 #[test]
 fn default_commodity_and_decimal_mark_of_a_child_do_not_stay() {
     let ledger = probe_set(

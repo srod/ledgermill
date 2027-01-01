@@ -126,6 +126,11 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
 - Reading a file again applies its commodity marks again. A skipped second visit, in the same tree
   or from a later start, must therefore still apply that subtree's marks and declarations at that
   point, without adding its transactions or prices twice.
+- Reading a file again also reads each of its number samples again (`commodity`, `format`, `D`),
+  with the marks in force at that moment. A sample left without a decimal mark is `parse-error` on
+  its own line in the child, as in [hledger](hledger/includes.md#samples-of-a-file-read-again).
+  Each such line is reported once, however often the file is named.
+- The other numbers of a file read again (postings, `P` lines) are not judged again.
 - Balances, assertions and assignments run over the whole tree by posting date, ties in include
   traversal order. `P` lines are kept in traversal order.
 - An alias without `=`, a `comment` block and an `apply account` block end with their file.

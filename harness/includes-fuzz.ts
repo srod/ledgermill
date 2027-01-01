@@ -131,7 +131,8 @@ export function treeGenerator(seed: number) {
           return [{ kind: "text", lines: [`Y ${pick(["2026", "2027"])}`] }];
         case 1:
           shapes.add("D");
-          return [{ kind: "text", lines: [`D ${pick(["1.000,00 EUR", "1,000.00 USD", "1.00 XX"])}`] }];
+          // Two separators in each: a second reading never refuses them, which the control tree could not show.
+          return [{ kind: "text", lines: [`D ${pick(["1.000,00 EUR", "1,000.00 USD", "1,000.00 XX"])}`] }];
         case 2:
           shapes.add("decimal-mark");
           return [{ kind: "text", lines: [`decimal-mark ${pick([".", ","])}`] }];

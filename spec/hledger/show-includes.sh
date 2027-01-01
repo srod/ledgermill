@@ -153,6 +153,14 @@ show 'marks: sample read with the inherited mark' "$marks" sample.journal 'Pleas
 report 'marks: two -f files that both include the mark' "$marks" -f start-a.journal -f start-b.journal \
   print -x
 report 'marks: a later -f file' "$marks" -f up.journal -f plain.journal print -x
+for form in inline format default decimal-mark own nested sibling; do
+  show "marks: sample read again, $form" "$marks" "twice-$form.journal" 'Please include a decimal point'
+done
+report 'marks: sample read again after the child cleared the mark' "$marks" -f twice-cleared.journal print
+show 'marks: a later -f file reads the sample again' "$marks" start-resample.journal \
+  'Please include a decimal point' -f resample-other.journal
+report 'marks: an earlier -f file leaves no mark' "$marks" \
+  -f start-pointed.journal -f start-resample.journal print
 
 types="$probes/account-types"
 for form in later-line from-child to-child siblings default-names; do

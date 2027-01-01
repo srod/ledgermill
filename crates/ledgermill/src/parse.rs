@@ -6,7 +6,7 @@
 //! read yet. A transaction with any such line is dropped, never half-reported.
 
 use crate::alias::{Alias, AliasMark, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
-use crate::amount::{Default, Styles, read_amount, read_symbol};
+use crate::amount::{Default, Styles, read_amount, read_symbol, sample_mark};
 use crate::balance::Draft;
 use crate::chars::{find_double_blank, is_blank, is_blank_line, trim_blank};
 use crate::cost;
@@ -26,6 +26,7 @@ use crate::period::{self, Verdict};
 use crate::posting::{CostKind, Mode, WrittenAmount, parse_posting};
 use crate::prices::Price;
 use crate::problem::{Parsed, Problem, Unsupported, invalid};
+use crate::repeat::{Effect, Refused, Repeats};
 use crate::tags::{check_posting_comment, posting_date, tags};
 use crate::walk::{self, Assertion, PostingInfo, Tx};
 use foldhash::{HashMap, HashSet, HashSetExt};
@@ -297,18 +298,6 @@ struct Inherited {
     parents: ParentsMark,
 }
 
-/// Something a file declares that holds outside it, to be applied again when a directive names
-/// a file that was already read.
-enum Effect {
-    /// A `commodity` directive's decimal mark; `None` when it gives none, which clears an
-    /// earlier one.
-    Mark(String, Option<Mark>),
-    /// An account declared as a conversion account.
-    Conversion(Rc<str>),
-    /// The effects of another file, read from here.
-    Included(usize),
-}
-
 /// How far the reading of a file has got.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Read {
@@ -355,10 +344,10 @@ struct Load<'a> {
     directives: HashMap<(usize, u32), Resolved>,
     out: &'a mut Output,
     read: Vec<Read>,
-    /// Per file, what it declared when it was read.
-    effects: Vec<Vec<Effect>>,
-    /// What applying effects again may still cost.
-    replay_budget: usize,
+    /// What each file does when a directive names it again.
+    repeats: Repeats<'a>,
+    /// `(file, line)` of the samples refused on a repeated reading, each reported once.
+    refused_samples: HashSet<(usize, u32)>,
     /// `(file, start of its tree)` for the files read through an `include`.
     children: Vec<(usize, usize)>,
 }
@@ -374,6 +363,8 @@ struct TreeParser<'l, 'a> {
     done: Vec<TxDraft>,
     /// Findings reported while reading lines: the tree was not read completely if there are any.
     reported: usize,
+    /// A repeated reading has refused a sample: hledger reads no further.
+    sample_refused: bool,
 }
 
 /// A file being read. The frames are a stack of our own: include depth must not be call depth,
@@ -401,8 +392,11 @@ pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize
         directives,
         out,
         read: vec![Read::No; files.len()],
-        effects: files.iter().map(|_| Vec::new()).collect(),
-        replay_budget: crate::alias::work_budget(files.iter().map(|f| f.content.len()).sum()),
+        repeats: Repeats::new(
+            files.len(),
+            crate::alias::work_budget(files.iter().map(|f| f.content.len()).sum()),
+        ),
+        refused_samples: HashSet::new(),
         children: Vec::new(),
     };
     for entry in entries {
@@ -415,6 +409,7 @@ pub(crate) fn parse_files(files: &[&SourceFile], out: &mut Output) -> Vec<(usize
                 st: TreeState::default(),
                 done: Vec::new(),
                 reported: 0,
+                sample_refused: false,
             }
             .run(entry.refused);
         }
@@ -493,7 +488,7 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     /// Reads the current file up to the next file it includes that has to be read, if any.
-    fn advance(&mut self, frame: &mut Frame) -> Option<usize> {
+    fn advance(&mut self, frame: &mut Frame<'a>) -> Option<usize> {
         // Kept out of the frame while lines are read, which is faster.
         let mut state = std::mem::replace(&mut frame.state, State::Top);
         let child = 'read: loop {
@@ -541,7 +536,7 @@ impl<'a> TreeParser<'_, 'a> {
         }
         if let Some(parent) = parent {
             self.current = parent;
-            self.record_include(frame.file);
+            self.load.repeats.record_include(parent, frame.file);
         }
     }
 
@@ -567,7 +562,7 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     /// One item of the current file.
-    fn item(&mut self, state: State, item: Item) -> State {
+    fn item(&mut self, state: State, item: Item<'a>) -> State {
         if let Item::Line { line, text } = item {
             return self.line(state, line, text);
         }
@@ -656,68 +651,58 @@ impl<'a> TreeParser<'_, 'a> {
             // Open files were taken out when the directive was read.
             Read::Open => {}
             Read::Done => {
-                if let Err(problem) = self.replay(file) {
-                    self.report(line_no, None, problem, None);
-                }
-                self.record_include(file);
+                self.read_again(line_no, file);
+                self.load.repeats.record_include(self.current, file);
             }
         }
         None
     }
 
-    /// Notes that what `file` declares is also declared by the current file.
-    fn record_include(&mut self, file: usize) {
-        if !self.load.effects[file].is_empty() {
-            self.load.effects[self.current].push(Effect::Included(file));
+    /// What reading `file` once more does, without its transactions and prices.
+    fn read_again(&mut self, line_no: u32, file: usize) {
+        let judge = !self.sample_refused;
+        let (summary, refused) = match (self.load.repeats).read_again(file, &self.st.styles, judge)
+        {
+            Ok(again) => again,
+            Err(problem) => {
+                self.report(line_no, None, problem, None);
+                return;
+            }
+        };
+        for (commodity, mark) in summary.marks() {
+            self.st
+                .styles
+                .set_commodity_mark(commodity.to_string(), mark);
         }
-    }
-
-    /// Applies what `file` declared when it was read, without reading it again.
-    fn replay(&mut self, file: usize) -> Parsed<()> {
-        let Load {
-            effects,
-            replay_budget,
-            ..
-        } = &mut *self.load;
-        // Backwards, so that the last mark of a commodity is met first and the earlier ones,
-        // like a file met again, have nothing to add.
-        let mut seen = HashSet::new();
-        seen.insert(file);
-        let mut marked: HashSet<&str> = HashSet::new();
-        let mut stack = vec![effects[file].iter().rev()];
-        while let Some(rest) = stack.last_mut() {
-            let Some(effect) = rest.next() else {
-                stack.pop();
-                continue;
-            };
-            let cost = match effect {
-                Effect::Mark(name, _) => name.len(),
-                Effect::Conversion(name) => name.len(),
-                Effect::Included(_) => 0,
-            };
-            charge(replay_budget, cost + 1, Unsupported::INCLUDE_LIMIT)?;
-            match effect {
-                Effect::Mark(commodity, mark) => {
-                    if marked.insert(commodity) {
-                        self.st.styles.set_commodity_mark(commodity.clone(), *mark);
-                    }
-                }
-                Effect::Conversion(account) => {
-                    self.st.conversion_accounts.insert(Rc::clone(account));
-                }
-                Effect::Included(other) => {
-                    if seen.insert(*other) {
-                        stack.push(effects[*other].iter().rev());
-                    }
-                }
+        for account in summary.conversions() {
+            self.st.conversion_accounts.insert(Rc::clone(account));
+        }
+        if let Some(Refused {
+            file,
+            line,
+            problem,
+        }) = refused
+        {
+            self.sample_refused = true;
+            // The tree was not read completely, also when an earlier tree reported the place.
+            self.reported += 1;
+            if self.load.refused_samples.insert((file, line)) {
+                let diagnostic = Diagnostic::from_problem(problem, None);
+                let finding = diagnostic.at(&self.load.files[file].name, line, None);
+                self.load.out.findings.push((file, finding));
             }
         }
-        Ok(())
     }
 
-    fn declare_mark(&mut self, commodity: String, mark: Option<Mark>) {
-        self.load.effects[self.current].push(Effect::Mark(commodity.clone(), mark));
-        self.st.styles.set_commodity_mark(commodity, mark);
+    fn record(&mut self, effect: Effect<'a>) {
+        self.load.repeats.record(self.current, effect);
+    }
+
+    fn declare_mark(&mut self, commodity: Rc<str>, mark: Option<Mark>) {
+        self.st
+            .styles
+            .set_commodity_mark(commodity.to_string(), mark);
+        self.record(Effect::Mark(commodity, mark));
     }
 
     fn refuse(&mut self, line_no: u32, column: Option<u32>, diagnostic: Diagnostic) {
@@ -730,7 +715,7 @@ impl<'a> TreeParser<'_, 'a> {
         self.refuse(line_no, column, Diagnostic::from_problem(problem, text));
     }
 
-    fn line(&mut self, mut state: State, line_no: u32, line: &str) -> State {
+    fn line(&mut self, mut state: State, line_no: u32, line: &'a str) -> State {
         // Blank line: ends a transaction or a rule. A directive's block ends only at an empty
         // one, and a python block not even there.
         if is_blank_line(line) {
@@ -898,7 +883,7 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     /// A column-0 line that is not a transaction or a comment, nor what [`Lines`] takes itself.
-    fn directive(&mut self, line_no: u32, line: &str) -> Parsed<DirectiveBody> {
+    fn directive(&mut self, line_no: u32, line: &'a str) -> Parsed<DirectiveBody> {
         // A line that starts with two dashes is read and dropped, whatever follows.
         if line.starts_with("--") {
             return Ok(DirectiveBody::Plain);
@@ -911,16 +896,19 @@ impl<'a> TreeParser<'_, 'a> {
             w if w.starts_with('P') && w[1..].starts_with(|c: char| c.is_ascii_digit()) => {
                 self.price_line(line_no, &line[1..])
             }
-            "D" => self.default_commodity(rest).map(|()| DirectiveBody::Plain),
+            "D" => self
+                .default_commodity(line_no, rest)
+                .map(|()| DirectiveBody::Plain),
             "decimal-mark" => {
                 let mark = arg.chars().next().and_then(Mark::of);
                 let Some(mark) = mark else {
                     return invalid("decimal-mark takes `.` or `,`.");
                 };
                 self.st.styles.decimal_mark = Some(mark);
+                self.record(Effect::DecimalMark(mark));
                 plain
             }
-            "commodity" => self.commodity(rest),
+            "commodity" => self.commodity(line_no, rest),
             "account" => self.account(rest),
             "alias" => self.alias(rest),
             "end" => self.end(rest),
@@ -1144,32 +1132,37 @@ impl<'a> TreeParser<'_, 'a> {
         })
     }
 
-    /// The sample amount of a `commodity` or `D` directive. It is read like any amount, so the
-    /// marks already in force decide a lone `.`/`,`; it must end up with a decimal mark.
-    fn sample_mark(&self, text: &str, trailing_ok: bool) -> Parsed<(String, Option<Mark>, u32)> {
-        let mut cur = Cursor::new(text);
-        cur.take_while(is_blank);
-        let amount = read_amount(&mut cur, &self.st.styles, Default::Ignore)?;
-        if amount.mark.is_none() {
-            return invalid("A commodity directive's number needs a decimal mark.");
-        }
-        let after = trim_blank(cur.rest());
-        if !(trailing_ok || after.is_empty() || after.starts_with(';')) {
-            return invalid("Unexpected text after the amount.");
-        }
-        Ok((amount.commodity, amount.mark, amount.quantity.places()))
+    /// [`sample_mark`] with the marks in force, noted for when the file is read again.
+    fn sample(
+        &mut self,
+        line: u32,
+        text: &'a str,
+        trailing_ok: bool,
+    ) -> Parsed<(Rc<str>, Option<Mark>, u32)> {
+        let (commodity, mark, places) = sample_mark(&self.st.styles, text, trailing_ok)?;
+        let commodity: Rc<str> = commodity.into();
+        self.record(Effect::Sample {
+            commodity: Rc::clone(&commodity),
+            line,
+            text,
+            trailing_ok,
+        });
+        Ok((commodity, mark, places))
     }
 
-    fn default_commodity(&mut self, rest: &str) -> Parsed<()> {
+    fn default_commodity(&mut self, line_no: u32, rest: &'a str) -> Parsed<()> {
         let text = rest.split(';').next().unwrap_or("");
         // Text after the amount is not read.
-        let (commodity, mark, places) = self.sample_mark(text, true)?;
-        self.st.styles.default_commodity = Some((commodity.into(), mark));
+        let (commodity, mark, places) = self.sample(line_no, text, true)?;
+        self.st.styles.default_commodity = Some((commodity, mark));
         self.st.styles.default_places = places;
+        if let Some(mark) = mark {
+            self.record(Effect::DefaultMark(mark));
+        }
         Ok(())
     }
 
-    fn commodity(&mut self, rest: &str) -> Parsed<DirectiveBody> {
+    fn commodity(&mut self, line_no: u32, rest: &'a str) -> Parsed<DirectiveBody> {
         let text = rest.split(';').next().unwrap_or("");
         let arg = trim_blank(text);
         if arg.is_empty() {
@@ -1186,7 +1179,7 @@ impl<'a> TreeParser<'_, 'a> {
             }
         };
         if starts_number || quoted_then_number {
-            let (commodity, mark, _) = self.sample_mark(arg, false)?;
+            let (commodity, mark, _) = self.sample(line_no, arg, false)?;
             self.declare_mark(commodity, mark);
             return Ok(DirectiveBody::Plain);
         }
@@ -1237,7 +1230,7 @@ impl<'a> TreeParser<'_, 'a> {
                 Some(name) => Rc::clone(name),
                 None => Rc::from(account),
             };
-            self.load.effects[self.current].push(Effect::Conversion(Rc::clone(&name)));
+            self.record(Effect::Conversion(Rc::clone(&name)));
             self.st.conversion_accounts.insert(name);
         }
         Ok(true)
@@ -1270,7 +1263,7 @@ impl<'a> TreeParser<'_, 'a> {
         Ok(full)
     }
 
-    fn indented(&mut self, state: State, line_no: u32, line: &str) -> State {
+    fn indented(&mut self, state: State, line_no: u32, line: &'a str) -> State {
         let content = line.trim_start_matches(is_blank);
         if has_stray_return(&self.file().content, line) {
             self.report(
@@ -1325,7 +1318,7 @@ impl<'a> TreeParser<'_, 'a> {
         }
     }
 
-    fn directive_line(&mut self, mut body: DirectiveBody, line_no: u32, content: &str) -> State {
+    fn directive_line(&mut self, mut body: DirectiveBody, line_no: u32, content: &'a str) -> State {
         if let Some(comment) = content.strip_prefix(';') {
             if let DirectiveBody::Account(open) = &mut body
                 && let Some(name) = open
@@ -1346,12 +1339,12 @@ impl<'a> TreeParser<'_, 'a> {
             (&mut body, content.strip_prefix("format"))
         {
             let sample = if format.starts_with(is_blank) {
-                self.sample_mark(format, false)
+                self.sample(line_no, format, false)
             } else {
                 invalid("A blank was expected after format.")
             };
             match sample {
-                Ok((commodity, given, _)) if commodity == *symbol => *mark = given,
+                Ok((commodity, given, _)) if *commodity == **symbol => *mark = given,
                 Ok(_) => self.report(
                     line_no,
                     None,
@@ -1459,7 +1452,7 @@ impl<'a> TreeParser<'_, 'a> {
         match state {
             State::InTransaction(tx) if !tx.refused => self.done.push(tx),
             State::InDirective(DirectiveBody::Commodity { symbol, mark }) => {
-                self.declare_mark(symbol, mark);
+                self.declare_mark(symbol.into(), mark);
             }
             _ => {}
         }
