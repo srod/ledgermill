@@ -1,0 +1,21 @@
+account a
+ 
+  ; c
+	
+  note
+payee P
+ 
+  note
+tag t
+
+  note
+commodity EUR
+ 
+  format 1.000,00 EUR
+python
+　
+  code
+
+2026-01-01 t
+  a  12.5 EUR
+  b

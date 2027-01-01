@@ -1,0 +1,9 @@
+tag t ; c
+end	apply tag
+end apply tag
+~ every2 weeks
+  a  1
+  b
+~ from 2026 to 2027
+  a  1
+  b

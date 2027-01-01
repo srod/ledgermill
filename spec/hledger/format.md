@@ -8,7 +8,8 @@ then states the rules the formatter follows.
 
 ## Rule: what hledger reads the same
 
-- **Indent**: a posting indented by 1 space, 4 spaces or a tab is the same posting.
+- **Indent**: a posting indented by 1 space, 4 spaces, a tab or any other
+  [blank](blank-lines.md) is the same posting.
 - **Separator between account and amount**: two spaces, many spaces, two tabs, or a space and a tab
   all end the account and give the same amount. **A lone tab is not a separator**: it is part of the
   account name (`expenses:food<TAB>12.50 EUR` is an account of that name, and the amount is

@@ -15,6 +15,25 @@ pub(crate) fn trim_blank(text: &str) -> &str {
     text.trim_matches(is_blank)
 }
 
+/// A line of only blanks, or of nothing. A carriage return inside it is not one of them: such a
+/// line is refused.
+pub(crate) fn is_blank_line(line: &str) -> bool {
+    line.chars().all(|c| c != '\r' && is_blank(c))
+}
+
+/// Byte offset of the first of two blanks in a row (blanks may be several bytes long).
+pub(crate) fn find_double_blank(text: &str) -> Option<usize> {
+    let mut previous: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        match (is_blank(c), previous) {
+            (true, Some(start)) => return Some(start),
+            (true, None) => previous = Some(i),
+            (false, _) => previous = None,
+        }
+    }
+    None
+}
+
 /// Characters an unquoted commodity symbol is made of. Digits end it, as do a few characters
 /// that mean something around an amount, and only the plain space, tab and newline: a no-break
 /// space or a carriage return becomes part of the symbol.

@@ -9,13 +9,15 @@ Reference: hledger 1.52.4 (`hledger --version`: `hledger 1.52.4, mac-aarch64`), 
   the last line.)
 - Lines end with `\n`. `\r\n` is accepted and changes nothing, including line numbers. The last
   line needs no newline. A byte order mark at the start of a file is ignored.
-- Postings may be indented with spaces (even one), a tab, or a mix.
+- Postings may be indented with spaces (even one), a tab, any other blank, or a mix
+  ([blank lines and blank characters](blank-lines.md)).
 - `sourceName` is the path as hledger resolved it (absolute); ledgermill reports the name it
   was given.
 - An empty file, or one with only comments, gives no transactions and no error.
 
-- **A last line made only of spaces, with no newline after it, is a parse error** ("unexpected end
-  of input"), even after a complete transaction or in a file of one such line. With a newline
+- **A last line made only of blanks, with no newline after it, is a parse error** ("unexpected end
+  of input"), even after a complete transaction or in a file of one such line, but not inside the
+  block of a directive that takes free lines ([blank lines](blank-lines.md)). With a newline
   after it the same line is fine (an ordinary blank line).
 
 A carriage return inside a line (not before its newline) is refused by ledgermill

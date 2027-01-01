@@ -8,7 +8,7 @@ A conversion account is, while the file declares none: `equity:conversion`, `equ
 `equity:trades`, `equity:trading` or a sub-account of one of them, in any case
 (`equity:conversions`, `equity:tradings` are not). Once a file declares an account of type `V`
 or `Conversion` (an `account` directive with a `type:` tag, on its line or an indented comment
-line), only declared accounts and their sub-accounts are conversion accounts in that file. Where the
+line [directly under it](blank-lines.md#the-comment-of-an-account-directive)), only declared accounts and their sub-accounts are conversion accounts in that file. Where the
 declaration stands does not matter: it also covers the transactions above it, and every file of an
 [include tree](includes.md#conversion-accounts).
 

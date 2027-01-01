@@ -26,7 +26,8 @@ with indented lines other than `format`) leaves the commodity with no mark, so `
 again and not 125. Rules 3 and 4 then decide. It clears nothing for other commodities, and
 `decimal-mark` still comes first (`probes/directive-commodity-cleared.journal`, 2026-12-29).
 
-A `commodity` directive with `format` lines takes effect when it ends, with the last of them. Each
+A `commodity` directive with `format` lines takes effect when it ends, with the last of them. A
+line of blanks does not end it ([blank lines](blank-lines.md)). Each
 sample is read with the mark from before the directive, so after `commodity 1.000,00 EUR` the lines
 `commodity EUR` and `format 1000.00 EUR` are an error: the point groups digits there
 (`probes/directive-commodity-format-block.journal`, 2026-12-29).

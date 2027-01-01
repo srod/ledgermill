@@ -2,7 +2,7 @@
 //! as a directive, a `comment` block and an `alias` with no `=`, are decided here and nowhere
 //! else, so the include graph and the parser cannot disagree on which `include` lines exist.
 
-use crate::chars::{is_blank, trim_blank};
+use crate::chars::{is_blank, is_blank_line, trim_blank};
 
 /// What comes next in a journal. `line` numbers start at 1.
 pub(crate) enum Item<'a> {
@@ -19,7 +19,8 @@ pub(crate) enum Item<'a> {
     PlainAlias(Option<(String, String)>),
     /// An `alias` with no `=` anywhere after it; `line` is the last one of the file.
     UnclosedAlias { line: u32 },
-    /// The file ends inside a line of only blanks. Nothing follows.
+    /// The file ends inside a line of only blanks. Nothing follows. Only the parser knows
+    /// whether a directive's block is open, which is where the reference tool takes it.
     Cut { line: u32 },
 }
 
@@ -87,11 +88,7 @@ impl<'a> Iterator for Lines<'a> {
             self.next += 1;
             let line = number(self.next);
             let text = raw.strip_suffix('\r').unwrap_or(raw);
-            // The reference tool fails on a final line of only blanks that has no newline after it.
-            if self.next == self.lines.len()
-                && !raw.is_empty()
-                && text.chars().all(|c| c == ' ' || c == '\t')
-            {
+            if self.next == self.lines.len() && !raw.is_empty() && is_blank_line(text) {
                 return Some(Item::Cut { line });
             }
             if self.in_comment {

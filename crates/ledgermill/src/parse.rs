@@ -8,7 +8,7 @@
 use crate::alias::{Alias, AliasMark, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
 use crate::amount::{Default, Styles, read_amount, read_symbol};
 use crate::balance::Draft;
-use crate::chars::{is_blank, trim_blank};
+use crate::chars::{find_double_blank, is_blank, is_blank_line, trim_blank};
 use crate::cost;
 use crate::cursor::Cursor;
 use crate::date::{Date, YearSource, parse_date};
@@ -122,7 +122,9 @@ struct RuleDraft {
 
 enum DirectiveBody {
     Plain,
-    Account(String),
+    /// An `account` directive. The name is kept while a `type:` tag may still declare it:
+    /// until the first one, or the first line under the directive that is not a `;` comment.
+    Account(Option<String>),
     /// A `commodity` directive with no sample beside the symbol. The mark is what its last
     /// `format` line gives, declared only when the directive ends: hledger reads every sample in
     /// it with the mark from before. With `None` the end clears that one.
@@ -134,6 +136,20 @@ enum DirectiveBody {
     Python,
     /// The lines under `payee` and `tag`: any text, indented.
     Free,
+}
+
+impl DirectiveBody {
+    /// Whether indented text may follow. A line of only blanks then leaves the block open.
+    fn takes_lines(&self) -> bool {
+        !matches!(self, Self::Plain)
+    }
+
+    /// A line that is not a `;` comment: no later one is part of an account's comment.
+    fn end_comment(&mut self) {
+        if let Self::Account(name) = self {
+            *name = None;
+        }
+    }
 }
 
 /// The `apply account` levels in force. The innermost level's account is the whole `prefix`;
@@ -528,6 +544,13 @@ impl<'a> TreeParser<'_, 'a> {
             return self.line(state, line, text);
         }
         // Everything else is a directive or a comment at column 0, which ends what is open.
+        // A last line of blanks with no newline is an error unless a directive's block takes it.
+        if let Item::Cut { .. } = item
+            && matches!(&state, State::InDirective(body) if body.takes_lines())
+        {
+            self.finish(state);
+            return State::Top;
+        }
         self.finish(state);
         let after_directive = State::InDirective(DirectiveBody::Plain);
         match item {
@@ -668,11 +691,17 @@ impl<'a> TreeParser<'_, 'a> {
         self.refuse(line_no, column, Diagnostic::from_problem(problem, text));
     }
 
-    fn line(&mut self, state: State, line_no: u32, line: &str) -> State {
-        // Blank line: ends a transaction or a directive's indented lines (not a python block).
-        if line.chars().all(|c| c == ' ' || c == '\t') {
-            if let State::InDirective(DirectiveBody::Python) = state {
-                return state;
+    fn line(&mut self, mut state: State, line_no: u32, line: &str) -> State {
+        // Blank line: ends a transaction or a rule. A directive's block ends only at an empty
+        // one, and a python block not even there.
+        if is_blank_line(line) {
+            match &mut state {
+                State::InDirective(DirectiveBody::Python) => return state,
+                State::InDirective(body) if body.takes_lines() && !line.is_empty() => {
+                    body.end_comment();
+                    return state;
+                }
+                _ => {}
             }
             self.finish(state);
             return State::Top;
@@ -682,7 +711,7 @@ impl<'a> TreeParser<'_, 'a> {
             self.finish(state);
             return State::Top;
         }
-        if first == ' ' || first == '\t' {
+        if is_blank(first) && first != '\r' {
             return self.indented(state, line_no, line);
         }
         self.finish(state);
@@ -873,9 +902,8 @@ impl<'a> TreeParser<'_, 'a> {
             }
             "tag" => {
                 // One word, then at most a comment.
-                let name = rest.trim_start_matches([' ', '\t']);
-                let after = name.trim_start_matches(|c| c != ' ' && c != '\t');
-                let after = after.trim_start_matches([' ', '\t']);
+                let name = rest.trim_start_matches(is_blank);
+                let after = split_directive(name).1.trim_start_matches(is_blank);
                 if name.is_empty() {
                     return invalid("tag needs a name.");
                 }
@@ -977,9 +1005,10 @@ impl<'a> TreeParser<'_, 'a> {
                 }
                 return plain;
             }
-            // These three read nothing after their words, and want one blank after `end`.
+            // None of these reads what follows its words; `year` and `fixed`, unlike `tag`,
+            // want those words apart by single spaces.
             let literal = rest.starts_with(" apply year") || rest.starts_with(" apply fixed");
-            if literal || (rest.starts_with(" apply") && word.starts_with("tag")) {
+            if literal || word.starts_with("tag") {
                 return plain;
             }
         }
@@ -1007,7 +1036,7 @@ impl<'a> TreeParser<'_, 'a> {
             if name.is_empty() {
                 return invalid("apply account needs an account.");
             }
-            if name.contains("  ") {
+            if find_double_blank(name).is_some() {
                 return invalid("Unexpected text after the account.");
             }
             self.st.parents.push(name)?;
@@ -1138,19 +1167,21 @@ impl<'a> TreeParser<'_, 'a> {
             return invalid("A declared account cannot be virtual.");
         }
         let name = self.full_account(trim_blank(name))?;
+        let mut typed = false;
         if !after.is_empty() {
             let Some(comment) = after.strip_prefix(';') else {
                 return invalid("Unexpected text after the account name.");
             };
-            self.account_comment(&name, comment)?;
+            typed = self.account_comment(&name, comment)?;
         }
-        Ok(DirectiveBody::Account(name))
+        Ok(DirectiveBody::Account((!typed).then_some(name)))
     }
 
     /// `type:` tags on an account: the first one counts; its value must be a known type.
-    fn account_comment(&mut self, account: &str, comment: &str) -> Parsed<()> {
+    /// Whether this part of the comment had one.
+    fn account_comment(&mut self, account: &str, comment: &str) -> Parsed<bool> {
         let Some((_, value)) = tags(comment).into_iter().find(|(n, _)| *n == "type") else {
-            return Ok(());
+            return Ok(false);
         };
         let lower = value.to_lowercase();
         if !ACCOUNT_TYPES.contains(&lower.as_str()) {
@@ -1165,7 +1196,7 @@ impl<'a> TreeParser<'_, 'a> {
             self.load.effects[self.current].push(Effect::Conversion(Rc::clone(&name)));
             self.st.conversion_accounts.insert(name);
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The account with `apply account` parents and aliases applied (aliases see the parents).
@@ -1197,16 +1228,6 @@ impl<'a> TreeParser<'_, 'a> {
 
     fn indented(&mut self, state: State, line_no: u32, line: &str) -> State {
         let content = line.trim_start_matches(is_blank);
-        if content.is_empty() {
-            // Only blanks, but some are not spaces or tabs: the reference tool rejects it.
-            self.report(
-                line_no,
-                None,
-                Problem::Invalid("A line of only blanks."),
-                None,
-            );
-            return Self::mark_refused(state);
-        }
         if line.contains('\r') {
             self.report(
                 line_no,
@@ -1261,16 +1282,20 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     fn directive_line(&mut self, mut body: DirectiveBody, line_no: u32, content: &str) -> State {
-        if content.starts_with(['#', '*']) {
-            return State::InDirective(body);
-        }
         if let Some(comment) = content.strip_prefix(';') {
-            if let DirectiveBody::Account(name) = &body {
-                let name = name.clone();
-                if let Err(p) = self.account_comment(&name, comment) {
-                    self.report(line_no, None, p, None);
+            if let DirectiveBody::Account(open) = &mut body
+                && let Some(name) = open
+            {
+                match self.account_comment(name, comment) {
+                    Ok(false) => {}
+                    Ok(true) => *open = None,
+                    Err(p) => self.report(line_no, None, p, None),
                 }
             }
+            return State::InDirective(body);
+        }
+        body.end_comment();
+        if content.starts_with(['#', '*']) {
             return State::InDirective(body);
         }
         if let (DirectiveBody::Commodity { symbol, mark }, Some(format)) =
@@ -1596,17 +1621,4 @@ fn column_after(indent: &str, before: &str) -> u32 {
         };
     }
     column.saturating_add(1)
-}
-
-/// Byte offset of the first of two blanks in a row (blanks may be several bytes long).
-fn find_double_blank(text: &str) -> Option<usize> {
-    let mut previous: Option<usize> = None;
-    for (i, c) in text.char_indices() {
-        match (is_blank(c), previous) {
-            (true, Some(start)) => return Some(start),
-            (true, None) => previous = Some(i),
-            (false, _) => previous = None,
-        }
-    }
-    None
 }

@@ -16,7 +16,8 @@ Read, and changing nothing ledgermill reports:
 - `comment` ... `end comment`: everything between is ignored.
 
 Directives that take no indented lines (`D`, `decimal-mark`, `P`, `Y`, `alias`) fail on one; the
-others accept indented lines, and comments are always fine. An unknown word in column 0 is an
+others accept indented lines, and comments are always fine (which of them go on past a line of
+blanks: [blank lines](blank-lines.md)). An unknown word in column 0 is an
 error. `include` is refused by ledgermill (its caller hands it the files). Periodic (`~`) and
 automated (`=`) rules are not read yet: refused as `directive`.
 

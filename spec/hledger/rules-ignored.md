@@ -35,7 +35,7 @@ either.
 
 **The `~` header is parsed.** The text after the `~` (blanks around it are free; `~monthly` is
 fine) is read as a period expression, up to the first of: two blanks in a row (two spaces, or a tab
-and a space, or two tabs: one tab alone does not end it), a `;`, the end of the line. What follows two
+and a space, or two tabs, or any two [blank characters](blank-lines.md): one alone does not end it), a `;`, the end of the line. What follows two
 blanks is a description and is not read at all (it may hold anything, including a `(code)`, a `*`
 or a `|`); what follows `;` is a comment (its dates are not read, even `date:garbage`). The text
 before it must be a period expression **and nothing else**: the error is at the first character that
