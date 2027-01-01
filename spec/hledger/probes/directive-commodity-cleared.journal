@@ -1,0 +1,61 @@
+commodity 1.000,00 EUR
+
+2026-01-01 the sample's mark reads the point as a group
+  a  12.5 EUR
+  b
+
+commodity EUR
+
+2026-01-02 a later directive with no sample clears it
+  a  12.5 EUR
+  b
+
+commodity 1.000,00 EUR
+commodity USD
+
+2026-01-03 but only for its own commodity
+  a  12.5 EUR
+  b
+
+commodity "EUR"
+  note other indented lines change nothing
+
+2026-01-04 quoted, with an indented line that is not a format
+  a  12.5 EUR
+  b
+
+commodity 1.000,00 EUR
+commodity EUR
+  format 1,000.00 EUR
+
+2026-01-05 with a format line, that sample decides
+  a  12,5 EUR
+  b
+
+commodity 1.000,00 ""
+commodity ""
+
+2026-01-06 the empty commodity too
+  a  12.5
+  b
+
+D 1.000,00 EUR
+commodity 1,000.00 EUR
+
+2026-01-07 the commodity's own mark comes before D
+  a  12,5 EUR
+  b
+
+commodity EUR
+
+2026-01-08 once cleared, D's decides
+  a  12.5 EUR
+  b
+
+decimal-mark .
+commodity 1,000.00 EUR
+commodity EUR
+
+2026-01-09 decimal-mark still comes first
+  a  12,5 EUR
+  b

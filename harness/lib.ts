@@ -1167,10 +1167,13 @@ export function decodePrices(text: string): PriceRow[] {
     });
 }
 
-/** The commodity of the rate column of a first-run row (`RATE COMM` or `COMM RATE`; a quoted name keeps its quotes). */
+/**
+ * The commodity of the rate column of a first-run row (`RATE COMM` or `COMM RATE`; a quoted name keeps its quotes). A comma
+ * never starts a number here, it is the commodity `,` (`,5` is 5 of `,`).
+ */
 export function rateCommodity(row: string): string {
   const rate = row.replace(/^P \S+ ("[^"]*"|[^ ]*) ?/, "");
-  return /^[-+0-9.,]/.test(rate) ? rate.replace(/^[-+0-9., ]*[0-9.,] ?/, "") : rate.replace(/ ?[-+]? ?[0-9][-+0-9.,eE ]*$/, "");
+  return /^[-+0-9.]/.test(rate) ? rate.replace(/^[-+0-9., ]*[0-9.,] ?/, "") : rate.replace(/ ?[-+]? ?[0-9][-+0-9.,eE ]*$/, "");
 }
 
 /** `hledger prices`, twice: the second with `-c "1.000000000000000000 COMM"` per rate commodity (spec/hledger/show-prices.sh). */

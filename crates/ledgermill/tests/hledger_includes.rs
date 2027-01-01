@@ -1186,6 +1186,26 @@ fn a_commodity_mark_declared_in_a_child_stays_after_it() {
 }
 
 #[test]
+fn a_commodity_directive_without_a_sample_clears_the_mark_across_files() {
+    let ledger = probe_set(
+        "marks",
+        &["cleared.journal", "clears.journal", "only-mark.journal"],
+    );
+    assert_eq!(found(&ledger), NONE);
+    assert_eq!(
+        first_postings(&ledger),
+        [
+            "declared | assets:box EUR 1000",
+            "cleared by a child | assets:box EUR 1.000",
+            "declared again | assets:box EUR 1000",
+            "cleared by the second visit | assets:box EUR 1.000",
+            "declared by another child | assets:box EUR 1000",
+            "cleared by the parent | assets:box EUR 1.000",
+        ]
+    );
+}
+
+#[test]
 fn default_commodity_and_decimal_mark_of_a_child_do_not_stay() {
     let ledger = probe_set(
         "marks",

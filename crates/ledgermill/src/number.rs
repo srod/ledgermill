@@ -44,8 +44,8 @@ const MAX_PLACES: i128 = 255;
 /// A number as written, before its decimal mark is known.
 #[derive(Debug)]
 pub(crate) struct RawNumber<'a> {
-    /// Starts with `.` (`.5`).
-    leading_point: bool,
+    /// The mark it starts with (`.5`, `,5`): always the decimal mark.
+    leading: Option<Mark>,
     /// Runs of digits; `seps[i]` sits between `runs[i]` and `runs[i + 1]`.
     runs: Vec<&'a str>,
     seps: Vec<char>,
@@ -71,12 +71,15 @@ fn inconsistent<T>() -> Parsed<T> {
 }
 
 /// Read a number at the cursor (no sign). `None`, with the cursor unmoved, when there is no
-/// number here.
+/// number here. A comma can start it, but only after a commodity symbol: anywhere else the comma
+/// is a symbol itself, which the caller has read before it comes here.
 pub(crate) fn read_number<'a>(cur: &mut Cursor<'a>) -> Option<Parsed<RawNumber<'a>>> {
     let start = *cur;
-    let leading_point =
-        cur.peek() == Some('.') && cur.peek_nth(1).is_some_and(|c| c.is_ascii_digit());
-    if leading_point {
+    let leading = cur
+        .peek()
+        .and_then(Mark::of)
+        .filter(|_| cur.peek_nth(1).is_some_and(|c| c.is_ascii_digit()));
+    if leading.is_some() {
         cur.bump();
     }
     let first = cur.take_while(|c| c.is_ascii_digit());
@@ -85,7 +88,7 @@ pub(crate) fn read_number<'a>(cur: &mut Cursor<'a>) -> Option<Parsed<RawNumber<'
         return None;
     }
     let mut raw = RawNumber {
-        leading_point,
+        leading,
         runs: vec![first],
         seps: Vec::new(),
         trailing: None,
@@ -94,7 +97,7 @@ pub(crate) fn read_number<'a>(cur: &mut Cursor<'a>) -> Option<Parsed<RawNumber<'
     while let Some(c) = cur.peek().filter(|&c| is_mark(c) || is_group_space(c)) {
         let next = cur.peek_nth(1);
         if next.is_some_and(|d| d.is_ascii_digit()) {
-            if leading_point {
+            if leading.is_some() {
                 return Some(inconsistent());
             }
             cur.bump();
@@ -102,7 +105,7 @@ pub(crate) fn read_number<'a>(cur: &mut Cursor<'a>) -> Option<Parsed<RawNumber<'
             raw.runs.push(cur.take_while(|c| c.is_ascii_digit()));
         } else {
             if is_mark(c) {
-                if leading_point || next.is_some_and(is_mark) {
+                if leading.is_some() || next.is_some_and(is_mark) {
                     return Some(inconsistent());
                 }
                 cur.bump();
@@ -160,7 +163,7 @@ impl RawNumber<'_> {
             ),
             None => (&self.runs[..], ""),
         };
-        let (int_runs, frac) = if self.leading_point {
+        let (int_runs, frac) = if self.leading.is_some() {
             (&[][..], self.runs[0])
         } else {
             (int_runs, frac)
@@ -206,8 +209,8 @@ impl RawNumber<'_> {
     /// Index of the separator that is the decimal mark (`seps.len()` for a trailing one), and
     /// the mark.
     fn decimal_position(&self, declared: Option<Mark>) -> Parsed<(Option<usize>, Option<Mark>)> {
-        if self.leading_point {
-            return Ok((None, Some(Mark::Point)));
+        if self.leading.is_some() {
+            return Ok((None, self.leading));
         }
         let seps = &self.seps;
         let spaced = seps.iter().any(|&c| is_group_space(c));

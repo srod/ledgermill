@@ -1,0 +1,31 @@
+commodity EUR
+  format 1.000,00 EUR
+  format 1,000.00 EUR
+
+2026-01-01 the last of two format lines wins
+  a  12.5 EUR
+  b
+
+commodity EUR
+  format 1,000.00 EUR
+  format 1.000,00 EUR
+
+2026-01-02 in either order
+  a  12.5 EUR
+  b
+
+commodity EUR
+  note n
+  format 1000,00 EUR
+
+2026-01-03 a sample is read with the mark from before the directive
+  a  12.5 EUR
+  b
+
+commodity USD
+  format 1.000,00 USD
+  format 1000.00 USD
+
+2026-01-04 not with the one a format line above it gives
+  a  12.5 USD
+  b

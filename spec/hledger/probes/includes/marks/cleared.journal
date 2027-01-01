@@ -1,0 +1,35 @@
+commodity 1,000.00 EUR
+
+2026-01-01 declared
+  assets:box  1,000 EUR
+  equity:open
+
+include clears.journal
+
+2026-01-02 cleared by a child
+  assets:box  1,000 EUR
+  equity:open
+
+commodity 1,000.00 EUR
+
+2026-01-03 declared again
+  assets:box  1,000 EUR
+  equity:open
+
+include clears.journal
+
+2026-01-04 cleared by the second visit
+  assets:box  1,000 EUR
+  equity:open
+
+include only-mark.journal
+
+2026-01-05 declared by another child
+  assets:box  1,000 EUR
+  equity:open
+
+commodity EUR
+
+2026-01-06 cleared by the parent
+  assets:box  1,000 EUR
+  equity:open

@@ -1,0 +1,57 @@
+2026-01-01 a comma can start the number after a symbol
+  a  EUR ,5
+  b
+
+2026-01-02 three digits after it are still decimals
+  a  EUR ,500
+  b
+
+2026-01-03 signs
+  a  EUR -,5
+  b  -EUR ,5
+  c
+
+2026-01-04 a quoted symbol needs no blank before it
+  a  "X1",5
+  b
+
+2026-01-05 an exponent
+  a  EUR ,5e1
+  b
+
+2026-01-06 glued to a bare symbol, the comma belongs to the symbol
+  a  EUR,5
+  b
+
+2026-01-07 and with nothing before it, it is one
+  a  ,5
+  b
+
+2026-01-08 a price
+  a  EUR ,5 @ USD ,5
+  b
+
+commodity 1,000.00 EUR
+
+2026-01-09 whatever the declared mark
+  a  EUR ,500
+  b
+
+commodity GBP ,5
+
+2026-01-10 a sample declares the comma
+  a  12.5 GBP
+  b
+
+commodity CHF
+  format CHF ,5
+
+2026-01-11 in a format line too
+  a  12.5 CHF
+  b
+
+D SEK ,5
+
+2026-01-12 and in D
+  a  12.5
+  b

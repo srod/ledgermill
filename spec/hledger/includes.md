@@ -78,6 +78,8 @@ Probes: [marks](probes/includes/marks/). Each posting writes `1,000`, which is 1
   parent, for later siblings and for ancestors (`main`, `up`; the inline and `format` forms both
   do it). It replaces the parent's earlier mark for that commodity. `control` is the same tree
   without the declaring include and reads 1.000 throughout.
+- A `commodity` line with no sample in a child clears the mark for everything read after it, like any
+  other, and does so again each time the child is included (`cleared`).
 - It never reaches back: the parent's transactions before the include keep the old reading.
 - It is per commodity: `1,000 USD` in the same file is still 1.000.
 - It goes down as usual, and a mark in a grandchild reaches the grandparent.

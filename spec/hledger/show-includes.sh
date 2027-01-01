@@ -146,7 +146,7 @@ show 'spelling: no path' "$spellings" no-path-main.journal 'include needs a file
 show 'spelling: uppercase' "$spellings" uppercase-main.journal "unexpected 'I'"
 
 marks="$probes/marks"
-for form in main control up up-format restored again sample-control; do
+for form in main control up up-format restored again cleared sample-control; do
   show "marks: $form" "$marks" "$form.journal"
 done
 show 'marks: sample read with the inherited mark' "$marks" sample.journal 'Please include a decimal point'

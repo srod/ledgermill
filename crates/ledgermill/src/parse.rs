@@ -123,7 +123,13 @@ struct RuleDraft {
 enum DirectiveBody {
     Plain,
     Account(String),
-    Commodity(String),
+    /// A `commodity` directive with no sample beside the symbol. The mark is what its last
+    /// `format` line gives, declared only when the directive ends: hledger reads every sample in
+    /// it with the mark from before. With `None` the end clears that one.
+    Commodity {
+        symbol: String,
+        mark: Option<Mark>,
+    },
     /// The code after `python`: any indented or blank lines.
     Python,
     /// The lines under `payee` and `tag`: any text, indented.
@@ -278,8 +284,9 @@ struct Inherited {
 /// Something a file declares that holds outside it, to be applied again when a directive names
 /// a file that was already read.
 enum Effect {
-    /// A `commodity` directive's decimal mark.
-    Mark(String, Mark),
+    /// A `commodity` directive's decimal mark; `None` when it gives none, which clears an
+    /// earlier one.
+    Mark(String, Option<Mark>),
     /// An account declared as a conversion account.
     Conversion(Rc<str>),
     /// The effects of another file, read from here.
@@ -630,10 +637,7 @@ impl<'a> TreeParser<'_, 'a> {
             match effect {
                 Effect::Mark(commodity, mark) => {
                     if marked.insert(commodity) {
-                        self.st
-                            .styles
-                            .commodity_marks
-                            .insert(commodity.clone(), *mark);
+                        self.st.styles.set_commodity_mark(commodity.clone(), *mark);
                     }
                 }
                 Effect::Conversion(account) => {
@@ -649,9 +653,9 @@ impl<'a> TreeParser<'_, 'a> {
         Ok(())
     }
 
-    fn declare_mark(&mut self, commodity: String, mark: Mark) {
+    fn declare_mark(&mut self, commodity: String, mark: Option<Mark>) {
         self.load.effects[self.current].push(Effect::Mark(commodity.clone(), mark));
-        self.st.styles.commodity_marks.insert(commodity, mark);
+        self.st.styles.set_commodity_mark(commodity, mark);
     }
 
     fn refuse(&mut self, line_no: u32, column: Option<u32>, diagnostic: Diagnostic) {
@@ -1110,16 +1114,14 @@ impl<'a> TreeParser<'_, 'a> {
         };
         if starts_number || quoted_then_number {
             let (commodity, mark, _) = self.sample_mark(arg, false)?;
-            if let Some(mark) = mark {
-                self.declare_mark(commodity, mark);
-            }
+            self.declare_mark(commodity, mark);
             return Ok(DirectiveBody::Plain);
         }
         let mut cur = Cursor::new(arg);
         let symbol = read_symbol(&mut cur)
             .transpose()?
             .ok_or(Problem::Invalid("commodity needs a symbol."))?;
-        Ok(DirectiveBody::Commodity(symbol))
+        Ok(DirectiveBody::Commodity { symbol, mark: None })
     }
 
     fn account(&mut self, rest: &str) -> Parsed<DirectiveBody> {
@@ -1258,7 +1260,7 @@ impl<'a> TreeParser<'_, 'a> {
         }
     }
 
-    fn directive_line(&mut self, body: DirectiveBody, line_no: u32, content: &str) -> State {
+    fn directive_line(&mut self, mut body: DirectiveBody, line_no: u32, content: &str) -> State {
         if content.starts_with(['#', '*']) {
             return State::InDirective(body);
         }
@@ -1271,8 +1273,8 @@ impl<'a> TreeParser<'_, 'a> {
             }
             return State::InDirective(body);
         }
-        if let (DirectiveBody::Commodity(symbol), Some(format)) =
-            (&body, content.strip_prefix("format"))
+        if let (DirectiveBody::Commodity { symbol, mark }, Some(format)) =
+            (&mut body, content.strip_prefix("format"))
         {
             let sample = if format.starts_with(is_blank) {
                 self.sample_mark(format, false)
@@ -1280,9 +1282,7 @@ impl<'a> TreeParser<'_, 'a> {
                 invalid("A blank was expected after format.")
             };
             match sample {
-                Ok((commodity, Some(mark), _)) if &commodity == symbol => {
-                    self.declare_mark(commodity, mark);
-                }
+                Ok((commodity, given, _)) if commodity == *symbol => *mark = given,
                 Ok(_) => self.report(
                     line_no,
                     None,
@@ -1295,7 +1295,7 @@ impl<'a> TreeParser<'_, 'a> {
         }
         match body {
             DirectiveBody::Account(_)
-            | DirectiveBody::Commodity(_)
+            | DirectiveBody::Commodity { .. }
             | DirectiveBody::Python
             | DirectiveBody::Free => State::InDirective(body),
             DirectiveBody::Plain => {
@@ -1387,11 +1387,12 @@ impl<'a> TreeParser<'_, 'a> {
 
     /// End of a transaction: keep it for the tree's walk, unless a line of it was refused.
     fn finish(&mut self, state: State) {
-        let State::InTransaction(tx) = state else {
-            return;
-        };
-        if !tx.refused {
-            self.done.push(tx);
+        match state {
+            State::InTransaction(tx) if !tx.refused => self.done.push(tx),
+            State::InDirective(DirectiveBody::Commodity { symbol, mark }) => {
+                self.declare_mark(symbol, mark);
+            }
+            _ => {}
         }
     }
 
