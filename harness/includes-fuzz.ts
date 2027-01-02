@@ -3,15 +3,17 @@
 // reference reads (spec/includes.md, "How to compare"): a file read before is not named again.
 import { mkdirSync } from "node:fs";
 import { join, posix } from "node:path";
-import { saveCase, type TreeFile, treeCase } from "./include-tree.ts";
+import { type CaseFiles, saveCase, type TreeFile, treeCase } from "./include-tree.ts";
 import {
   compareAll,
+  compareRejection,
   count as countVerdict,
   counts as newCounts,
   countsLine,
   EXPECTED_SKIPS,
   formatLine,
   type HoldingQuestion,
+  layoutOf,
   type Query,
   runHledger,
   runOurs,
@@ -131,8 +133,8 @@ export function treeGenerator(seed: number) {
           return [{ kind: "text", lines: [`Y ${pick(["2026", "2027"])}`] }];
         case 1:
           shapes.add("D");
-          // Two separators in each: a second reading never refuses them, which the control tree could not show.
-          return [{ kind: "text", lines: [`D ${pick(["1.000,00 EUR", "1,000.00 USD", "1,000.00 XX"])}`] }];
+          // `1.00` under `decimal-mark ,` has no mark left on a second reading, which is refused (the raw tree is asked).
+          return [{ kind: "text", lines: [`D ${pick(["1.000,00 EUR", "1,000.00 USD", "1.00 XX"])}`] }];
         case 2:
           shapes.add("decimal-mark");
           return [{ kind: "text", lines: [`decimal-mark ${pick([".", ","])}`] }];
@@ -457,7 +459,7 @@ export function treeGenerator(seed: number) {
 const dated = (jar: Jar): string => (jar.written.includes("/") ? `2026-${jar.written.replace("/", "-")}` : jar.written);
 const fileOf = (files: GenFile[], jar: Jar): GenFile | undefined => files.find((f) => f.items.includes(jar));
 
-/** The files first read while an `apply account` block is open. */
+/** The files a start first reads while an `apply account` block is open. */
 function filesInBlocks(starts: GenFile[]): Set<GenFile> {
   const read = new Set<GenFile>();
   const inside = new Set<GenFile>();
@@ -470,7 +472,12 @@ function filesInBlocks(starts: GenFile[]): Set<GenFile> {
       else if (item.kind === "include") for (const target of [...item.targets].sort((a, b) => byCodePoint(a.name, b.name))) if (!read.has(target)) walk(target, applied);
     }
   };
-  for (const start of starts) walk(start, 0);
+  for (const start of starts) {
+    // Each start's own first reading: a later start reads a shared file again, and inside a block hledger then declares a
+    // conversion account under the block's name, where ledgermill keeps the first one. Such a tree is not written.
+    read.clear();
+    walk(start, 0);
+  }
   return inside;
 }
 
@@ -516,6 +523,31 @@ export type TreeRun = {
   questions: () => { queries: Query[]; holdings: HoldingQuestion[] };
 };
 
+/**
+ * When hledger's first error on the tree as it is stands on a `commodity`, `format` or `D` line: whether ours is there too.
+ * Null otherwise: hledger counts a repeated file's transactions twice, so no other error of that tree is comparable. For the
+ * same reason it is asked with `-I`: an assertion that counting twice breaks would hide a later start's refusal.
+ */
+async function refusedSample(files: CaseFiles): Promise<Verdict | null> {
+  const made = treeCase(files);
+  try {
+    const journals = made.paths.filter((p) => p.endsWith(".journal"));
+    const ref = await runHledger(Object.assign(journals, { layout: made.paths.layout }), ["-I"]);
+    if (ref.ok || !ref.first) return null;
+    const { file, line } = ref.first;
+    const text = files.manifest.find((f) => f.name === file)?.text.split("\n")[line - 1] ?? "";
+    if (!/^(D|commodity|\s+format)\s/.test(text)) return null;
+    const ours = runOurs(made.paths);
+    if ("thrown" in ours) return { status: "FAIL", note: `wasm threw: ${ours.thrown}` };
+    // A refused sample is a `parse-error`. Ours may also hold an assertion of an earlier start, or the literal self include
+    // that hledger skips.
+    const errors = ours.findings.filter((f) => f.code === "parse-error" && f.file.endsWith(".journal"));
+    return compareRejection(ref, errors, layoutOf(made.paths).name);
+  } finally {
+    made.dispose();
+  }
+}
+
 /** Compare `count` random include trees, print what they exercised, and set the exit code on a failure. */
 export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount, questions }: TreeRun): Promise<void> {
   const generate = treeGenerator(seed);
@@ -527,6 +559,7 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
   const note = (shape: string) => shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
   const invalid = new Map<Invalid, { made: number; rejected: number }>();
   let [valid, accepted] = [0, 0];
+  const samples = newCounts();
   for (let k = 0; k < count; k++) {
     const tree = generate();
     for (const shape of tree.shapes) note(shape);
@@ -542,6 +575,7 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
       starts = manifest.map((f) => f.name).filter((name) => starts.includes(name) || bean.some((b) => b.name === name));
     }
     const made = treeCase({ manifest, reference, starts, startOf: tree.startOf });
+    const refused = await refusedSample({ manifest, starts, startOf: tree.startOf });
     const { queries, holdings } = questions();
     let verdict: Verdict;
     try {
@@ -558,7 +592,12 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
         // hledger reads past a literal self include: there the set is the one rejected.
         invalid.set(tree.invalid, { made: tried.made + 1, rejected: tried.rejected + (ref.ok && tree.invalid !== "self include" ? 0 : 1) });
       }
-      if (tree.selfAt) {
+      if (refused) {
+        // The control tree names a file once, so it cannot refuse a sample on a second reading: the raw tree is the
+        // reference, and a refused tree has nothing else to compare.
+        verdict = refused;
+        countVerdict(samples, verdict);
+      } else if (tree.selfAt) {
         // The approved difference: hledger on the control tree accepts (or fails for itself), the set reports the cycle.
         const ours = runOurs(made.paths);
         const errors = "thrown" in ours ? [ours.thrown] : ours.findings.filter((f) => f.severity === "error" && f.file.endsWith(".journal")).map((f) => `${f.file}:${f.line} ${f.code}`);
@@ -595,14 +634,14 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
     if (!keep) made.dispose();
   }
   const m = t.multi;
-  console.log(`fuzz --multi include trees (seed ${seed}): ${count} trees, raw ${countsLine(raw)}; self includes ${countsLine(self)}`);
+  console.log(`fuzz --multi include trees (seed ${seed}): ${count} trees, raw ${countsLine(raw)}; self includes ${countsLine(self)}; refused at a number sample ${countsLine(samples)}`);
   console.log(`  valid trees: ${valid}, hledger accepts ${accepted} (${valid ? Math.round((100 * accepted) / valid) : 0}%)`);
   console.log(`  invalid trees (made, of which rejected): ${INVALID.map((i) => `${i} ${invalid.get(i)?.made ?? 0}/${invalid.get(i)?.rejected ?? 0}`).join(", ")}`);
   console.log(`  trees with each shape: ${[...shapes].sort(([a], [b]) => a.localeCompare(b)).map(([s, n]) => `${s} ${n}`).join(", ")}`);
   console.log(`  hledger trees alone: postings ${countsLine(t.postings)}; prices ${countsLine(t.prices)}; format ${formatLine(t)}; --cost ${countsLine(t.cost)}; --value ${countsLine(t.value)}; holdings ${countsLine(t.holdings)}`);
   console.log(`  mixed sets: postings ${countsLine(m.postings)}; prices ${countsLine(m.prices)}; --cost ${countsLine(m.cost)}; --value ${countsLine(m.value)}; holdings ${countsLine(m.holdings)}`);
-  const unexpected = unexpectedSkips(raw, self, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings);
+  const unexpected = unexpectedSkips(raw, self, samples, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings);
   for (const [k, n] of Object.entries(unexpected)) console.log(`UNEXPECTED SKIP ${k} (${n}): a refusal not in EXPECTED_SKIPS (lib.ts)`);
-  const failed = [raw, self, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings].some((c) => c.FAIL > 0);
+  const failed = [raw, self, samples, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings].some((c) => c.FAIL > 0);
   if (failed || Object.keys(unexpected).length > 0) process.exitCode = 1;
 }

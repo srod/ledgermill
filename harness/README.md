@@ -41,9 +41,10 @@ bun harness/compare.ts --only bean-includes # only the Beancount include trees
 bun harness/fuzz.ts [N] [SEED]    # N random journals (default 500); CI runs 1,000 with a new seed each run
                                   # (--save DIR writes the journals that fail to DIR, with their holdings questions)
 bun harness/fuzz.ts --numbers [N] [SEED]   # N random hledger journals that declare how numbers are written again and again; CI runs 300
+bun harness/fuzz.ts --lines [N] [SEED]   # N random hledger journals about blank lines, indentation, comments and last lines; CI runs 100
 bun harness/fuzz.ts --graph [N] [SEED]   # N random networks of prices, valued at random dates; CI runs 300
 bun harness/fuzz.ts --beancount [N] [SEED]   # N random Beancount journals with prices, lots and costs; CI runs 150
-bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets, N include trees of each format and N/5 mixed sets; CI runs N = 60
+bun harness/fuzz.ts --multi [N] [SEED]   # N flat sets, N include trees of each format, N/5 mixed sets and 5N repeated includes; CI runs N = 60
 bun harness/fuzz.ts --booking [N] [SEED]   # N random Beancount journals about lots and booking methods; CI runs 150
 bun harness/real.ts FILE...       # your own journals (several files: each alone, then all together), or an hledger tree or mixed set `--multi --save` wrote
 bun test harness/                 # the harness's own checks
@@ -56,7 +57,7 @@ bun harness/device-bench/server.ts   # the phone bench, for the release gate: ha
 so every method of the interface is compared with the reference tools.
 
 The release gate (`.github/workflows/release-gate.yml`, run by hand before a release, see `RELEASING.md`) runs 5,000 of
-each kind of random journal (hledger, `--numbers`, `--graph`, `--beancount`, `--booking`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
+each kind of random journal (hledger, `--numbers`, `--lines`, `--graph`, `--beancount`, `--booking`, `--both-ways`, `--multi`) in shards of 500 with seeds of their own, the corpus, the
 harness's own checks, the stress test, the desktop bench against the last published package, the similarity check
 (`scripts/similarity/`) and what the packages would ship.
 
@@ -387,6 +388,17 @@ fail in both), and `P` lines (about 45%: dates, times of day, zero and negative 
 journal is compared raw, for its postings and prices, under `--cost`, and under one or two random `--value=DATE,COMM` (dates around the
 `P` lines, the fuzzer's commodities). Same seed, same journals; a FAIL prints the journal.
 
+`bun harness/fuzz.ts --numbers N SEED` (`number-declarations.ts`) declares how numbers are written again and again between
+transactions. Its `commodity` blocks hold comment lines and lines of blanks, are indented by any blank, and now and then
+are cut by an empty line, which makes hledger refuse what follows.
+
+`bun harness/fuzz.ts --lines N SEED` (`line-forms.ts`) is about how lines are read (`spec/hledger/blank-lines.md`,
+`source-lines.md`): lines of blanks and empty lines in and after directive blocks, any blank as indentation, the comment of
+an `account` directive around a swap that needs its `type: V`, rules, `comment` blocks, and last lines with and without a
+newline, blanks or a carriage return. About half the journals are refused, and the first error must be on hledger's line.
+One form is not written: a bad `type:` on a comment line under an `account` directive, which hledger reports on the
+directive's line and ledgermill on the tag's.
+
 `bun harness/fuzz.ts --booking N SEED` (`booking.ts`) writes Beancount journals about booking. One or two accounts each hold
 several of three commodities, each in several lots, at costs in `EUR` and `USD`, long, short and now and then both at once, under
 every booking method the engine supports (from the option, the `open` directive or the default). Five to fifteen transactions buy,
@@ -526,9 +538,15 @@ transactions around each include on the same days, directives in parents and chi
 `commodity`, `alias`, `apply account`, the `end` forms, a conversion account, `P`), assertions and assignments whose
 balance spans files, files shared by several parents and starts, and a shuffled manifest; three in ten hold something wrong
 (a missing target, an empty wildcard, a cycle, an escape, a parse error or a failed assertion in a child, a literal include
-of itself), and four in ten sit next to Beancount files. The reference is always the control tree. The summary counts the
+of itself), and four in ten sit next to Beancount files. The reference is the control tree, but for a tree hledger refuses on
+a `commodity`, `format` or `D` line: a file read again reads its samples again, which the control tree cannot show, so only
+the first error is compared, with hledger's on the tree as it is (`-I`: an assertion that counting twice breaks would hide it). The summary counts the
 invalid trees by kind (made and rejected), the trees with each shape, and the share of valid trees hledger accepts.
 `--save DIR` writes a failing tree as `DIR/tree-SEED-N/` (`set/`, `reference/`, `case.json`); `real.ts` takes that directory.
+
+Last, `--multi` writes 5N trees of repeated includes (`repeat-fuzz.ts`): children with number samples and no transaction,
+named again directly, by a file named twice and by sibling files. hledger reads the raw tree; the verdict, the first error's
+file and line and, when accepted, the transactions must agree. A failing one is `DIR/repeat-SEED-N/`.
 
 ### Beancount include trees
 

@@ -5,6 +5,8 @@
 // bun harness/fuzz.ts --multi [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
 // bun harness/fuzz.ts --booking [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
 // bun harness/fuzz.ts --numbers [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
+// bun harness/fuzz.ts --lines [COUNT] [SEED] [--keep] [--save DIR] [--save-skipped]
+// `--lines`: hledger journals about how lines are read (blank lines, indentation, comments, last lines), from line-forms.ts.
 // `--numbers`: hledger journals that declare how numbers are written again and again, from number-declarations.ts.
 // `--booking`: Beancount journals about lots and booking methods, from booking.ts; the summary counts the shapes written.
 // Random journals, mostly valid, compared like the corpus: hledger against our wasm. Covers
@@ -31,7 +33,8 @@
 // as `multi-SEED-N-I.beancount|journal` (I is the position in the manifest) with a `multi-SEED-N.txt` that names the questions.
 // Then COUNT hledger include trees, alone or next to Beancount files (includes-fuzz.ts); `--save DIR` writes each as the
 // directory `tree-SEED-N`, which `real.ts` takes. Last, one set per 5 of COUNT that holds both an hledger tree and a Beancount one
-// (mixed-tree-fuzz.ts); a failing one is the directory `mixed-SEED-N`.
+// (mixed-tree-fuzz.ts); a failing one is the directory `mixed-SEED-N`. Also 5 times COUNT trees of repeated includes
+// (repeat-fuzz.ts), a failing one the directory `repeat-SEED-N`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,7 +63,9 @@ import { saveCase } from "./include-tree.ts";
 import { fuzzTrees } from "./includes-fuzz.ts";
 import { fuzzMixedTrees } from "./mixed-tree-fuzz.ts";
 import { knownDifferences } from "./booking-known.ts";
+import { lineForms } from "./line-forms.ts";
 import { numberDeclarations } from "./number-declarations.ts";
+import { fuzzRepeats } from "./repeat-fuzz.ts";
 import { rng } from "./rng.ts";
 
 const saveAt = process.argv.indexOf("--save");
@@ -70,7 +75,7 @@ const count = Number(args[0] ?? 500);
 const seed = Number(args[1] ?? 1);
 const keep = process.argv.includes("--keep");
 const saveSkipped = process.argv.includes("--save-skipped");
-const modes = ["--numbers", "--graph", "--beancount", "--booking", "--both-ways", "--multi"].filter((m) => process.argv.includes(m));
+const modes = ["--numbers", "--lines", "--graph", "--beancount", "--booking", "--both-ways", "--multi"].filter((m) => process.argv.includes(m));
 if (modes.length > 1) {
   console.error(`fuzz.ts runs one kind of journal at a time, not ${modes.join(" and ")}`);
   process.exit(2);
@@ -81,6 +86,7 @@ const booking = process.argv.includes("--booking");
 const beancount = bothWays || booking || process.argv.includes("--beancount");
 const multi = process.argv.includes("--multi");
 const numbers = process.argv.includes("--numbers") ? numberDeclarations(seed) : null;
+const lineJournals = process.argv.includes("--lines") ? lineForms(seed) : null;
 
 const r = rng(seed);
 // Its own stream: asking holdings questions must not change the journals a seed gives.
@@ -1461,7 +1467,7 @@ try {
       files.push(...multiSet(k));
       used = [...MULTI_COMMODITIES];
     } else {
-      const j = numbers ? numbers.journal() : bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
+      const j = numbers ? numbers.journal() : lineJournals ? lineJournals.journal() : bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
       files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(withLeafOnly(oddDigits(j.text))) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
@@ -1502,7 +1508,7 @@ try {
       if (saveDir) {
         mkdirSync(saveDir, { recursive: true });
         const questions = asked.map((q) => `${q.end ?? "-"},${q.commodity}`).join(" ");
-        const name = join(saveDir, `${multi ? "multi" : numbers ? "numbers" : bothWays ? "both" : booking ? "booking" : beancount ? "bean" : graph ? "graph" : "fuzz"}-${seed}-${k}`);
+        const name = join(saveDir, `${multi ? "multi" : numbers ? "numbers" : lineJournals ? "lines" : bothWays ? "both" : booking ? "booking" : beancount ? "bean" : graph ? "graph" : "fuzz"}-${seed}-${k}`);
         if (multi) {
           // The manifest order is the order of the indexes; real.ts loads the files as given, so rerun with `real.ts $(ls FILES)`.
           files.forEach((f, i) => writeFileSync(`${name}-${i}.${f.name.split(".").pop()}`, f.text));
@@ -1521,7 +1527,7 @@ try {
   else console.log(`journals kept in ${dir}`);
 }
 const counts = countsLine;
-console.log(`fuzz${graph ? " --graph" : ""}${numbers ? " --numbers" : ""}${multi ? " --multi" : bothWays ? " --both-ways" : booking ? " --booking" : beancount ? " --beancount" : ""} (seed ${seed}): raw ${raw.PASS} pass (${valid} valid, the rest fail in both), ${countsLine(raw).replace(/^\d+ pass, /, "")}`);
+console.log(`fuzz${graph ? " --graph" : ""}${numbers ? " --numbers" : ""}${lineJournals ? " --lines" : ""}${multi ? " --multi" : bothWays ? " --both-ways" : booking ? " --booking" : beancount ? " --beancount" : ""} (seed ${seed}): raw ${raw.PASS} pass (${valid} valid, the rest fail in both), ${countsLine(raw).replace(/^\d+ pass, /, "")}`);
 if (bookings) console.log(`${bookings.summary()}\n  accepted by bean-check: ${accepted} of ${count}; meant to be valid but rejected: ${rejected}; rejected journals with the same rows too: ${rejectedWithRows}`);
 if (bookings) console.log(`  known differences, counted apart (${knownJournals} journals): ${[...known].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k} ${n}`).join("; ") || "none"}`);
 if ((beancount && !bothWays && !booking) || multi) {
@@ -1559,6 +1565,7 @@ if (multi) {
   await fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount: beanFiles, questions: () => questions(r) });
   await fuzzBeanTrees(count, seed, keep ? dir : undefined, saveDir ?? undefined);
   await fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, questions });
+  await fuzzRepeats(count * 5, seed, saveDir);
 }
 if (multi || (beancount && !bothWays && !booking)) {
   await fuzzCloseTrees(keep ? dir : undefined);

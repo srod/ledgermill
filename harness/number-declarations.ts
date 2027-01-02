@@ -1,7 +1,9 @@
 // The journals of `fuzz.ts --numbers`: `commodity` (with a sample, with `format` lines, or with neither), `D` and now and then
 // `decimal-mark`, declared again and again between transactions whose amounts mean one number or another by what is declared at that
 // line (`1,000`, `12.5`). The other random journals declare a mark at most once, at the top. hledger decides what each amount is.
-// Its own random stream.
+// The `commodity` blocks hold comment lines and lines of blanks, are indented by any blank and are followed by blank lines of
+// either kind (spec/hledger/blank-lines.md). Its own random stream.
+import { blankForms } from "./blank-forms.ts";
 import { rng } from "./rng.ts";
 
 const NAMES = ["EUR", "USD", "$", '"X1"', '""'] as const;
@@ -15,6 +17,16 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
   const int = (n: number) => Math.floor(r() * n);
   const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)] as T;
   const chance = (p: number) => r() < p;
+  const { blanks, blankLine, emptyLine } = blankForms(r);
+
+  /** Now and then a line that says nothing in a `commodity` block; seldom an empty one, which ends it. */
+  const noise = (): string => {
+    if (!chance(0.25)) return "";
+    if (chance(0.04)) return `${emptyLine()}\n`;
+    return chance(0.4) ? `${blankLine()}\n` : `${blanks()}${pick([";", "#", "*"])} c\n`;
+  };
+  /** What may follow a declaration, before the empty line that separates it from the next block. */
+  const after = (): string => (chance(0.15) ? `${chance(0.6) ? blankLine() : emptyLine()}\n` : "");
 
   /** A number that starts with a comma is only one after a symbol; before it, hledger mostly rejects the whole journal. */
   const amount = (name: string, number: string): string => {
@@ -25,13 +37,15 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
 
   const declaration = (): string => {
     if (chance(0.04)) return `decimal-mark ${pick([".", ","])}\n`;
-    if (chance(0.15)) return `D ${amount(pick(["EUR", "USD", "$"]), pick(SAMPLES))}\n`;
+    if (chance(0.15)) return `D ${amount(pick(["EUR", "USD", "$"]), pick(SAMPLES))}\n${after()}`;
     const name = pick(NAMES);
-    if (chance(0.45)) return `commodity ${amount(name, pick(SAMPLES))}\n`;
+    // A sample on the directive's line takes no indented lines.
+    if (chance(0.45)) return `commodity ${amount(name, pick(SAMPLES))}\n${after()}`;
     // Several `format` lines: each is read with the mark from before the directive, and the last one wins.
     const lines = chance(0.5) ? 0 : 1 + int(3);
-    const indented = Array.from({ length: lines }, () => (chance(0.8) ? `  format ${amount(name, pick(SAMPLES))}\n` : "  note n\n")).join("");
-    return `commodity ${name}${chance(0.1) ? "  ; c" : ""}\n${indented}`;
+    const written = () => (chance(0.8) ? `format ${amount(name, pick(SAMPLES))}` : "note n");
+    const indented = Array.from({ length: lines }, () => `${noise()}${blanks()}${written()}\n`).join("");
+    return `commodity ${name}${chance(0.1) ? "  ; c" : ""}\n${indented}${noise()}${after()}`;
   };
   const transaction = (k: number): string => {
     // With no symbol written, `D`'s commodity is given.
