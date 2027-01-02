@@ -6,7 +6,7 @@
 //! read yet. A transaction with any such line is dropped, never half-reported.
 
 use crate::alias::{Alias, AliasMark, AliasSet, MAX_ACCOUNT_LEN, charge, parse_alias};
-use crate::amount::{Default, Styles, read_amount, read_symbol, sample_mark};
+use crate::amount::{Default, Sample, Styles, read_amount, read_symbol, sample_mark};
 use crate::balance::Draft;
 use crate::chars::{find_double_blank, is_blank, is_blank_line, trim_blank};
 use crate::cost;
@@ -130,8 +130,10 @@ enum DirectiveBody {
     /// `format` line gives, declared only when the directive ends: hledger reads every sample in
     /// it with the mark from before. With `None` the end clears that one.
     Commodity {
-        symbol: String,
+        symbol: Rc<str>,
         mark: Option<Mark>,
+        /// The mark is that of a sample without a symbol.
+        bare: bool,
     },
     /// The code after `python`: any indented or blank lines.
     Python,
@@ -698,11 +700,15 @@ impl<'a> TreeParser<'_, 'a> {
         self.load.repeats.record(self.current, effect);
     }
 
-    fn declare_mark(&mut self, commodity: Rc<str>, mark: Option<Mark>) {
+    fn declare_mark(&mut self, commodity: Rc<str>, mark: Option<Mark>, bare: bool) {
         self.st
             .styles
             .set_commodity_mark(commodity.to_string(), mark);
-        self.record(Effect::Mark(commodity, mark));
+        self.record(Effect::Mark {
+            commodity,
+            mark,
+            bare,
+        });
     }
 
     fn refuse(&mut self, line_no: u32, column: Option<u32>, diagnostic: Diagnostic) {
@@ -1138,26 +1144,37 @@ impl<'a> TreeParser<'_, 'a> {
         line: u32,
         text: &'a str,
         trailing_ok: bool,
-    ) -> Parsed<(Rc<str>, Option<Mark>, u32)> {
-        let (commodity, mark, places) = sample_mark(&self.st.styles, text, trailing_ok)?;
-        let commodity: Rc<str> = commodity.into();
+        format_of: Option<&Rc<str>>,
+    ) -> Parsed<(Rc<str>, Sample)> {
+        let symbol = format_of.map(|symbol| &**symbol);
+        let sample = sample_mark(&self.st.styles, text, trailing_ok, symbol)?;
+        let commodity: Rc<str> = sample.commodity.as_str().into();
         self.record(Effect::Sample {
             commodity: Rc::clone(&commodity),
             line,
             text,
             trailing_ok,
+            bare: sample.bare,
+            format_of: format_of.map(Rc::clone),
         });
-        Ok((commodity, mark, places))
+        Ok((commodity, sample))
     }
 
     fn default_commodity(&mut self, line_no: u32, rest: &'a str) -> Parsed<()> {
         let text = rest.split(';').next().unwrap_or("");
         // Text after the amount is not read.
-        let (commodity, mark, places) = self.sample(line_no, text, true)?;
-        self.st.styles.default_commodity = Some((commodity, mark));
+        let (commodity, sample) = self.sample(line_no, text, true, None)?;
+        let Sample {
+            mark, places, bare, ..
+        } = sample;
+        self.st.styles.default_commodity = Some((Rc::clone(&commodity), mark));
         self.st.styles.default_places = places;
         if let Some(mark) = mark {
-            self.record(Effect::DefaultMark(mark));
+            self.record(Effect::Default {
+                commodity,
+                mark,
+                bare,
+            });
         }
         Ok(())
     }
@@ -1179,15 +1196,19 @@ impl<'a> TreeParser<'_, 'a> {
             }
         };
         if starts_number || quoted_then_number {
-            let (commodity, mark, _) = self.sample(line_no, arg, false)?;
-            self.declare_mark(commodity, mark);
+            let (commodity, sample) = self.sample(line_no, arg, false, None)?;
+            self.declare_mark(commodity, sample.mark, sample.bare);
             return Ok(DirectiveBody::Plain);
         }
         let mut cur = Cursor::new(arg);
         let symbol = read_symbol(&mut cur)
             .transpose()?
             .ok_or(Problem::Invalid("commodity needs a symbol."))?;
-        Ok(DirectiveBody::Commodity { symbol, mark: None })
+        Ok(DirectiveBody::Commodity {
+            symbol: symbol.into(),
+            mark: None,
+            bare: false,
+        })
     }
 
     fn account(&mut self, rest: &str) -> Parsed<DirectiveBody> {
@@ -1335,22 +1356,16 @@ impl<'a> TreeParser<'_, 'a> {
         if content.starts_with(['#', '*']) {
             return State::InDirective(body);
         }
-        if let (DirectiveBody::Commodity { symbol, mark }, Some(format)) =
+        if let (DirectiveBody::Commodity { symbol, mark, bare }, Some(format)) =
             (&mut body, content.strip_prefix("format"))
         {
             let sample = if format.starts_with(is_blank) {
-                self.sample(line_no, format, false)
+                self.sample(line_no, format, false, Some(symbol))
             } else {
                 invalid("A blank was expected after format.")
             };
             match sample {
-                Ok((commodity, given, _)) if *commodity == **symbol => *mark = given,
-                Ok(_) => self.report(
-                    line_no,
-                    None,
-                    Problem::Invalid("The format's commodity differs from the directive's."),
-                    None,
-                ),
+                Ok((_, sample)) => (*mark, *bare) = (sample.mark, sample.bare),
                 Err(p) => self.report(line_no, None, p, None),
             }
             return State::InDirective(body);
@@ -1451,8 +1466,8 @@ impl<'a> TreeParser<'_, 'a> {
     fn finish(&mut self, state: State) {
         match state {
             State::InTransaction(tx) if !tx.refused => self.done.push(tx),
-            State::InDirective(DirectiveBody::Commodity { symbol, mark }) => {
-                self.declare_mark(symbol.into(), mark);
+            State::InDirective(DirectiveBody::Commodity { symbol, mark, bare }) => {
+                self.declare_mark(symbol, mark, bare);
             }
             _ => {}
         }

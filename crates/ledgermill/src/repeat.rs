@@ -8,10 +8,16 @@
 //!
 //! # The algorithm
 //!
-//! The first reading of a file records its [`Effect`]s in order. Reading a sample again can only
-//! refuse it: a sample that is accepted always gives the same mark, the one written in it. So the
-//! marks a file leaves behind never depend on what was in force, and whether its samples pass
-//! depends, per commodity, on three marks at entry: `decimal-mark`, `D`'s and that commodity's.
+//! The first reading of a file records its [`Effect`]s in order. A sample is bare when it writes
+//! no symbol: it gives `D`'s commodity and mark, whatever `D` is in force. A file whose effects,
+//! those of the files it includes among them, hold a bare sample is not summarised: each reading
+//! of it walks the effects in order with the real marks, which takes 2^n steps in the worst case
+//! and is left to the budget. Such files are rare.
+//!
+//! In any other file, reading a sample again can only refuse it: a sample that is accepted
+//! always gives the same mark, the one written in it. So the marks the file leaves behind never
+//! depend on what was in force, and whether its samples pass depends, per commodity, on three
+//! marks at entry: `decimal-mark`, `D`'s and that commodity's.
 //! Each is none, point or comma: 27 states, a bit each. A [`Summary`] holds, per commodity, the
 //! states in which every sample of the file and of those it includes passes, and the mark left
 //! behind. A `decimal-mark` or `D` of a file hides the caller's until the file ends; a commodity
@@ -31,7 +37,7 @@ use crate::alias::charge;
 use crate::amount::{Styles, precedence, sample_mark};
 use crate::number::Mark;
 use crate::problem::{Parsed, Problem, Unsupported};
-use foldhash::{HashMap, HashMapExt, HashSet};
+use foldhash::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Something a file does that counts again when a directive names it a second time.
@@ -43,18 +49,45 @@ pub(crate) enum Effect<'a> {
         line: u32,
         text: &'a str,
         trailing_ok: bool,
+        bare: bool,
+        /// The symbol of the directive, for a `format` line.
+        format_of: Option<Rc<str>>,
     },
     /// A `decimal-mark` directive.
     DecimalMark(Mark),
-    /// A `D` directive.
-    DefaultMark(Mark),
+    /// A `D` directive. If `bare`, a walk takes what its sample gives there instead.
+    Default {
+        commodity: Rc<str>,
+        mark: Mark,
+        bare: bool,
+    },
     /// A `commodity` directive's decimal mark; `None` when it gives none, which clears an
-    /// earlier one.
-    Mark(Rc<str>, Option<Mark>),
+    /// earlier one. If `bare`, a walk takes what the directive's last sample gives there instead.
+    Mark {
+        commodity: Rc<str>,
+        mark: Option<Mark>,
+        bare: bool,
+    },
     /// An account declared as a conversion account.
     Conversion(Rc<str>),
     /// Another file, read from here.
     Included(usize),
+}
+
+impl Effect<'_> {
+    /// What one reading of it costs the budget: the bytes it may look at.
+    fn cost(&self) -> usize {
+        match self {
+            Self::Sample {
+                commodity, text, ..
+            } => commodity.len() + text.len() + 1,
+            Self::Mark {
+                commodity: name, ..
+            }
+            | Self::Conversion(name) => name.len() + 1,
+            Self::DecimalMark(_) | Self::Default { .. } | Self::Included(_) => 1,
+        }
+    }
 }
 
 /// A sample that reading a file again refuses.
@@ -223,9 +256,43 @@ impl Builder {
     }
 }
 
+/// A file being walked, and the `D` in force there, its own or a caller's.
+struct Walking<'e, 'a> {
+    file: usize,
+    rest: std::slice::Iter<'e, Effect<'a>>,
+    local: Local,
+    /// `D`'s commodity.
+    symbol: Option<Rc<str>>,
+}
+
+/// What a walk found on its way.
+#[derive(Default)]
+struct Walked {
+    /// The commodity marks declared, over those in force at entry.
+    declared: HashMap<Rc<str>, Option<Mark>>,
+    conversions: HashSet<Rc<str>>,
+    refused: Option<Refused>,
+}
+
+impl Walked {
+    /// What it leaves behind, as the summary of a file that has no other to give.
+    fn summary(self) -> Summary {
+        let rules = self.declared.into_iter().map(|(name, mark)| {
+            let left = Some(mark);
+            (name, Rule { left, ..NO_RULE })
+        });
+        Summary {
+            rules: rules.collect(),
+            conversions: self.conversions.into_iter().collect(),
+        }
+    }
+}
+
 /// The effects of the files of a load, and what has been worked out about them.
 pub(crate) struct Repeats<'a> {
     effects: Vec<Vec<Effect<'a>>>,
+    /// Whether the effects of a file, nested ones included, hold a bare sample.
+    bare: Vec<bool>,
     summaries: Vec<Option<Rc<Summary>>>,
     /// What reading files again may still cost.
     budget: usize,
@@ -235,6 +302,7 @@ impl<'a> Repeats<'a> {
     pub fn new(files: usize, budget: usize) -> Self {
         Self {
             effects: (0..files).map(|_| Vec::new()).collect(),
+            bare: vec![false; files],
             summaries: vec![None; files],
             budget,
         }
@@ -242,6 +310,11 @@ impl<'a> Repeats<'a> {
 
     /// Notes the next effect of `file`, on its first reading.
     pub fn record(&mut self, file: usize, effect: Effect<'a>) {
+        self.bare[file] |= match effect {
+            Effect::Sample { bare, .. } => bare,
+            Effect::Included(child) => self.bare[child],
+            _ => false,
+        };
         self.effects[file].push(effect);
     }
 
@@ -260,6 +333,11 @@ impl<'a> Repeats<'a> {
         styles: &Styles,
         judge: bool,
     ) -> Parsed<(Rc<Summary>, Option<Refused>)> {
+        if self.bare[file] {
+            let mut walked = self.walk(file, styles, judge)?;
+            let refused = walked.refused.take();
+            return Ok((Rc::new(walked.summary()), refused));
+        }
         let summary = match &self.summaries[file] {
             Some(summary) => {
                 charge(&mut self.budget, summary.cost(), Unsupported::INCLUDE_LIMIT)?;
@@ -278,7 +356,7 @@ impl<'a> Repeats<'a> {
         };
         let mark_of = |name: &str| styles.commodity_marks.get(name).copied();
         let refused = if judge && !summary.accepts(entry, mark_of) {
-            self.first_refused(file, entry, styles)?
+            self.walk(file, styles, true)?.refused
         } else {
             None
         };
@@ -290,6 +368,7 @@ impl<'a> Repeats<'a> {
             effects,
             summaries,
             budget,
+            ..
         } = self;
         let mut built = Builder::default();
         // A stack of our own: include depth must not be call depth.
@@ -299,11 +378,7 @@ impl<'a> Repeats<'a> {
                 stack.pop();
                 continue;
             };
-            let cost = match effect {
-                Effect::Mark(name, _) | Effect::Conversion(name) => name.len() + 1,
-                _ => 1,
-            };
-            charge(budget, cost, Unsupported::INCLUDE_LIMIT)?;
+            charge(budget, effect.cost(), Unsupported::INCLUDE_LIMIT)?;
             match effect {
                 Effect::Sample {
                     commodity,
@@ -314,7 +389,7 @@ impl<'a> Repeats<'a> {
                     // The sample depends on the one mark that precedence picks.
                     let passes = MARKS.map(|mark| {
                         let styles = Styles::with_decimal_mark(mark);
-                        sample_mark(&styles, text, *trailing_ok).is_ok()
+                        sample_mark(&styles, text, *trailing_ok, None).is_ok()
                     });
                     if passes != [true; 3] {
                         let local = *local;
@@ -328,8 +403,10 @@ impl<'a> Repeats<'a> {
                     }
                 }
                 Effect::DecimalMark(mark) => local.decimal = Some(*mark),
-                Effect::DefaultMark(mark) => local.default = Some(*mark),
-                Effect::Mark(commodity, mark) => built.leave(commodity, *mark),
+                Effect::Default { mark, .. } => local.default = Some(*mark),
+                Effect::Mark {
+                    commodity, mark, ..
+                } => built.leave(commodity, *mark),
                 Effect::Conversion(account) => {
                     built.conversions.insert(Rc::clone(account));
                 }
@@ -345,74 +422,123 @@ impl<'a> Repeats<'a> {
         Ok(built.finish())
     }
 
-    /// The first sample, in the order read, that `root` read with these marks refuses.
-    fn first_refused(
-        &mut self,
-        root: usize,
-        entry: Local,
-        styles: &Styles,
-    ) -> Parsed<Option<Refused>> {
+    /// Reads `root` effect by effect with the marks of `styles`: what it declares, and if
+    /// `judge`, the first sample refused, where the walk ends.
+    fn walk(&mut self, root: usize, styles: &Styles, judge: bool) -> Parsed<Walked> {
         let Self {
             effects,
             summaries,
             budget,
+            ..
         } = self;
-        // The marks declared on the way, over those of `styles`.
-        let mut declared: HashMap<Rc<str>, Option<Mark>> = HashMap::new();
+        let mut walked = Walked::default();
         let mark_of = |declared: &HashMap<Rc<str>, Option<Mark>>, name: &str| {
             let own = declared.get(name).copied();
             own.unwrap_or_else(|| styles.commodity_marks.get(name).copied())
         };
-        let mut stack = vec![(root, effects[root].iter(), entry)];
-        while let Some((file, rest, local)) = stack.last_mut() {
-            let Some(effect) = rest.next() else {
+        // What the last sample gave, for the directive of a bare one.
+        let mut last: Option<(Rc<str>, Option<Mark>)> = None;
+        let default = styles.default_commodity.as_ref();
+        let mut stack = vec![Walking {
+            file: root,
+            rest: effects[root].iter(),
+            local: Local {
+                decimal: styles.decimal_mark,
+                default: styles.default_mark(),
+            },
+            symbol: default.map(|(symbol, _)| Rc::clone(symbol)),
+        }];
+        while let Some(at) = stack.last_mut() {
+            let Some(effect) = at.rest.next() else {
                 stack.pop();
                 continue;
             };
-            charge(budget, 1, Unsupported::INCLUDE_LIMIT)?;
+            charge(budget, effect.cost(), Unsupported::INCLUDE_LIMIT)?;
             match effect {
                 Effect::Sample {
                     commodity,
                     line,
                     text,
                     trailing_ok,
+                    bare,
+                    format_of,
                 } => {
-                    let mark = mark_of(&declared, commodity);
-                    let in_force = precedence(local.decimal, mark, local.default);
-                    let styles = Styles::with_decimal_mark(in_force);
-                    if let Err(problem) = sample_mark(&styles, text, *trailing_ok) {
-                        return Ok(Some(Refused {
-                            file: *file,
-                            line: *line,
-                            problem,
-                        }));
+                    let written = if *bare { "" } else { commodity };
+                    let declared = mark_of(&walked.declared, written);
+                    let in_force = precedence(at.local.decimal, declared, at.local.default);
+                    let mut there = Styles::with_decimal_mark(in_force);
+                    there.default_commodity = at
+                        .symbol
+                        .as_ref()
+                        .map(|symbol| (Rc::clone(symbol), at.local.default));
+                    let format_of = format_of.as_deref();
+                    match sample_mark(&there, text, *trailing_ok, format_of) {
+                        Ok(sample) => last = Some((sample.commodity.into(), sample.mark)),
+                        Err(problem) => {
+                            last = None;
+                            if judge {
+                                walked.refused = Some(Refused {
+                                    file: at.file,
+                                    line: *line,
+                                    problem,
+                                });
+                                break;
+                            }
+                        }
                     }
                 }
-                Effect::DecimalMark(mark) => local.decimal = Some(*mark),
-                Effect::DefaultMark(mark) => local.default = Some(*mark),
-                Effect::Mark(commodity, mark) => {
-                    declared.insert(Rc::clone(commodity), *mark);
+                Effect::DecimalMark(mark) => at.local.decimal = Some(*mark),
+                Effect::Default {
+                    commodity,
+                    mark,
+                    bare,
+                } => {
+                    let (symbol, mark) = match &last {
+                        Some((symbol, mark)) if *bare => (symbol, *mark),
+                        _ => (commodity, Some(*mark)),
+                    };
+                    at.symbol = Some(Rc::clone(symbol));
+                    at.local.default = mark;
                 }
-                Effect::Conversion(_) => {}
+                Effect::Mark {
+                    commodity,
+                    mark,
+                    bare,
+                } => {
+                    let (name, mark) = match &last {
+                        Some((name, mark)) if *bare => (name, *mark),
+                        _ => (commodity, *mark),
+                    };
+                    walked.declared.insert(Rc::clone(name), mark);
+                }
+                Effect::Conversion(account) => {
+                    walked.conversions.insert(Rc::clone(account));
+                }
                 Effect::Included(child) => {
                     let child = *child;
                     if let Some(summary) = &summaries[child] {
                         // Looking at it costs this much whether or not it has to be walked.
                         charge(budget, summary.cost(), Unsupported::INCLUDE_LIMIT)?;
-                        if summary.accepts(*local, |name| mark_of(&declared, name)) {
-                            for (name, rule) in &summary.rules {
-                                if let Some(mark) = rule.left {
-                                    declared.insert(Rc::clone(name), mark);
-                                }
+                        let declared = &walked.declared;
+                        if !judge || summary.accepts(at.local, |name| mark_of(declared, name)) {
+                            for (name, mark) in summary.marks() {
+                                walked.declared.insert(name.into(), mark);
                             }
+                            let conversions = summary.conversions().iter();
+                            walked.conversions.extend(conversions.map(Rc::clone));
                             continue;
                         }
                     }
-                    let inherited = *local;
-                    stack.push((child, effects[child].iter(), inherited));
+                    let (local, symbol) = (at.local, at.symbol.clone());
+                    stack.push(Walking {
+                        file: child,
+                        rest: effects[child].iter(),
+                        local,
+                        symbol,
+                    });
                 }
             }
         }
-        Ok(None)
+        Ok(walked)
     }
 }

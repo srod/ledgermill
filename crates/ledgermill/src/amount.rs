@@ -68,25 +68,56 @@ pub(crate) fn precedence(
     decimal.or(commodity).or(default)
 }
 
-/// The sample amount of a `commodity`, `format` or `D` line: its commodity, mark and places. It is
-/// read like any amount, so the marks in `styles` decide a lone `.`/`,`; it must end up with a
-/// decimal mark.
+/// What the sample amount of a `commodity`, `format` or `D` line gives.
+pub(crate) struct Sample {
+    pub commodity: String,
+    pub mark: Option<Mark>,
+    pub places: u32,
+    /// No symbol is written, not even `""`: what it gives depends on the `D` in force.
+    pub bare: bool,
+}
+
+/// Reads a sample like any amount, so the marks in `styles` decide a lone `.`/`,`; it must end
+/// up with a decimal mark. A bare one under a `D` is instead an amount of `D`'s commodity that
+/// carries `D`'s mark, whatever its own notation. `format_of` is the symbol of the directive
+/// of a `format` line, which the sample's commodity must be.
 pub(crate) fn sample_mark(
     styles: &Styles,
     text: &str,
     trailing_ok: bool,
-) -> Parsed<(String, Option<Mark>, u32)> {
+    format_of: Option<&str>,
+) -> Parsed<Sample> {
     let mut cur = Cursor::new(text);
     cur.take_while(is_blank);
     let amount = read_amount(&mut cur, styles, Default::Ignore)?;
-    if amount.mark.is_none() {
+    let bare = !amount.named;
+    let given = styles.default_commodity.as_ref().filter(|_| bare);
+    if given.is_none() && amount.mark.is_none() {
         return invalid("A commodity directive's number needs a decimal mark.");
     }
     let after = trim_blank(cur.rest());
     if !(trailing_ok || after.is_empty() || after.starts_with(';')) {
         return invalid("Unexpected text after the amount.");
     }
-    Ok((amount.commodity, amount.mark, amount.quantity.places()))
+    let places = amount.quantity.places();
+    let sample = match given {
+        Some((commodity, mark)) => Sample {
+            commodity: commodity.to_string(),
+            mark: *mark,
+            places: places.max(styles.default_places),
+            bare,
+        },
+        None => Sample {
+            commodity: amount.commodity,
+            mark: amount.mark,
+            places,
+            bare,
+        },
+    };
+    if format_of.is_some_and(|symbol| symbol != sample.commodity) {
+        return invalid("The format's commodity differs from the directive's.");
+    }
+    Ok(sample)
 }
 
 /// An amount as read: its commodity and exact quantity, and the decimal mark it used.
