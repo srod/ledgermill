@@ -336,6 +336,7 @@ journal with an `unsupported-syntax` finding: SKIP, and none of this is asked. P
 (`journals/app/*.beancount`) go through the same comparisons, so its holdings, units, prices and cost queries are covered on
 them. `fuzz.ts --beancount` writes random Beancount journals (prices among seven commodities, out of order, twice a day,
 zero and negative, one in 2099 now and then; lots, price annotations and plain units of either sign) and asks all of the above.
+Four in ten rename the account roots: a Unicode capital, a shared name, a swap, or an escaped letter, each equally likely.
 One journal in five has one ASCII digit replaced by another kind of digit (Arabic-Indic, fullwidth, superscript...), which
 both must refuse on the same line (the parser used to panic on such a date). Three journals in ten also have the
 one-letter currency `X`, which bean-check reads only before a space or a line end: fine as units or a price, refused in a cost

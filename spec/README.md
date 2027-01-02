@@ -266,9 +266,7 @@ is the first supplied spelling. The Beancount ledger is refused.
 - `include-limit`: include resolution exceeds the [work budget](includes.md#beancount-includes);
 - `plugin` (`details.name`: the module as written): any plugin not listed as supported in
   [Beancount syntax](beancount/syntax.md), or a supported plugin given a configuration string; refused before the parser runs;
-- `option` (`details.name`): any option outside the harmless list (options-and-directives), and the three shapes of the
-  `name_*` options that rename the account roots which ledgermill cannot read: a name two roots hold at once, a name that
-  starts with a capital outside ASCII, a value with a backslash ([root-names](beancount/root-names.md));
+- `option` (`details.name`): any option outside the supported list (options-and-directives and [root-names](beancount/root-names.md));
 - `number-expression` (arithmetic the parser cannot read: a sign in front of a sign, or a `~` tolerance that is a sum, without parentheses; the rest of arithmetic is read, [number-expressions](beancount/number-expressions.md)) and `number-too-large` (more than 22 characters);
 - `inferred-price` (a price to work out next to a cost, or with zero units),
   `cost-partial` (`{# 5 EUR}`, `{2 # EUR}`), `cost-merge` (`{..., *}`), `number-too-precise`;
@@ -311,7 +309,7 @@ refused ([close-tree](beancount/close-tree.md)).
 like the other built-in plugins (`refused/noduplicates-config`: the reference fails to apply it).
 
 `plugin "beancount.plugins.sellgains"` is read and adds `proceeds-mismatch` findings only ([sellgains](beancount/sellgains.md)); with a configuration string it is refused
-like the others (`refused/sellgains-config`: the reference fails to apply it). So are the tolerance options it would move, two roots with one name, and a cost with
+like the others (`refused/sellgains-config`: the reference fails to apply it). So are the tolerance options it would move and a cost with
 a price left to work out (`refused/sellgains-*`).
 
 `plugin "beancount.plugins.implicit_prices"` is read too and adds no finding: the price annotations and the lots a posting opens become

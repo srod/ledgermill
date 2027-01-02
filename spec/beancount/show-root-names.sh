@@ -8,7 +8,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 ref="$here/run-ref.sh"
 if [ $# -eq 0 ]; then
-  set -- "$here"/probes/root-names-*.beancount "$here"/probes/refused/root-names-*.beancount \
+  set -- "$here"/probes/root-names-*.beancount \
     "$here"/probes/refused/option-unknown.beancount
 fi
 for f in "$@"; do

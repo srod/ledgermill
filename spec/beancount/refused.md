@@ -27,9 +27,6 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `number-expression-operands-too-large` | accepts: operands of 28 and 29 digits, `(1234567890123456789012345678 + 0.5) EUR` is `1234567890123456789012345678` (a tie to the even digit) | `number-too-large` |
 | `option-tolerance` | rejects: "does not balance", the tolerance options do not rescue it | `option` (`details.name`) |
 | `option-unknown` | accepts, `insert_pythonpath` changes nothing here | `option` (`details.name`) |
-| `root-names-same-name`, `-swap`, `-takes-default` | accept: a root is given a name another root still has (`name_assets` and `name_liabilities` both `Biens`, a root given the default name of another, the default names exchanged: the swap ends with two distinct names, but its first option is given while `Liabilities` is still the name of the other root) | `option` (`details.name`) |
-| `root-names-non-ascii-initial` | accepts: a root named `Épargne` or `Ωmega`, a capital outside ASCII | `option` (`details.name`) |
-| `root-names-backslash` | accepts: `"Act\ifs"` is the name `Actifs` | `option` (`details.name`) |
 | `plugin-auto-accounts-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin` | `plugin` (`details.name`) |
 | `plugin-implicit-prices-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and no price is added | `plugin` (`details.name`) |
 | `plugin-unknown-module` | rejects: `<load>:0: Error importing` the module | `plugin` (`details.name`) |
@@ -41,9 +38,6 @@ complete), and the harness shows SKIP. What bean-check says about each probe:
 | `leafonly-config` | rejects: either configuration string (text or `""`) prevents the plugin from running ([leafonly](leafonly.md)) | `plugin` (`details.name`) |
 | `close-tree-config` | rejects: neither configuration string (text or `""`) applies the plugin; no descendant closes are added ([close-tree](close-tree.md)) | `plugin` (`details.name`) |
 | `sellgains-config` | rejects: the plugin takes no configuration string, `<load>:0: Error applying plugin`, and nothing is said about the sale | `plugin` (`details.name`) |
-
-The five `name_*` options that rename the account roots are read now (root-names.md); the three shapes above are the part of them
-that ledgermill refuses, for the parser it is built on cannot read them.
 
 A `plugin` rewrites or checks the entries. [Beancount syntax](syntax.md) lists the supported modules.
 Ledgermill refuses any other module or configuration string and reports the module name in `details.name`.
@@ -158,8 +152,6 @@ cd92b5,transaction,6,2026-01-02,*,,an option ledgermill does not read
 cd92b5,Assets:A,,1,EUR,,,,,,,7
 cd92b5,Assets:B,,-1,EUR,,,,,,,8
 ```
-
-The probes of the `root-names-*` rows are in root-names.md, with their output.
 
 plugin-auto-accounts-config and plugin-unknown-module (`show-opens.sh`, a Python traceback replaced by a marker):
 

@@ -131,6 +131,16 @@ fn the_old_name_of_a_renamed_root_is_refused_where_it_is_used() {
 }
 
 #[test]
+fn an_invalid_root_in_an_account_is_an_account_error() {
+    for account in ["Act²:Banque", "ActⅫ:Banque"] {
+        let journal = format!("2026-01-01 open {account}\n");
+        let found = findings("bad.beancount", &journal);
+        assert_eq!(found[0]["code"], json!("invalid-account-name"));
+        assert_eq!(found[0]["details"]["account"], json!(account));
+    }
+}
+
+#[test]
 fn without_a_rename_the_message_names_the_default_roots() {
     let found = findings("d.beancount", "2026-01-01 open Asset:Typo\n");
     assert_eq!(
@@ -206,8 +216,7 @@ fn a_value_that_is_not_a_root_name_is_an_error_on_its_line() {
 }
 
 #[test]
-fn a_name_the_reference_rejects_but_the_parser_reads_is_an_error() {
-    // `Act²` and a combining mark are alphanumeric for the parser and not letters or digits.
+fn a_root_with_a_non_decimal_number_mark_or_underscore_is_an_error() {
     for value in ["Act\u{b2}", "Act\u{301}", "Ⅻ", "Act_"] {
         let journal = format!("option \"name_assets\" \"{value}\"\n");
         assert_eq!(
@@ -271,51 +280,68 @@ fn the_checks_come_in_the_same_order_with_renamed_roots() {
 }
 
 #[test]
-fn a_name_two_roots_hold_or_the_parser_cannot_read_is_refused() {
-    for (name, content, line, option) in [
+fn unicode_capitals_start_root_names() {
+    let journal = probe!("root-names-non-ascii-initial");
+    assert_eq!(findings("u.beancount", journal), json!([]));
+    assert_eq!(
+        accounts("u.beancount", journal),
+        ["Épargne:Banque", "Ωmega:Courses"]
+    );
+    assert_eq!(
+        root_names_of("u.beancount", journal),
+        roots(["Épargne", "Liabilities", "Equity", "Income", "Ωmega"])
+    );
+}
+
+#[test]
+fn shared_and_swapped_roots_keep_the_written_accounts() {
+    for (journal, assets, liabilities, expected) in [
         (
-            "same.beancount",
-            include_str!("../../../spec/beancount/probes/refused/root-names-same-name.beancount"),
-            3,
-            "name_liabilities",
+            probe!("root-names-same-name"),
+            "Biens",
+            "Biens",
+            ["Biens:Banque", "Biens:Carte"],
         ),
         (
-            "swap.beancount",
-            include_str!("../../../spec/beancount/probes/refused/root-names-swap.beancount"),
-            3,
-            "name_assets",
-        ),
-        (
-            "default.beancount",
-            include_str!(
-                "../../../spec/beancount/probes/refused/root-names-takes-default.beancount"
-            ),
-            2,
-            "name_assets",
-        ),
-        (
-            "ascii.beancount",
-            include_str!(
-                "../../../spec/beancount/probes/refused/root-names-non-ascii-initial.beancount"
-            ),
-            2,
-            "name_assets",
-        ),
-        (
-            "slash.beancount",
-            include_str!("../../../spec/beancount/probes/refused/root-names-backslash.beancount"),
-            2,
-            "name_assets",
+            probe!("root-names-swap"),
+            "Liabilities",
+            "Assets",
+            ["Liabilities:Banque", "Assets:Carte"],
         ),
     ] {
-        let found = findings(name, content);
-        let first = &found[0];
-        assert_eq!(first["code"], json!("unsupported-syntax"), "{name}");
-        assert_eq!(first["line"], json!(line), "{name}");
-        assert_eq!(first["details"]["construct"], json!("option"), "{name}");
-        assert_eq!(first["details"]["name"], json!(option), "{name}");
-        assert!(load(&[file(name, content)]).transactions().is_empty());
+        assert_eq!(findings("s.beancount", journal), json!([]));
+        assert_eq!(accounts("s.beancount", journal), expected);
+        assert_eq!(
+            root_names_of("s.beancount", journal),
+            roots([assets, liabilities, "Equity", "Income", "Expenses"])
+        );
     }
+    let journal = probe!("root-names-takes-default");
+    assert_eq!(findings("d.beancount", journal), json!([]));
+    assert_eq!(
+        root_names_of("d.beancount", journal),
+        roots(["Equity", "Liabilities", "Equity", "Income", "Expenses"])
+    );
+}
+
+#[test]
+fn root_escapes_are_decoded_before_validation() {
+    let journal = probe!("root-names-backslash");
+    assert_eq!(findings("b.beancount", journal), json!([]));
+    assert_eq!(
+        accounts("b.beancount", journal),
+        ["Actifs:Banque", "Ax42:Opening"]
+    );
+    assert_eq!(
+        root_names_of("b.beancount", journal),
+        roots(["Actifs", "Liabilities", "Ax42", "Income", "Expenses"])
+    );
+    let invalid = probe!("root-names-invalid-escapes");
+    assert_eq!(
+        lines_and_codes("i.beancount", invalid),
+        json!([[2, "parse-error"], [3, "parse-error"]])
+    );
+    assert_eq!(root_names_of("i.beancount", invalid).assets, "Actifs");
 }
 
 #[test]

@@ -217,6 +217,33 @@ pub(super) fn string_at(rest: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// Decode a quoted value after `string_at` has found its boundaries.
+pub(super) fn decode_string(written: &str) -> Option<Cow<'_, str>> {
+    Some(if written.contains('\\') {
+        let mut decoded = String::with_capacity(written.len());
+        let mut chars = written.chars();
+        while let Some(c) = chars.next() {
+            decoded.push(if c == '\\' {
+                match chars.next()? {
+                    // A backslash cannot escape a line feed: the reference rejects the string.
+                    '\n' => return None,
+                    't' => '\t',
+                    'n' => '\n',
+                    'r' => '\r',
+                    'f' => '\u{c}',
+                    'b' => '\u{8}',
+                    escaped => escaped,
+                }
+            } else {
+                c
+            });
+        }
+        Cow::Owned(decoded)
+    } else {
+        Cow::Borrowed(written)
+    })
+}
+
 /// Whether only blanks and a `;` comment are left on the line.
 pub(super) fn nothing_more(rest: &str) -> bool {
     let rest = rest.trim_start_matches([' ', '\t']);
@@ -321,9 +348,6 @@ pub(super) fn prescan(text: &str) -> Prescan<'_> {
                 Some(name) if roots::is_option(&name) => match roots.option(line, raw) {
                     roots::Outcome::Fine => {}
                     roots::Outcome::NotAName => bad_root_names.push(line),
-                    roots::Outcome::Unsupported => {
-                        out.push(refuse(Diagnostic::UnsupportedOption { name: Some(name) }));
-                    }
                 },
                 // The keyword alone: the parser gives the syntax error, where the reference does.
                 None if raw.strip_prefix("option").is_some_and(nothing_more) => {}
@@ -1254,12 +1278,10 @@ fn superseded_options(text: &str) -> HashSet<usize> {
         .collect()
 }
 
-/// The text rewritten into forms the parser reads, with every line kept where it was: bare
-/// capital-letter flags get the parser's quote (`P` becomes `'P`), and `{{ total }}` becomes
-/// `{# total}`. Both are accepted by the reference tool (spec/beancount/header-flags.md,
-/// spec/beancount/lots-costs.md).
-pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
-    let mut includes = includes.iter().peekable();
+/// Rewrite flags, costs and escaped root names into forms the parser reads, keeping line numbers.
+pub(super) fn normalize(text: &str, scan: &Prescan<'_>) -> Normalized {
+    let mut includes = scan.includes.iter().peekable();
+    let mut rewrites = scan.roots.rewrites.iter().peekable();
     let mut out = String::with_capacity(text.len() + 16);
     let mut expressions = Expressions::default();
     let mut negative_tolerance = HashSet::new();
@@ -1284,6 +1306,12 @@ pub(super) fn normalize(text: &str, includes: &[Directive<'_>]) -> Normalized {
             ("", body)
         };
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        if let Some((_, option)) = rewrites.next_if(|(line, _)| *line == number) {
+            out.push_str(bom);
+            out.push_str(option);
+            out.push_str(end);
+            continue;
+        }
         if includes
             .peek()
             .is_some_and(|i| (i.line..=i.last_line).contains(&number))

@@ -3,7 +3,7 @@
 Reference: Beancount 3.2.3 / beanquery 0.2.0 (`bean-query --version`: `beanquery 0.2.0, beancount 3.2.3`), 2026-12-01.
 
 Status: **built**. ledgermill reads the five options and checks account names against the names in force
-(`root-names-*` probes, all run by the harness, except the ones in `probes/refused/`, which ledgermill refuses).
+(`root-names-*` probes, all run by the harness, including shared names and swaps).
 `Ledger::roots()` gives the names the reference ends the root file with. This note replaces the `option-unknown` row
 of refused.md, which refused these options.
 
@@ -31,6 +31,22 @@ it is a letter, an `Nd` digit or `-` (the other numbers, `²` or `Ⅻ`, and the 
 is `Error for option 'name_assets': Invalid root account name: 'actifs'`, on the option's line, one error per such line; the
 root keeps the name it had (`root-names-invalid-values`).
 
+In an account, the same bad root is an account-name error, not an option error. Beancount 3.2.3:
+
+```sh
+spec/beancount/run-ref.sh bean-python - <<'PY'
+from beancount import loader
+for account in ['Act²:Banque', 'ActⅫ:Banque']:
+    _, errors, _ = loader.load_string('2026-01-01 open '+account+'\n')
+    print(errors[0].message)
+PY
+```
+
+```text
+Invalid account name: Act²:Banque
+Invalid account name: ActⅫ:Banque
+```
+
 In an account, the other parts are what check-errors.md says, whatever the root is called; the same capitals and letters
 that make a root name make an account's first part (`Épargne:Banque`, `Dépenses:Courses`).
 
@@ -50,10 +66,27 @@ the names the file ends with:
 default name of a root that is not renamed (`name_assets "Equity"`), and the names of two roots exchanged
 (`name_assets "Liabilities"` then `name_liabilities "Assets"`) all load without a word. The first two end with two roots
 of one name; the swap ends with two distinct names, but for the length of its first option `Liabilities` is the name of two roots
-(`refused/root-names-same-name`, `-takes-default`, `-swap`). The reference does not say which root an account of such a name
+(`root-names-same-name`, `-takes-default`, `-swap`). The reference does not say which root an account of such a name
 belongs to, and nothing in a transaction depends on it.
 
-**A backslash in the value** is dropped, as in any string: `"Act\ifs"` is `Actifs` (`refused/root-names-backslash`).
+**Escapes are read before validation.** `"Act\ifs"` gives `Actifs` and `"A\x42"` gives `Ax42`, not `AB`.
+A tab or a literal backslash is not a name character. Neither bad option changes the previous name (`root-names-invalid-escapes`).
+
+Beancount 3.2.3 turns these escaped letters into control characters:
+
+```sh
+spec/beancount/run-ref.sh bean-python - <<'PY'
+from beancount import loader
+for c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1230É':
+    _, errors, options = loader.load_string('option "name_assets" "A\\'+c+'bc"\n')
+    if errors or options['name_assets'] != 'A'+c+'bc':
+        print(c, end='')
+PY
+```
+
+```text
+bfnrt
+```
 
 **The `account_*` options** (`account_rounding`, `account_previous_earnings`, `account_unrealized_gains` and the
 others) name an account under one of the roots, but their values are checked on their own, as account parts
@@ -89,8 +122,8 @@ currency the account does not take, in that order). Nothing in the order depends
 `root-names-english.beancount` (two renamed, the others not), `root-names-old-name`, `root-names-repeated`,
 `root-names-repeated-stale`, `root-names-repeated-same`, `root-names-after-use`, `root-names-before-option`,
 `root-names-invalid-values`, `root-names-characters`, `root-names-account-options`, `root-names-pad`,
-`root-names-check-findings`; `probes/refused/root-names-same-name`, `-swap`, `-takes-default`, `-non-ascii-initial`,
-`-backslash` (the reference accepts them, ledgermill refuses them); `probes/several-files/root-actifs`, `root-plain`,
+`root-names-check-findings`; `probes/root-names-same-name`, `-swap`, `-takes-default`, `-non-ascii-initial`,
+`-backslash`, `-invalid-escapes`; `probes/several-files/root-actifs`, `root-plain`,
 `uses-actifs`, `uses-assets`, `renames-biens`.
 
 Command:
@@ -115,6 +148,10 @@ names: Actifs Liabilities Equity Income Expenses | entries: 5 | errors: 0
   2026-01-02,Equity:Opening,-10
   2026-01-04,Actifs:Epargne,10
   2026-01-04,Equity:Opening,-10
+== root-names-backslash.beancount
+names: Actifs Liabilities Ax42 Income Expenses | entries: 3 | errors: 0
+  2026-01-02,Actifs:Banque,12
+  2026-01-02,Ax42:Opening,-12
 == root-names-before-option.beancount
 root-names-before-option.beancount:2: Invalid account name: Actifs:Banque
 names: Actifs Liabilities Equity Income Expenses | entries: 1 | errors: 1
@@ -152,6 +189,10 @@ names: Actifs Passifs Capitaux-Propres Revenus Depenses | entries: 12 | errors: 
   2026-01-04,Revenus:Salaire,-500
   2026-01-05,Depenses:Courses,40
   2026-01-05,Passifs:Carte,-40
+== root-names-invalid-escapes.beancount
+root-names-invalid-escapes.beancount:2: Error for option 'name_assets': Invalid root account name: 'Ac\tifs'
+root-names-invalid-escapes.beancount:3: Error for option 'name_assets': Invalid root account name: 'Act\\ifs'
+names: Actifs Liabilities Equity Income Expenses | entries: 1 | errors: 2
 == root-names-invalid-values.beancount
 root-names-invalid-values.beancount:2: Error for option 'name_assets': Invalid root account name: 'actifs'
 root-names-invalid-values.beancount:3: Error for option 'name_liabilities': Invalid root account name: '2Passifs'
@@ -159,6 +200,10 @@ root-names-invalid-values.beancount:4: Error for option 'name_equity': Invalid r
 root-names-invalid-values.beancount:5: Error for option 'name_income': Invalid root account name: ''
 root-names-invalid-values.beancount:6: Error for option 'name_expenses': Invalid root account name: 'Les Depenses'
 names: Assets Liabilities Equity Income Expenses | entries: 0 | errors: 5
+== root-names-non-ascii-initial.beancount
+names: Épargne Liabilities Equity Income Ωmega | entries: 3 | errors: 0
+  2026-01-02,Épargne:Banque,10
+  2026-01-02,Ωmega:Courses,-10
 == root-names-old-name.beancount
 root-names-old-name.beancount:7: Invalid account name: Assets:Banque
 root-names-old-name.beancount:9: Invalid account name: Income:Salaire
@@ -187,12 +232,6 @@ names: Biens Liabilities Equity Income Expenses | entries: 2 | errors: 1
 names: Biens Liabilities Equity Income Expenses | entries: 4 | errors: 0
   2026-01-02,Biens:Banque,10
   2026-01-02,Equity:Opening,-10
-== root-names-backslash.beancount
-names: Actifs Liabilities Equity Income Expenses | entries: 1 | errors: 0
-== root-names-non-ascii-initial.beancount
-names: Épargne Liabilities Equity Income Ωmega | entries: 3 | errors: 0
-  2026-01-02,Épargne:Banque,10
-  2026-01-02,Ωmega:Courses,-10
 == root-names-same-name.beancount
 names: Biens Biens Equity Income Expenses | entries: 3 | errors: 0
   2026-01-02,Biens:Banque,10
@@ -265,13 +304,9 @@ names: Assets Liabilities Equity Income Expenses | entries: 4 | errors: 2
 - `Ledger::roots()` is the five names the root file ends with; `None` for hledger. A root file that ledgermill refuses or that
   has a parse error still has them: they are read from the text, and an option with a bad value is skipped, as in the reference.
 - The `invalid-account-name` finding names the roots in force on its line.
-- Refused (`unsupported-syntax`, construct `option`, `details.name` the option): a name two roots hold at the same time, at any
-  point of the file (`refused/root-names-same-name`, `-swap`, `-takes-default`); a name that starts with a capital outside ASCII
-  (`refused/root-names-non-ascii-initial`); a value with a backslash (`refused/root-names-backslash`). The parser ledgermill is
-  built on cannot read these and the reference accepts them, so they are not errors.
+- Several roots can have the same name. The ledger keeps each option and the account spelling, without inferring a unique root from a posting.
 
 ## Not settled
 
 - The reference's Unicode tables are those of its Python (15.0); a letter added later may be a name here and not there, or the
   other way round. No probe depends on a recent letter.
-- With two roots of one name the reference does not say which root an account belongs to; ledgermill refuses it rather than choose.

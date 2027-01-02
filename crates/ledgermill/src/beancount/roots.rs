@@ -1,8 +1,8 @@
 //! The names of the account roots, which the five `name_*` options change from their line on
-//! (spec/beancount/root-names.md). They are tracked here, from the text of a file, because the
-//! parser we build on refuses some names the reference accepts and a name given to two roots.
+//! (spec/beancount/root-names.md). Tracking the names in source order keeps diagnostics and the final options
+//! available even when the parser rejects an entry.
 
-use super::text::{nothing_more, string_at};
+use super::text::{decode_string, nothing_more, string_at};
 use crate::model::AccountRoots;
 use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
 
@@ -52,15 +52,14 @@ pub(super) enum Outcome {
     Fine,
     /// The value is not a root name: the reference reports an error on the line.
     NotAName,
-    /// The reference accepts it and ledgermill cannot: a backslash in the value, a name that
-    /// starts with a capital outside ASCII, or a name another root has now.
-    Unsupported,
 }
 
 /// The names of the roots as the lines of one file set them.
 pub(super) struct Roots {
     /// The names after each option that set one, with its line.
     steps: Vec<(u32, Five)>,
+    /// Escaped options rewritten with the reference spelling for the parser.
+    pub(super) rewrites: Vec<(u32, String)>,
     start: Five,
     now: Five,
 }
@@ -70,6 +69,7 @@ impl Roots {
         let defaults = ["Assets", "Liabilities", "Equity", "Income", "Expenses"].map(String::from);
         Self {
             steps: Vec::new(),
+            rewrites: Vec::new(),
             start: defaults.clone(),
             now: defaults,
         }
@@ -97,27 +97,21 @@ impl Roots {
         if !nothing_more(rest) {
             return Outcome::Fine;
         }
-        if value.contains('\\') {
-            return Outcome::Unsupported;
-        }
-        if !is_name(value) {
+        let Some(decoded) = decode_string(value) else {
+            return Outcome::NotAName;
+        };
+        if !is_name(&decoded) {
             return Outcome::NotAName;
         }
-        // The reference applies the name whatever else holds it; ledgermill refuses the ledger.
-        let taken = self
-            .now
-            .iter()
-            .enumerate()
-            .any(|(other, name)| other != root && name == value);
+        if decoded != value {
+            self.rewrites
+                .push((line, format!("option \"{option}\" \"{decoded}\"")));
+        }
         if let Some(slot) = self.now.get_mut(root) {
-            *slot = value.to_string();
+            *slot = decoded.into_owned();
         }
         self.steps.push((line, self.now.clone()));
-        if taken || !value.starts_with(|c: char| c.is_ascii_uppercase()) {
-            Outcome::Unsupported
-        } else {
-            Outcome::Fine
-        }
+        Outcome::Fine
     }
 
     /// The names the file ends with.

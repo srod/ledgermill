@@ -478,16 +478,33 @@ fn a_configuration_string_is_refused_by_name() {
 }
 
 #[test]
-fn what_the_reference_cannot_run_or_ledgermill_cannot_limit_is_refused() {
-    // A price to work out next to a cost crashes the plugin; two roots with one name and the
-    // options that move the tolerance change the answer in ways that are not built.
+fn a_shared_income_root_counts_when_another_root_is_proceeds() {
+    let difference = "16: (60 EUR) vs. (50 EUR); difference: (10 EUR)";
+    assert_eq!(
+        sales_of("sellgains-roots-income-takes-expenses"),
+        json!([
+            difference,
+            "21: (60 EUR) vs. (50 EUR); difference: (10 EUR)"
+        ])
+    );
+    assert_eq!(
+        sales_of("sellgains-roots-income-takes-assets"),
+        json!(["15: (60 EUR) vs. (50 EUR); difference: (10 EUR)"])
+    );
     for name in [
-        "sellgains-inferred-price",
-        "sellgains-roots-income-takes-expenses",
-        "sellgains-roots-income-takes-assets",
         "sellgains-roots-expenses-takes-income",
         "sellgains-roots-equity-takes-income",
-        "sellgains-roots-swap",
+    ] {
+        assert_eq!(sales_of(name), json!([difference]));
+    }
+    assert_eq!(sales_of("sellgains-roots-swap"), json!([]));
+}
+
+#[test]
+fn what_the_reference_cannot_run_or_ledgermill_cannot_limit_is_refused() {
+    // A price to work out next to a cost crashes the plugin; tolerance options are not built.
+    for name in [
+        "sellgains-inferred-price",
         "sellgains-tolerance-multiplier",
         "sellgains-tolerance-multiplier-old-name",
         "sellgains-tolerance-options",

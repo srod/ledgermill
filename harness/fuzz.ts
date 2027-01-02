@@ -1142,6 +1142,24 @@ function withPlugins(text: string, used: string[]): string {
   return out;
 }
 
+// Rename only after the generators have finished matching opens and postings by account.
+const rootChoice = rng(seed ^ 0x98c44329);
+function withRootNames(text: string): string {
+  switch (Math.floor(rootChoice() * 10)) {
+    case 0:
+      return 'option "name_assets" "Épargne"\n' + text.replaceAll(/\bAssets:/g, "Épargne:");
+    case 1:
+      return 'option "name_assets" "Biens"\noption "name_equity" "Biens"\n' + text.replaceAll(/\b(?:Assets|Equity):/g, "Biens:");
+    case 2:
+      return 'option "name_assets" "Equity"\noption "name_equity" "Assets"\n' +
+        text.replaceAll(/\b(?:Assets|Equity):/g, (root) => root === "Assets:" ? "Equity:" : "Assets:");
+    case 3:
+      return 'option "name_assets" "Act\\ifs"\n' + text.replaceAll(/\bAssets:/g, "Actifs:");
+    default:
+      return text;
+  }
+}
+
 function withLeafOnly(text: string, hasIncludes = false): string {
   if (rl() >= 0.4) return text;
   pluginRuns.leafOnly++;
@@ -1468,7 +1486,7 @@ try {
       used = [...MULTI_COMMODITIES];
     } else {
       const j = numbers ? numbers.journal() : lineJournals ? lineJournals.journal() : bookings ? bookings.journal() : bothWays ? bothWaysJournal() : beancount ? beanJournal() : graph ? graphJournal() : journal();
-      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(withLeafOnly(oddDigits(j.text))) : j.text });
+      files.push({ name: `f${k}.${beancount ? "beancount" : "journal"}`, text: beancount && !bothWays && !booking ? withBeanFileEnds(withRootNames(withLeafOnly(oddDigits(j.text)))) : j.text });
       if ("meantValid" in j) meantValid = j.meantValid;
       if ("second" in j && j.second !== undefined) files.push({ name: `f${k}b.journal`, text: j.second });
       if ("used" in j) used = j.used;

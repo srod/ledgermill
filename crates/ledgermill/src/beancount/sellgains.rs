@@ -66,8 +66,7 @@ fn rank(currency: &str) -> usize {
         .unwrap_or(5)
 }
 
-/// Whether the posting's account is under one of the roots whose postings are money: not
-/// `Income`, and not a root that is none of the four. Tested on the names the file ends with.
+/// A match against any of the four final names counts, even if Income shares that name.
 fn is_proceeds(account: &str, roots: &AccountRoots) -> bool {
     let root = account.split(':').next().unwrap_or(account);
     [

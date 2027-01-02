@@ -52,16 +52,14 @@ pub struct Ledger {
 
 impl Ledger {
     /// The names of the five account roots (`Assets`, `Liabilities`, `Equity`, `Income`, `Expenses`
-    /// unless the file renames them), so a caller can tell which root of an account is which.
+    /// unless the file renames them). More than one root can have the same name.
     ///
     /// Beancount: the names the root file (the first Beancount start, see [`load`]) ends with, as
     /// `option "name_assets" "Actifs"` and the four like it set them; the ledger's, whatever the
     /// other files say, though each file's accounts are checked against its own names
     /// (spec/beancount/root-names.md). They are read from the text, so they are there even when the
-    /// ledger has findings. If there is no root, the default names are used. The only name option left out is one with a backslash in the value
-    /// (ledgermill refuses it and cannot read the name); the other refused ones, a name two roots hold at
-    /// once or one that starts with a capital outside ASCII, are counted as the reference sets them. hledger has no roots: `None`, and so for a set of no file. A set of both ledgers
-    /// gives the Beancount ledger's.
+    /// ledger has findings. If there is no root, the default names are used.
+    /// An empty set or an hledger-only set returns `None`. A mixed set gives the Beancount roots.
     pub fn roots(&self) -> Option<&AccountRoots> {
         match &self.kind {
             Kind::Hledger(_) => None,

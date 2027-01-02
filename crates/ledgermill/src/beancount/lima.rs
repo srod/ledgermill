@@ -602,7 +602,7 @@ pub(super) fn read(
     leafonly: bool,
 ) -> Result<Read, Vec<ParseIssue>> {
     // Offsets from the parser refer to the rewritten text, so lines are counted in it too.
-    let rewritten = super::text::normalize(text, &scan.includes);
+    let rewritten = super::text::normalize(text, scan);
     let (normalized, found, negative_tolerance) = (
         rewritten.text,
         rewritten.expressions,
