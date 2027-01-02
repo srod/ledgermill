@@ -91,6 +91,36 @@ Probes: [marks](probes/includes/marks/). Each posting writes `1,000`, which is 1
 - Reading the same file a second time applies its mark again: in `again`, the parent redeclares
   the comma as decimal mark between two includes, and the second include switches it back.
 
+#### Samples of a file read again
+
+hledger reads a file again each time it is named, so each number sample (`commodity`, each
+`format` line, `D`) is read with the marks in force **at that reading**. The probes
+`twice-*` in [marks](probes/includes/marks/) name one `resample-*` child twice.
+
+| Probe | Child | Between the two includes | Second reading |
+| --- | --- | --- | --- |
+| `twice-inline` | `commodity 1000.00 EUR` | `commodity 1.000,00 EUR` | rejected, `resample-inline.journal:1:11` |
+| `twice-format` | `format 1000.00 EUR` under `commodity EUR` | the same | rejected, `resample-format.journal:2:10` |
+| `twice-default` | `D 1000.00 EUR` | the same | rejected, `resample-default.journal:1:3` |
+| `twice-decimal-mark` | `D 1000.00 EUR` | `decimal-mark ,` | rejected, `resample-default.journal:1:3` |
+| `twice-cleared` | `commodity EUR`, then `commodity 1000.00 EUR` | `commodity 1.000,00 EUR` | accepted |
+| `twice-own` | `commodity 1000.00 EUR`, then `commodity 1.000,00 EUR` | nothing | rejected, `resample-two.journal:1:11` |
+| `twice-bare` | `commodity 1000` | `D 1.000,00 $`, with `D 1.00 $` before the first | accepted, `$` has a comma |
+| `twice-bare-format` | `format 1000,00` under `commodity ""` | `D 1.00 $` | rejected, `resample-bare-format.journal:2:10` |
+
+- A sample without a symbol takes the commodity and mark of the `D` in force at that reading
+  ([samples without a symbol](directives-numbers.md#samples-without-a-symbol)): the second
+  reading can accept a file its own notation would refuse, leave another mark behind (`twice-bare`)
+  or refuse a `format` line for its commodity (`twice-bare-format`). With no `D` then, it needs
+  its own mark again.
+- The lines of the child apply in their order as it is read: its own `commodity`, `D` and
+  `decimal-mark` lines change what the next sample sees (`twice-cleared`, `twice-own`).
+- A file in between changes nothing: the same happens when the child is included by a file that
+  is itself read twice (`twice-nested`) or by two sibling files (`twice-sibling`).
+- A later `-f` file that includes the child reads it with its own marks: `-f start-resample.journal
+  -f resample-other.journal` is rejected at `resample-inline.journal:1:11`, while
+  `-f start-pointed.journal -f start-resample.journal` is accepted.
+
 ### Conversion accounts
 
 Probes: [account-types](probes/includes/account-types/). One swap balances only if `equity:x` is a

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beanCaseFiles } from "./bean-includes.ts";
 import { generatedBeanTree } from "./bean-tree-fuzz.ts";
 import { type CaseFiles, saveCase, type TreeFile, treeCase } from "./include-tree.ts";
-import { treeGenerator } from "./includes-fuzz.ts";
+import { refusedSample, treeGenerator } from "./includes-fuzz.ts";
 import {
   compareAll,
   count as countVerdict,
@@ -68,12 +68,25 @@ export async function fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, 
   const own = rng(seed ^ 0x3c6ef372);
   const raw = newCounts();
   const t = tallies();
-  let [full, redrawn] = [0, 0];
+  let [full, invalid, refused] = [0, 0, 0];
   const sets = Math.ceil(count / COUNTS_PER_SET);
   for (let k = 0; k < sets; k++) {
-    // Invalid trees stop at the first error; the fixed cases have those.
+    // Invalid trees stop at the first error; the fixed cases have those. So does a tree hledger refuses at a sample read
+    // again, which the control tree, naming a file once, cannot: the include trees check that refusal.
     let hledger = generate();
-    for (; hledger.invalid !== null; redrawn++) hledger = generate();
+    for (;;) {
+      if (hledger.invalid !== null) invalid++;
+      else {
+        const stop = await refusedSample({ manifest: hledger.manifest, starts: hledger.starts, startOf: hledger.startOf });
+        if (!stop) break;
+        refused++;
+        if (stop.verdict.status === "FAIL") {
+          console.log(`FAIL mixed#${k} ${stop.verdict.note}\n${hledger.manifest.map((f) => `--- ${f.name}\n${f.text}`).join("")}`);
+          process.exitCode = 1;
+        }
+      }
+      hledger = generate();
+    }
     const bean = beanSide(seed ^ 0x2545f491, k);
     let manifest = hledger.manifest;
     let after = 0;
@@ -113,7 +126,7 @@ export async function fuzzMixedTrees({ count, seed, saveDir, keep, saveSkipped, 
     }
   }
   const m = t.multi;
-  console.log(`fuzz --multi mixed include trees (seed ${seed}): ${sets} sets, 1 per ${COUNTS_PER_SET} counts (${redrawn} invalid hledger trees drawn again), ${full} compared in full, raw ${countsLine(raw)}`);
+  console.log(`fuzz --multi mixed include trees (seed ${seed}): ${sets} sets, 1 per ${COUNTS_PER_SET} counts (hledger trees drawn again: ${invalid} invalid, ${refused} refused at a number sample), ${full} compared in full, raw ${countsLine(raw)}`);
   console.log(`  postings ${countsLine(m.postings)}; prices ${countsLine(m.prices)}; --cost ${countsLine(m.cost)}; --value ${countsLine(m.value)}; holdings ${countsLine(m.holdings)}`);
   const unexpected = unexpectedSkips(raw, m.postings, m.prices, m.cost, m.value, m.holdings);
   for (const [k, n] of Object.entries(unexpected)) console.log(`UNEXPECTED SKIP ${k} (${n}): a refusal not in EXPECTED_SKIPS (lib.ts)`);

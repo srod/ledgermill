@@ -1,7 +1,7 @@
 //! Amounts as journals write them: a number with an optional commodity symbol on either side,
 //! signs, quotes. See `spec/hledger/amount-forms.md` and `spec/hledger/numbers.md`.
 
-use crate::chars::is_symbol_char;
+use crate::chars::{is_blank, is_symbol_char, trim_blank};
 use crate::cursor::Cursor;
 use crate::decimal::Decimal;
 use crate::number::{Mark, read_number};
@@ -23,11 +23,16 @@ pub(crate) struct Styles {
     /// Nobody reads the values read with these styles (a rule's amounts): only their shape is
     /// checked.
     pub shape_only: bool,
+    /// Counts the changes of `commodity_marks`: equal counts of one reading mean equal marks.
+    pub mark_changes: u64,
 }
 
 impl Styles {
     /// What the latest `commodity` directive for `commodity` says: its mark, or none.
     pub(crate) fn set_commodity_mark(&mut self, commodity: String, mark: Option<Mark>) {
+        if self.commodity_marks.get(&commodity).copied() != mark {
+            self.mark_changes += 1;
+        }
         match mark {
             Some(mark) => {
                 self.commodity_marks.insert(commodity, mark);
@@ -38,14 +43,86 @@ impl Styles {
         }
     }
 
-    /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
-    /// written, whatever `D` then gives it): a `decimal-mark` directive, else a `commodity`
-    /// directive for that commodity, else a `D` directive.
-    fn mark_for(&self, commodity: &str) -> Option<Mark> {
-        self.decimal_mark
-            .or_else(|| self.commodity_marks.get(commodity).copied())
-            .or_else(|| self.default_commodity.as_ref().and_then(|(_, mark)| *mark))
+    /// Styles that read every amount with `mark`.
+    pub(crate) fn with_decimal_mark(mark: Option<Mark>) -> Self {
+        Self {
+            decimal_mark: mark,
+            ..Self::default()
+        }
     }
+
+    /// The mark of `D`'s sample.
+    pub(crate) fn default_mark(&self) -> Option<Mark> {
+        self.default_commodity.as_ref().and_then(|(_, mark)| *mark)
+    }
+
+    /// What decides a lone `.`/`,` in an amount written with `commodity` (empty when none is
+    /// written, whatever `D` then gives it).
+    fn mark_for(&self, commodity: &str) -> Option<Mark> {
+        let declared = self.commodity_marks.get(commodity).copied();
+        precedence(self.decimal_mark, declared, self.default_mark())
+    }
+}
+
+/// A `decimal-mark` directive, else a `commodity` directive for the commodity, else `D`.
+pub(crate) fn precedence(
+    decimal: Option<Mark>,
+    commodity: Option<Mark>,
+    default: Option<Mark>,
+) -> Option<Mark> {
+    decimal.or(commodity).or(default)
+}
+
+/// What the sample amount of a `commodity`, `format` or `D` line gives.
+pub(crate) struct Sample {
+    pub commodity: String,
+    pub mark: Option<Mark>,
+    pub places: u32,
+    /// No symbol is written, not even `""`: what it gives depends on the `D` in force.
+    pub bare: bool,
+}
+
+/// Reads a sample like any amount, so the marks in `styles` decide a lone `.`/`,`; it must end
+/// up with a decimal mark. A bare one under a `D` is instead an amount of `D`'s commodity that
+/// carries `D`'s mark, whatever its own notation. `format_of` is the symbol of the directive
+/// of a `format` line, which the sample's commodity must be.
+pub(crate) fn sample_mark(
+    styles: &Styles,
+    text: &str,
+    trailing_ok: bool,
+    format_of: Option<&str>,
+) -> Parsed<Sample> {
+    let mut cur = Cursor::new(text);
+    cur.take_while(is_blank);
+    let amount = read_amount(&mut cur, styles, Default::Ignore)?;
+    let bare = !amount.named;
+    let given = styles.default_commodity.as_ref().filter(|_| bare);
+    if given.is_none() && amount.mark.is_none() {
+        return invalid("A commodity directive's number needs a decimal mark.");
+    }
+    let after = trim_blank(cur.rest());
+    if !(trailing_ok || after.is_empty() || after.starts_with(';')) {
+        return invalid("Unexpected text after the amount.");
+    }
+    let places = amount.quantity.places();
+    let sample = match given {
+        Some((commodity, mark)) => Sample {
+            commodity: commodity.to_string(),
+            mark: *mark,
+            places: places.max(styles.default_places),
+            bare,
+        },
+        None => Sample {
+            commodity: amount.commodity,
+            mark: amount.mark,
+            places,
+            bare,
+        },
+    };
+    if format_of.is_some_and(|symbol| symbol != sample.commodity) {
+        return invalid("The format's commodity differs from the directive's.");
+    }
+    Ok(sample)
 }
 
 /// An amount as read: its commodity and exact quantity, and the decimal mark it used.
@@ -54,7 +131,7 @@ pub(crate) struct ReadAmount {
     pub commodity: String,
     pub quantity: Decimal,
     pub mark: Option<Mark>,
-    /// A commodity symbol was written (not taken from `D`, nor empty).
+    /// A commodity symbol was written, `""` included (not taken from `D`).
     pub named: bool,
 }
 

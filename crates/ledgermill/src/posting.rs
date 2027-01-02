@@ -121,7 +121,8 @@ fn blanks_as_spaces(text: &str) -> String {
     out
 }
 
-fn account_name(text: &str) -> String {
+/// A name as hledger reports it, in a posting, `account` or `apply account`.
+pub(crate) fn account_name(text: &str) -> String {
     blanks_as_spaces(trim_blank(text))
 }
 

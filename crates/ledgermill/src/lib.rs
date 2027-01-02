@@ -28,6 +28,7 @@ mod period;
 mod posting;
 mod prices;
 mod problem;
+mod repeat;
 mod tags;
 mod valuation;
 mod walk;

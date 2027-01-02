@@ -1156,10 +1156,11 @@ export function decodePrices(text: string): PriceRow[] {
     .split("\n")
     .filter((l) => l !== "")
     .map((l) => {
-      const m = /^P (\S+) ("[^"]*"|[^ ]*) (.*)$/.exec(l);
+      // `s`: a carriage return that ends the journal is part of the commodity it touches, and `.` must take it.
+      const m = /^P (\S+) ("[^"]*"|[^ ]*) (.*)$/s.exec(l);
       if (!m) throw new Error(`not a P row: ${l}`);
       const rate = m[3] as string;
-      const after = /^(-?[0-9][0-9.]*)(?: (.*))?$/.exec(rate);
+      const after = /^(-?[0-9][0-9.]*)(?: (.*))?$/s.exec(rate);
       const before = /^("[^"]*"|[^\s\d-]\S*) (-?[0-9][0-9.]*)$/.exec(rate);
       if (!after && !before) throw new Error(`cannot read the rate of: ${l}`);
       const [quantity, commodity] = after ? [after[1], after[2] ?? ""] : [before?.[2], before?.[1]];

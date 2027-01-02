@@ -1,0 +1,9 @@
+account zz
+  note x
+  ; type: V
+
+2026-01-01 balances only with zz as a conversion account
+  p  2 X @ 3 EUR
+  zz  -2 X
+  zz  6 EUR
+  q  -6 EUR

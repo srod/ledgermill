@@ -7,6 +7,8 @@
 //! what it reads can end, so a word that could be read two ways (`every month aug`, `2026-13`) is
 //! tried both ways.
 
+use crate::chars::{find_double_blank, is_blank, trim_blank};
+
 /// What the reference tool says about an expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
@@ -20,26 +22,29 @@ pub(crate) enum Verdict {
 /// The expression in the text after the `~` of a header: past the blanks, up to the first `;`, two
 /// blanks in a row (a description follows) or the end of the line.
 pub(crate) fn header_expression(after_sign: &str) -> &str {
-    let text = after_sign.trim_start_matches([' ', '\t']);
-    let bytes = text.as_bytes();
-    let is_blank = |b: u8| b == b' ' || b == b'\t';
-    let end = (0..bytes.len())
-        .find(|&i| {
-            bytes[i] == b';'
-                || (is_blank(bytes[i]) && bytes.get(i + 1).is_some_and(|&n| is_blank(n)))
-        })
-        .unwrap_or(bytes.len());
-    text.get(..end).unwrap_or(text)
+    let text = after_sign.trim_start_matches(is_blank);
+    let end = find_double_blank(text).unwrap_or(text.len());
+    let text = text.get(..end).unwrap_or(text);
+    text.split_once(';').map_or(text, |(before, _)| before)
 }
 
 /// Judge an expression: the text after the `~` of a header, up to the two blanks, `;` or end of
 /// line that end it.
 pub(crate) fn judge(expression: &str) -> Verdict {
-    let text = expression.trim_matches([' ', '\t']);
-    if text.is_empty() || !text.is_ascii() {
+    // One blank reads like any other.
+    let folded: String = trim_blank(expression)
+        .chars()
+        .map(|c| {
+            if is_blank(c) {
+                ' '
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    if folded.is_empty() || !folded.is_ascii() {
         return Verdict::Invalid;
     }
-    let folded = text.to_ascii_lowercase();
     if Scan::new(&folded).accepts() {
         return Verdict::Valid;
     }
@@ -47,7 +52,7 @@ pub(crate) fn judge(expression: &str) -> Verdict {
     let open = folded
         .strip_suffix("..")
         .or_else(|| folded.strip_suffix('-'))
-        .map(|rest| rest.trim_end_matches([' ', '\t']))
+        .map(|rest| rest.trim_end_matches(' '))
         .filter(|rest| !rest.is_empty());
     match open {
         Some(rest) if Scan::new(rest).accepts() => Verdict::Unsettled,

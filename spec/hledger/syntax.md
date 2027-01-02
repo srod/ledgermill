@@ -42,7 +42,7 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | status `*` or `!`, code `(...)`, description, `payee \| note` | supported | `header-forms`, `header-status-glued-to-date`, `header-unusual-accepted-by-hledger` |
 | transaction comment: on the header, on indented lines below | supported | `comments`, `header-forms` |
 | transaction with no postings | supported | `syntax-no-postings` |
-| posting indented with spaces or a tab | supported | `tab-indent`, `posting-forms`, `posting-indented-header-line` |
+| posting indented with spaces, a tab or any other blank | supported | `tab-indent`, `posting-forms`, `posting-indented-header-line`, `blank-unicode-indent` |
 | posting status `*` or `!` | supported | `posting-status`, `posting-status-and-virtual` |
 | virtual `(a)` and balanced virtual `[a]` postings | supported | `posting-virtual`, `posting-status-and-virtual` |
 | account names: spaces, unicode, `:`, the two-blank delimiter | supported | `posting-account-separators`, `posting-single-space-before-amount` |
@@ -66,8 +66,10 @@ and `app/NAME` is in `../../harness/journals/app/`.
 | posting dates: `date:`, `date2:`, `[DATE]`, `[DATE=DATE]` | supported | `comment-dates`, `comment-date-invalid`, `posting-comment-date-tag-invalid`, `posting-comment-bracket-date-invalid` |
 | comment lines starting with `;`, `#` or `*` | supported | `comments`, `comments-col0-ends-transaction`, `app/proj006-comment-block` |
 | `comment` ... `end comment` block, also unterminated | supported | `directive-comment-block`, `directive-comment-unterminated`, `directive-comment-end-text` |
-| a blank line, or a line of blanks, ends a transaction | supported | `comments-blank-ends-transaction`, `comments-spaces-only-line-ends-transaction` |
+| a blank line, or a line of blanks, ends a transaction | supported | `comments-blank-ends-transaction`, `comments-spaces-only-line-ends-transaction`, `blank-unicode-line-ends-transaction` |
+| a line of blanks inside the block of `account`, `payee`, `tag`, `commodity` or `python` | supported | `blank-line-in-directive-block`, `blank-line-last-in-block`, `blank-line-empty-crlf-ends-block` |
 | BOM, CRLF, no final newline, a last line of blanks | supported | `bom`, `crlf`, `no-final-newline`, `spaces-only-last-line-with-newline`, `spaces-only-last-line-no-newline` |
+| a last line that needs its newline (`comment` block, `apply account`, `end tag`, some with trailing blanks), a final carriage return in a symbol | supported (refused like hledger) | `last-line-*` ([source lines](source-lines.md#a-last-line-with-no-newline)) |
 | an empty file | supported | `empty` |
 | a carriage return inside a line | unsupported | `refused/control-character-in-line`, `refused/control-character-line-ends` |
 | several files read together | supported | `order-file-a` with `order-file-b`, `assert-file-a` with `assert-file-b` |

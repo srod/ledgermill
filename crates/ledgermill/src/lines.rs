@@ -2,11 +2,11 @@
 //! as a directive, a `comment` block and an `alias` with no `=`, are decided here and nowhere
 //! else, so the include graph and the parser cannot disagree on which `include` lines exist.
 
-use crate::chars::{is_blank, trim_blank};
+use crate::chars::{is_blank, is_blank_line, trim_blank};
 
 /// What comes next in a journal. `line` numbers start at 1.
 pub(crate) enum Item<'a> {
-    /// A line for the parser, without its carriage return.
+    /// A line for the parser, without the carriage return of its line end.
     Line { line: u32, text: &'a str },
     /// `include PATH` or `!include PATH`; `rest` is what follows the word.
     Include { line: u32, rest: &'a str },
@@ -19,8 +19,12 @@ pub(crate) enum Item<'a> {
     PlainAlias(Option<(String, String)>),
     /// An `alias` with no `=` anywhere after it; `line` is the last one of the file.
     UnclosedAlias { line: u32 },
-    /// The file ends inside a line of only blanks. Nothing follows.
-    Cut { line: u32 },
+    /// `line` is the last one and no newline follows it, where the reference tool may refuse
+    /// that. Nothing follows. `text` keeps its carriage return, and is `None` for a line of a
+    /// `comment` block, which is always refused. Only the parser can judge any other line: a
+    /// directive's open block takes a line of blanks, and a line with text on it comes first
+    /// as [`Item::Line`].
+    Cut { line: u32, text: Option<&'a str> },
 }
 
 /// The items of one file, in order.
@@ -29,6 +33,8 @@ pub(crate) struct Lines<'a> {
     /// Index of the first line not yet read.
     next: usize,
     in_comment: bool,
+    /// The [`Item::Cut`] that follows the last [`Item::Line`].
+    cut: Option<Item<'a>>,
 }
 
 /// A column-0 line split at its first blank.
@@ -36,6 +42,17 @@ pub(crate) fn split_directive(line: &str) -> (&str, &str) {
     match line.find(is_blank) {
         Some(i) => line.split_at(i),
         None => (line, ""),
+    }
+}
+
+/// Whether a carriage return sits inside `line`, a [`Item::Line`] of `content`. One that ends
+/// the file is not inside it: no newline follows, so it was left on the line.
+pub(crate) fn has_stray_return(content: &str, line: &str) -> bool {
+    let ends_the_file =
+        || line.as_bytes().as_ptr_range().end == content.as_bytes().as_ptr_range().end;
+    match line.split_once('\r') {
+        None => false,
+        Some((_, after)) => !(after.is_empty() && ends_the_file()),
     }
 }
 
@@ -50,12 +67,13 @@ impl<'a> Lines<'a> {
             lines: text.split('\n').collect(),
             next: 0,
             in_comment: false,
+            cut: None,
         }
     }
 
     /// `alias OLD` with no `=`: the lines up to the first `=` belong to it.
     fn plain_alias(&mut self, rest: &str) -> Option<Item<'a>> {
-        let text = rest.trim_start_matches([' ', '\t']);
+        let text = rest.trim_start_matches(is_blank);
         if rest.is_empty() || text.starts_with(['=', '/']) || text.contains('=') {
             return None;
         }
@@ -87,12 +105,10 @@ impl<'a> Iterator for Lines<'a> {
             self.next += 1;
             let line = number(self.next);
             let text = raw.strip_suffix('\r').unwrap_or(raw);
-            // The reference tool fails on a final line of only blanks that has no newline after it.
-            if self.next == self.lines.len()
-                && !raw.is_empty()
-                && text.chars().all(|c| c == ' ' || c == '\t')
-            {
-                return Some(Item::Cut { line });
+            let unended = self.next == self.lines.len() && !raw.is_empty();
+            if unended && is_blank_line(text) {
+                let text = Some(raw);
+                return Some(Item::Cut { line, text });
             }
             if self.in_comment {
                 if let Some(after) = text.strip_prefix("end comment") {
@@ -100,6 +116,9 @@ impl<'a> Iterator for Lines<'a> {
                     if !trim_blank(after).is_empty() {
                         return Some(Item::EndCommentJunk { line });
                     }
+                }
+                if unended {
+                    return Some(Item::Cut { line, text: None });
                 }
                 continue;
             }
@@ -110,7 +129,11 @@ impl<'a> Iterator for Lines<'a> {
                 match word {
                     "comment" if trim_blank(rest).is_empty() => {
                         self.in_comment = true;
-                        return Some(Item::CommentBlock);
+                        return Some(if unended {
+                            Item::Cut { line, text: None }
+                        } else {
+                            Item::CommentBlock
+                        });
                     }
                     "include" | "!include" => return Some(Item::Include { line, rest }),
                     "alias" => {
@@ -121,8 +144,15 @@ impl<'a> Iterator for Lines<'a> {
                     _ => {}
                 }
             }
+            if unended {
+                // A carriage return with no newline after it is not a line end: the parser
+                // gets it, and reads it as part of a commodity symbol it touches.
+                let text = Some(raw);
+                self.cut = Some(Item::Cut { line, text });
+                return Some(Item::Line { line, text: raw });
+            }
             return Some(Item::Line { line, text });
         }
-        None
+        self.cut.take()
     }
 }

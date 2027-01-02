@@ -1,0 +1,9 @@
+Y 2026 # c
+apply year 2026# c
+end aliases * c
+apply account x
+end apply account # c
+
+10-01 t
+    a  1
+    b

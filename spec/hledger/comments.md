@@ -14,8 +14,9 @@ Reference: hledger 1.52.4 (`hledger --version`: `hledger 1.52.4, mac-aarch64`), 
 - Text after a second `;` is part of the comment (`c;d`).
 - Lines starting with `;`, `#` or `*` in column 0 are comments, and so are indented `;` lines
   outside any transaction. They are not attached to anything.
-- A column-0 comment, a blank line or a line of only spaces **ends** the transaction: an indented
+- A column-0 comment, a blank line or a line of only blanks **ends** the transaction: an indented
   line after it is no longer a posting of that transaction (hledger fails on the probes below).
+  Under some directives a line of blanks ends nothing ([blank lines](blank-lines.md)).
 - Tags written in comments (`date:2026-02-01`, `tag: v`) change nothing here: the comment text
   is reported as written and the transaction date is unchanged.
 - **But posting comments are read for dates**: an invalid `date:`/`date2:` tag or bracketed date

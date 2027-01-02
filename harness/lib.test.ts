@@ -470,6 +470,10 @@ test("rateCommodity reads the commodity of a first-run row whichever side it is 
   expect(rateCommodity("P 2026-01-07 AAA ,-12.5")).toBe(",");
 });
 
+test("decodePrices keeps the carriage return that is part of a commodity at the end of a file", () => {
+  expect(decodePrices("P 2026-01-01 EUR 2 USD\r\n")).toEqual([{ date: "2026-01-01", commodity: "EUR", rate: { commodity: "USD\r", quantity: "2" } }]);
+});
+
 test("decodePrices reads quoted names, an empty first commodity, a bare rate, a negative rate and the commodity `,`", () => {
   const text = [
     'P 2026-01-05 "ACME INC" 12.5 "Big Bank Ltd"',

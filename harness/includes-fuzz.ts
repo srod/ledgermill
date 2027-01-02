@@ -3,15 +3,18 @@
 // reference reads (spec/includes.md, "How to compare"): a file read before is not named again.
 import { mkdirSync } from "node:fs";
 import { join, posix } from "node:path";
-import { saveCase, type TreeFile, treeCase } from "./include-tree.ts";
+import { blankLines, type CaseFiles, saveCase, type TreeFile, treeCase } from "./include-tree.ts";
 import {
   compareAll,
+  compareRejection,
+  type Position,
   count as countVerdict,
   counts as newCounts,
   countsLine,
   EXPECTED_SKIPS,
   formatLine,
   type HoldingQuestion,
+  layoutOf,
   type Query,
   runHledger,
   runOurs,
@@ -53,6 +56,11 @@ export type GeneratedTree = {
   starts: string[];
   startOf: Record<string, string>;
   invalid: Invalid | null;
+  /**
+   * For a tree hledger stops reading at what is wrong: the set with those lines left empty, so that hledger can be asked
+   * about the samples behind it. No line moves.
+   */
+  repaired: TreeFile[] | null;
   /** For a literal self include, which hledger skips: the finding the set must give. */
   selfAt: string | null;
   shapes: string[];
@@ -131,6 +139,7 @@ export function treeGenerator(seed: number) {
           return [{ kind: "text", lines: [`Y ${pick(["2026", "2027"])}`] }];
         case 1:
           shapes.add("D");
+          // `1.00` under `decimal-mark ,` has no mark left on a second reading, which is refused (the raw tree is asked).
           return [{ kind: "text", lines: [`D ${pick(["1.000,00 EUR", "1,000.00 USD", "1.00 XX"])}`] }];
         case 2:
           shapes.add("decimal-mark");
@@ -293,11 +302,15 @@ export function treeGenerator(seed: number) {
     }
 
     // One thing wrong, in a file that is read.
+    let broken: { item: Item; helper: GenFile | null } | null = null;
     let selfOf: { file: GenFile; item: Item } | null = null;
     if (invalid) {
       const all = [...new Set(starts.flatMap((s) => [...reach(s)]))];
       const children = all.filter((f) => !starts.includes(f));
-      const put = (file: GenFile, item: Item) => file.items.splice(int(file.items.length + 1), 0, item);
+      const put = (file: GenFile, item: Item, helper: GenFile | null = null) => {
+        file.items.splice(int(file.items.length + 1), 0, item);
+        broken = { item, helper };
+      };
       const bad = (file: GenFile, written: string) => put(file, { kind: "include", keyword: "include", written, targets: [] });
       if (invalid === "missing target") bad(pick(all), "absent.journal");
       else if (invalid === "empty wildcard") bad(pick(all), pick(["nothing/*.journal", "none-*.journal", "**/nothing-?.journal"]));
@@ -309,13 +322,14 @@ export function treeGenerator(seed: number) {
         // Back to a file that is open while `from` is first read, but not to a start, which would be one no longer (that
         // cycle without a start is a corpus case). With nothing between, `from` and a new file name each other.
         let to = pick(chainTo(starts, from).slice(1, -1));
+        let helper: GenFile | null = null;
         if (!to) {
           // Wildcard targets are already fixed, so the helper must stay outside their directories.
-          to = newFile(`loop${++serial}.journal`);
+          to = helper = newFile(`loop${++serial}.journal`);
           manifest.splice(int(manifest.length + 1), 0, to);
           to.items.push({ kind: "include", keyword: "include", written: relative(to.name, from.name), targets: [from] });
         }
-        put(from, { kind: "include", keyword: "include", written: relative(from.name, to.name), targets: [to] });
+        put(from, { kind: "include", keyword: "include", written: relative(from.name, to.name), targets: [to] }, helper);
       } else if (invalid === "self include") {
         // One of several starts would be no start any longer, and read after them: another order, not this difference.
         const file = pick(starts.length > 1 ? children : all);
@@ -420,12 +434,13 @@ export function treeGenerator(seed: number) {
     }
     balances = [];
 
-    const render = (file: GenFile, control: boolean): TreeFile & { selfLine: number } => {
+    const render = (file: GenFile, control: boolean, without?: Item): TreeFile & { selfLine: number } => {
       const lines: string[] = [];
       let selfLine = 0;
       for (const item of file.items) {
         if (selfOf?.item === item) selfLine = lines.length + 1;
-        if (item.kind === "include") lines.push((control ? replaced.get(item) : undefined) ?? `${item.keyword} ${item.written}`);
+        if (item === without) lines.push(...(item.kind === "text" ? item.lines.map(() => "") : [""]));
+        else if (item.kind === "include") lines.push((control ? replaced.get(item) : undefined) ?? `${item.keyword} ${item.written}`);
         else if (item.kind === "apply") lines.push(item.name === null ? "end apply account" : `apply account ${item.name}`);
         else if (item.kind === "jar") lines.push(...(item.text ?? "; unread").split("\n"));
         else lines.push(...item.lines);
@@ -441,7 +456,10 @@ export function treeGenerator(seed: number) {
 
     const set = manifest.map((f) => render(f, false));
     const self = selfOf ? set.find((f) => f.name === selfOf.file.name) : undefined;
+    // hledger `-I` reads past a failed assertion and skips a self include.
+    const stops = broken !== null && invalid !== "failed assertion in a child" && invalid !== "self include" ? (broken as { item: Item; helper: GenFile | null }) : null;
     return {
+      repaired: stops && manifest.filter((f) => f !== stops.helper).map((f) => render(f, false, stops.item)).map(({ name, text }) => ({ name, text })),
       manifest: set.map(({ name, text }) => ({ name, text })),
       reference: [...manifest.map((f) => render(f, true)).map(({ name, text }) => ({ name, text })), ...controls],
       starts: starts.map((f) => f.name),
@@ -456,7 +474,7 @@ export function treeGenerator(seed: number) {
 const dated = (jar: Jar): string => (jar.written.includes("/") ? `2026-${jar.written.replace("/", "-")}` : jar.written);
 const fileOf = (files: GenFile[], jar: Jar): GenFile | undefined => files.find((f) => f.items.includes(jar));
 
-/** The files first read while an `apply account` block is open. */
+/** The files a start first reads while an `apply account` block is open. */
 function filesInBlocks(starts: GenFile[]): Set<GenFile> {
   const read = new Set<GenFile>();
   const inside = new Set<GenFile>();
@@ -469,7 +487,12 @@ function filesInBlocks(starts: GenFile[]): Set<GenFile> {
       else if (item.kind === "include") for (const target of [...item.targets].sort((a, b) => byCodePoint(a.name, b.name))) if (!read.has(target)) walk(target, applied);
     }
   };
-  for (const start of starts) walk(start, 0);
+  for (const start of starts) {
+    // Each start's own first reading: a later start reads a shared file again, and inside a block hledger then declares a
+    // conversion account under the block's name, where ledgermill keeps the first one. Such a tree is not written.
+    read.clear();
+    walk(start, 0);
+  }
   return inside;
 }
 
@@ -515,6 +538,73 @@ export type TreeRun = {
   questions: () => { queries: Query[]; holdings: HoldingQuestion[] };
 };
 
+/** Whether line `line` (from 1) of `file` is one that holds a number sample. */
+const holdsSample = (files: TreeFile[], file: string, line: number): boolean =>
+  /^(D|commodity|\s+format)\s/.test(files.find((f) => f.name === file)?.text.split("\n")[line - 1] ?? "");
+
+/**
+ * When hledger's first error on the tree as it is stands on a `commodity`, `format` or `D` line: whether ours is there too.
+ * Null otherwise: hledger counts a repeated file's transactions twice, so no other error of that tree is comparable. For the
+ * same reason it is asked with `-I`: an assertion that counting twice breaks would hide a later start's refusal.
+ */
+export async function refusedSample(files: CaseFiles): Promise<{ at: Position; verdict: Verdict } | null> {
+  const made = treeCase(files);
+  try {
+    const journals = made.paths.filter((p) => p.endsWith(".journal"));
+    const ref = await runHledger(Object.assign(journals, { layout: made.paths.layout }), ["-I"]);
+    if (ref.ok || !ref.first) return null;
+    const { file, line } = ref.first;
+    if (!holdsSample(files.manifest, file, line)) return null;
+    const at = ref.first;
+    const ours = runOurs(made.paths);
+    if ("thrown" in ours) return { at, verdict: { status: "FAIL", note: `wasm threw: ${ours.thrown}` } };
+    // A refused sample is a `parse-error`. Ours may also hold an assertion of an earlier start, or the literal self include
+    // that hledger skips.
+    const errors = ours.findings.filter((f) => f.code === "parse-error" && f.file.endsWith(".journal"));
+    return { at, verdict: compareRejection(ref, errors, layoutOf(made.paths).name) };
+  } finally {
+    made.dispose();
+  }
+}
+
+/**
+ * For a tree hledger stops reading at what is wrong, which may have samples we refuse further on: the control tree cannot
+ * refuse those, so they would fail its comparison. Null when we refuse none. Otherwise the tree is judged here, and passes
+ * only if its first error is hledger's on the control tree (on the tree as it is, an assertion that counting twice breaks
+ * could come first) and hledger refuses every sample we refuse. That second part is asked of `repaired`, one refusal at a
+ * time, leaving each refused line empty to reach the next. So nothing is excused that hledger did not refuse itself: a
+ * sample only we refuse stays unconfirmed, and fails.
+ *
+ * `tree` is the generated one, without Beancount files: next to those, findings are listed by the place of their file in
+ * the set, not in the order read.
+ */
+async function samplesBehind(tree: GeneratedTree, repaired: TreeFile[]): Promise<Verdict | null> {
+  const made = treeCase(tree);
+  try {
+    const ours = runOurs(made.paths);
+    // The comparison with the control tree reports a crash.
+    if ("thrown" in ours) return null;
+    const errors = ours.findings.filter((f) => f.severity === "error");
+    const unconfirmed = new Set(errors.filter((f) => f.code === "parse-error" && holdsSample(tree.manifest, f.file, f.line)).map((f) => `${f.file}:${f.line}`));
+    if (unconfirmed.size === 0) return null;
+    for (let rest = repaired; unconfirmed.size > 0; ) {
+      const next = await refusedSample({ manifest: rest, starts: tree.starts, startOf: tree.startOf });
+      if (next?.verdict.status !== "PASS") {
+        return { status: "FAIL", note: `ours refuses the sample at ${[...unconfirmed].join(", ")}, not confirmed by hledger${next ? `: ${next.verdict.note}` : ""}` };
+      }
+      const { file, line } = next.at;
+      unconfirmed.delete(`${file}:${line}`);
+      rest = rest.map((f) => (f.name === file ? { name: f.name, text: blankLines(f.text, [line]) } : f));
+    }
+    // The starts of the control tree.
+    const ref = await runHledger(made.paths);
+    if (ref.ok) return { status: "FAIL", note: "hledger accepts a tree with something wrong in it" };
+    return compareRejection(ref, errors, layoutOf(made.paths).name);
+  } finally {
+    made.dispose();
+  }
+}
+
 /** Compare `count` random include trees, print what they exercised, and set the exit code on a failure. */
 export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beancount, questions }: TreeRun): Promise<void> {
   const generate = treeGenerator(seed);
@@ -526,6 +616,7 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
   const note = (shape: string) => shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
   const invalid = new Map<Invalid, { made: number; rejected: number }>();
   let [valid, accepted] = [0, 0];
+  const samples = newCounts();
   for (let k = 0; k < count; k++) {
     const tree = generate();
     for (const shape of tree.shapes) note(shape);
@@ -541,6 +632,8 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
       starts = manifest.map((f) => f.name).filter((name) => starts.includes(name) || bean.some((b) => b.name === name));
     }
     const made = treeCase({ manifest, reference, starts, startOf: tree.startOf });
+    let refused = (await refusedSample({ manifest, starts, startOf: tree.startOf }))?.verdict ?? null;
+    if (!refused && tree.repaired) refused = await samplesBehind(tree, tree.repaired);
     const { queries, holdings } = questions();
     let verdict: Verdict;
     try {
@@ -557,7 +650,12 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
         // hledger reads past a literal self include: there the set is the one rejected.
         invalid.set(tree.invalid, { made: tried.made + 1, rejected: tried.rejected + (ref.ok && tree.invalid !== "self include" ? 0 : 1) });
       }
-      if (tree.selfAt) {
+      if (refused) {
+        // The control tree names a file once, so it cannot refuse a sample on a second reading: the raw tree is the
+        // reference, and a refused tree has nothing else to compare.
+        verdict = refused;
+        countVerdict(samples, verdict);
+      } else if (tree.selfAt) {
         // The approved difference: hledger on the control tree accepts (or fails for itself), the set reports the cycle.
         const ours = runOurs(made.paths);
         const errors = "thrown" in ours ? [ours.thrown] : ours.findings.filter((f) => f.severity === "error" && f.file.endsWith(".journal")).map((f) => `${f.file}:${f.line} ${f.code}`);
@@ -594,14 +692,14 @@ export async function fuzzTrees({ count, seed, saveDir, keep, saveSkipped, beanc
     if (!keep) made.dispose();
   }
   const m = t.multi;
-  console.log(`fuzz --multi include trees (seed ${seed}): ${count} trees, raw ${countsLine(raw)}; self includes ${countsLine(self)}`);
+  console.log(`fuzz --multi include trees (seed ${seed}): ${count} trees, raw ${countsLine(raw)}; self includes ${countsLine(self)}; refused at a number sample ${countsLine(samples)}`);
   console.log(`  valid trees: ${valid}, hledger accepts ${accepted} (${valid ? Math.round((100 * accepted) / valid) : 0}%)`);
   console.log(`  invalid trees (made, of which rejected): ${INVALID.map((i) => `${i} ${invalid.get(i)?.made ?? 0}/${invalid.get(i)?.rejected ?? 0}`).join(", ")}`);
   console.log(`  trees with each shape: ${[...shapes].sort(([a], [b]) => a.localeCompare(b)).map(([s, n]) => `${s} ${n}`).join(", ")}`);
   console.log(`  hledger trees alone: postings ${countsLine(t.postings)}; prices ${countsLine(t.prices)}; format ${formatLine(t)}; --cost ${countsLine(t.cost)}; --value ${countsLine(t.value)}; holdings ${countsLine(t.holdings)}`);
   console.log(`  mixed sets: postings ${countsLine(m.postings)}; prices ${countsLine(m.prices)}; --cost ${countsLine(m.cost)}; --value ${countsLine(m.value)}; holdings ${countsLine(m.holdings)}`);
-  const unexpected = unexpectedSkips(raw, self, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings);
+  const unexpected = unexpectedSkips(raw, self, samples, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings);
   for (const [k, n] of Object.entries(unexpected)) console.log(`UNEXPECTED SKIP ${k} (${n}): a refusal not in EXPECTED_SKIPS (lib.ts)`);
-  const failed = [raw, self, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings].some((c) => c.FAIL > 0);
+  const failed = [raw, self, samples, t.format, t.cost, t.value, t.postings, t.prices, t.holdings, m.postings, m.prices, m.cost, m.value, m.holdings].some((c) => c.FAIL > 0);
   if (failed || Object.keys(unexpected).length > 0) process.exitCode = 1;
 }

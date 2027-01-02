@@ -24,6 +24,12 @@ from there ([includes](includes.md#directive-scope)).
   and only once: under `apply account a`, `alias a = a:b` turns `x` into `a:b:x`, and
   `alias /^(.*)$/ = \1:z` turns it into `a:x:z`.
 
+Any blank may stand between `alias` and what it names: with none before the `=`, or with a
+regex that is not closed, the error is on that line (`probes/alias-blank.journal`,
+`probes/alias-blank-regex.journal`). `apply account NAME` with a blank after the name is an error,
+and so is `end apply account` with no block; a `;` after one blank belongs to the name
+([blank lines](blank-lines.md#words-and-arguments)).
+
 ## Probe
 
 `probes/directive-alias.journal`, `probes/directive-alias-order.journal`, `probes/directive-apply-account.journal`,

@@ -32,6 +32,46 @@ All notable changes to ledgermill are written here. The format follows
   directive, as in hledger, and no longer with the one the line above it gives.
 - hledger: a number can start with a comma after a commodity symbol (`EUR ,5`), in amounts and in the sample of
   `commodity`, `format` and `D`. It was a `parse-error`.
+- hledger: a line of only blanks no longer ends the block of `account`, `payee`, `tag`, `commodity SYMBOL` or
+  `python`, also as a last line without a newline; an empty line still ends all but `python`'s. A `format` line counts
+  wherever it stands in its `commodity` block: after a line of blanks it was a `parse-error`, and the amounts were read
+  without it. **Amounts of a journal with such a line in a `commodity` block can change.** See [blank lines](spec/hledger/blank-lines.md).
+- hledger: every blank character (a no-break space, a form feed, U+3000 and the other space separators) indents a
+  line, makes it blank and separates the words of `tag`, `apply account`, `end apply tag` and period expressions.
+  **Some journals that were accepted are now refused** as hledger refuses them (`tag t<NBSP>x`, two such blanks in a
+  row in `apply account`), and a line of such blanks now ends a transaction.
+- hledger: the `type:` tag of an `account` directive is read only from the comment on its line and the `;` lines
+  directly under it. **A tag after that comment ended no longer declares a conversion account, so transactions can
+  change or stop balancing.**
+- hledger: the last line of a file with no newline after it is refused where hledger refuses it. **A journal that was
+  accepted is now a `parse-error`** when it ends inside a `comment` block (`end comment` included), with
+  `apply account` or `end tag`, with `Y`, `year`, `apply year`, `end aliases` or `end apply account` followed by a
+  blank, or with `end apply tag` not written with single spaces (which now takes no text after it either). See
+  [source lines](spec/hledger/source-lines.md#a-last-line-with-no-newline).
+- hledger: a carriage return that ends a file, with no newline, is part of the commodity symbol it touches, as in
+  hledger. **The commodity of such an amount changes**, and a `format` line ending that way can be refused.
+- hledger: a file included a second time has its number samples (`commodity`, `format`, `D`) read again with the
+  marks then in force. **A journal that was accepted is now a `parse-error`** when a sample is left without a decimal
+  mark, on its line in the included file. See
+  [samples of a file read again](spec/hledger/includes.md#samples-of-a-file-read-again).
+- hledger: a sample written with no commodity symbol (`D 1,000.00`, `commodity 1000`, `format 1,000.00`) while a
+  `D` is in force is read as an amount of `D`'s commodity with `D`'s decimal mark, as in hledger; its own notation
+  does not count. After `D 1.000,00 $` and `D 1,000.00`, `1,000 $` was 1000 and is 1.000. Some such lines that were
+  a `parse-error` are accepted, and a `format` line of this kind under `commodity ""` is now one.
+  **Amounts of a journal with such a line can change**, and so can the listed decimal places of `P` rates with no
+  commodity after such a `D`. See
+  [samples without a symbol](spec/hledger/directives-numbers.md#samples-without-a-symbol).
+- hledger: the symbol of a `commodity` line keeps every blank that follows it directly but a space or a tab (a
+  carriage return that ends the file, a no-break space). Such a line declared the symbol without it. **Amounts of a journal with such
+  a line can change.**
+- hledger: any blank may follow `alias`. `alias= b` or an unclosed `alias/a` written with a no-break space or another
+  blank after the word is a `parse-error` on its line; some were accepted.
+- hledger: `#` and `*` comments after `Y`, `year`, `apply year`, `end aliases` and `end apply account`, which hledger
+  accepts, were a `parse-error`.
+- hledger: a blank after the account of `apply account` is a `parse-error`, as in hledger. It was accepted.
+- hledger: a blank inside the name of `account` or `apply account` (a tab, a no-break space) is a space, as in
+  hledger and in postings. **Account names can change**, and such an `account` line now declares the account that
+  postings name.
 
 ## 0.4.0 – 2026-12-29
 
