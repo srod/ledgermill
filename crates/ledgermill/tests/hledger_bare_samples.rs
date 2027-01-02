@@ -154,6 +154,54 @@ fn a_file_read_again_leaves_the_marks_its_bare_samples_now_give() {
 }
 
 #[test]
+fn a_year_of_files_sharing_declarations_with_a_bare_sample_is_within_the_budget() {
+    let declared: String = (0..3_000)
+        .map(|i| format!("commodity 1.000,00 \"C{i}\"\n"))
+        .collect();
+    let shared = format!("D 1.000,00\n{declared}");
+    let month = format!(
+        "include accounts.journal\n{}",
+        "\n2026-01-01 shop\n    expenses  12,50 C\n    assets\n".repeat(30)
+    );
+    let main: String = (0..120)
+        .map(|i| format!("include m{i}.journal\n"))
+        .collect();
+    let mut files = vec![
+        file("main.journal", &main),
+        file("accounts.journal", &shared),
+    ];
+    files.extend((0..120).map(|i| file(&format!("m{i}.journal"), &month)));
+    let ledger = load(&files);
+    assert_eq!(ledger.check().len(), 0, "{:?}", ledger.check().first());
+    assert_eq!(ledger.transactions().len(), 3_600);
+}
+
+// A reading that changes nothing is not repeated. These can make the next one differ.
+#[test]
+fn each_start_takes_what_a_file_with_a_bare_sample_declares() {
+    let swap = "include c.journal\n\n2026-01-02 s\n    a  1,000 EUR\n    equity:x  -1 EUR\n    \
+                equity:x  11 USD\n    b  -11 USD @@ 1 EUR\n";
+    let declared = "D 1.000,00 EUR\ncommodity 1000\naccount equity:x  ; type: V\n";
+    // `equity:x` balances the swap only as a conversion account, which each start needs told.
+    let starts = [
+        ("a.journal", I),
+        ("b.journal", I),
+        ("d.journal", swap),
+        ("c.journal", declared),
+    ];
+    assert_eq!(read(&starts), ["EUR 1.000"]);
+}
+
+#[test]
+fn a_commodity_mark_changed_between_two_includes_is_set_back() {
+    let main = format!(
+        "D 1.000,00 $\n{I}{I}commodity 1,000.00 $\n{I}D 1,000.00 X\n{}",
+        posting("1,000 $")
+    );
+    assert_eq!(with_child(&main, "commodity 1000\n"), ["$ 1.000"]);
+}
+
+#[test]
 fn files_with_bare_samples_that_include_each_other_twice_are_bounded() {
     let chain = |depth: usize| {
         let mut files: Vec<(String, String)> = (0..depth)

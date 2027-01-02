@@ -667,8 +667,8 @@ impl<'a> TreeParser<'_, 'a> {
     /// What reading `file` once more does, without its transactions and prices.
     fn read_again(&mut self, line_no: u32, file: usize) {
         let judge = !self.sample_refused;
-        let (summary, refused) = match (self.load.repeats).read_again(file, &self.st.styles, judge)
-        {
+        let again = (self.load.repeats).read_again(self.start, file, &self.st.styles, judge);
+        let (summary, refused) = match again {
             Ok(again) => again,
             Err(problem) => {
                 self.report(line_no, None, problem, None);

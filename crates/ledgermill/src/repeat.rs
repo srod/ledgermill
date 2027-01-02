@@ -11,8 +11,13 @@
 //! The first reading of a file records its [`Effect`]s in order. A sample is bare when it writes
 //! no symbol: it gives `D`'s commodity and mark, whatever `D` is in force. A file whose effects,
 //! those of the files it includes among them, hold a bare sample is not summarised: each reading
-//! of it walks the effects in order with the real marks, which takes 2^n steps in the worst case
-//! and is left to the budget. Such files are rare.
+//! of it walks the effects in order with the real marks, at the cost of every sample's text.
+//!
+//! One declarations file with a bare sample may be named by every other file of a set, so a walk
+//! that refused nothing is remembered with its [`Circumstances`], and the same ones cost 1: if
+//! it changed a commodity mark, the marks are no longer those it remembers. What still costs the
+//! whole walk each time is a set that changes a commodity mark between the readings, and files
+//! that include each other twice, whose walk takes 2^n steps: the budget ends both.
 //!
 //! In any other file, reading a sample again can only refuse it: a sample that is accepted
 //! always gives the same mark, the one written in it. So the marks the file leaves behind never
@@ -256,6 +261,19 @@ impl Builder {
     }
 }
 
+/// All that decides what a walk of a file finds and does, its effects being fixed.
+#[derive(PartialEq, Eq)]
+struct Circumstances {
+    /// The start file of the tree, which has its own conversion accounts and counts its own
+    /// mark changes.
+    start: usize,
+    local: Local,
+    /// `D`'s commodity.
+    symbol: Option<Rc<str>>,
+    /// [`Styles::mark_changes`].
+    mark_changes: u64,
+}
+
 /// A file being walked, and the `D` in force there, its own or a caller's.
 struct Walking<'e, 'a> {
     file: usize,
@@ -294,6 +312,8 @@ pub(crate) struct Repeats<'a> {
     /// Whether the effects of a file, nested ones included, hold a bare sample.
     bare: Vec<bool>,
     summaries: Vec<Option<Rc<Summary>>>,
+    /// For a file with a bare sample: those of its last walk that refused nothing.
+    walked: Vec<Option<Circumstances>>,
     /// What reading files again may still cost.
     budget: usize,
 }
@@ -304,6 +324,7 @@ impl<'a> Repeats<'a> {
             effects: (0..files).map(|_| Vec::new()).collect(),
             bare: vec![false; files],
             summaries: vec![None; files],
+            walked: (0..files).map(|_| None).collect(),
             budget,
         }
     }
@@ -325,17 +346,36 @@ impl<'a> Repeats<'a> {
         }
     }
 
-    /// Reads `file`, already read, again with the marks of `styles`: what it leaves behind, and
-    /// if `judge`, the first sample refused.
+    /// Reads `file`, already read, again with the marks of `styles`, in the tree of `start`: what
+    /// it leaves behind, and if `judge`, the first sample refused.
     pub fn read_again(
         &mut self,
+        start: usize,
         file: usize,
         styles: &Styles,
         judge: bool,
     ) -> Parsed<(Rc<Summary>, Option<Refused>)> {
         if self.bare[file] {
+            let default = styles.default_commodity.as_ref();
+            let now = Circumstances {
+                start,
+                local: Local {
+                    decimal: styles.decimal_mark,
+                    default: styles.default_mark(),
+                },
+                symbol: default.map(|(symbol, _)| Rc::clone(symbol)),
+                mark_changes: styles.mark_changes,
+            };
+            if self.walked[file].as_ref() == Some(&now) {
+                charge(&mut self.budget, 1, Unsupported::INCLUDE_LIMIT)?;
+                return Ok((Rc::new(Walked::default().summary()), None));
+            }
             let mut walked = self.walk(file, styles, judge)?;
             let refused = walked.refused.take();
+            // Without `judge` a refused sample goes unnoticed, so nothing is known.
+            if judge && refused.is_none() {
+                self.walked[file] = Some(now);
+            }
             return Ok((Rc::new(walked.summary()), refused));
         }
         let summary = match &self.summaries[file] {

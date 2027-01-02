@@ -23,11 +23,16 @@ pub(crate) struct Styles {
     /// Nobody reads the values read with these styles (a rule's amounts): only their shape is
     /// checked.
     pub shape_only: bool,
+    /// Counts the changes of `commodity_marks`: equal counts of one reading mean equal marks.
+    pub mark_changes: u64,
 }
 
 impl Styles {
     /// What the latest `commodity` directive for `commodity` says: its mark, or none.
     pub(crate) fn set_commodity_mark(&mut self, commodity: String, mark: Option<Mark>) {
+        if self.commodity_marks.get(&commodity).copied() != mark {
+            self.mark_changes += 1;
+        }
         match mark {
             Some(mark) => {
                 self.commodity_marks.insert(commodity, mark);
@@ -126,7 +131,7 @@ pub(crate) struct ReadAmount {
     pub commodity: String,
     pub quantity: Decimal,
     pub mark: Option<Mark>,
-    /// A commodity symbol was written (not taken from `D`, nor empty).
+    /// A commodity symbol was written, `""` included (not taken from `D`).
     pub named: bool,
 }
 
