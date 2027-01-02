@@ -1,6 +1,7 @@
 // The repeated includes of `fuzz.ts --multi`: children named again, directly, by a file that is itself named twice and by
-// sibling files, with `commodity`, `format` and `D` samples that hledger can refuse on a second reading
-// (spec/hledger/includes.md). The reference is the raw tree, since the control tree of includes-fuzz.ts names a file once and
+// sibling files, with `commodity`, `format` and `D` samples that hledger can refuse on a second reading, some with no
+// symbol, which take what `D` is then in force (spec/hledger/includes.md). A child may end with no newline or with a
+// carriage return. The reference is the raw tree, since the control tree of includes-fuzz.ts names a file once and
 // so cannot refuse it again. No child holds a transaction, so an accepted tree reads the same either way. Its own random stream.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ export function repeatTrees(seed: number): () => { files: TreeFile[]; starts: st
   const int = (n: number) => Math.floor(r() * n);
   const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)] as T;
 
-  const sample = () => `${pick(SAMPLES)} ${pick(SYMBOLS)}`;
+  const sample = (symbol: string = pick(SYMBOLS)) => (int(5) === 0 ? pick(SAMPLES) : `${pick(SAMPLES)} ${symbol}`);
   const declaration = (): string => {
     switch (int(10)) {
       case 0:
@@ -29,7 +30,7 @@ export function repeatTrees(seed: number): () => { files: TreeFile[]; starts: st
         return `commodity ${pick(SYMBOLS)}`;
       case 4: {
         const symbol = pick(SYMBOLS);
-        return [`commodity ${symbol}`, ...Array.from({ length: 1 + int(3) }, () => `  format ${pick(SAMPLES)} ${symbol}`)].join("\n");
+        return [`commodity ${symbol}`, ...Array.from({ length: 1 + int(3) }, () => `  format ${sample(symbol)}`)].join("\n");
       }
       default:
         return `commodity ${sample()}`;
@@ -43,7 +44,7 @@ export function repeatTrees(seed: number): () => { files: TreeFile[]; starts: st
       if (below.length > 0 && roll < (start ? 5 : 3)) return `include ${pick(below)}`;
       return start && roll === 9 ? transaction() : declaration();
     });
-    return `${[...lines, ...(start ? [transaction()] : [])].join("\n")}\n`;
+    return start ? `${[...lines, transaction()].join("\n")}\n` : `${lines.join("\n")}${pick(["\n", "\n", "\n", "", "\r"])}`;
   };
 
   return () => {

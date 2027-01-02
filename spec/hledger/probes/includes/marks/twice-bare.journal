@@ -1,0 +1,9 @@
+D 1.00 $
+include resample-bare.journal
+D 1.000,00 $
+include resample-bare.journal
+D 1,000.00 X
+
+2026-01-01 t
+    a  1,000 $
+    b

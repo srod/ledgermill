@@ -12,7 +12,10 @@ before a newline ([source lines](source-lines.md)).
 
 - A posting, a comment line and a rule's posting may be indented with any of them.
 - A line made only of them is a blank line, between transactions as inside one.
-- A line indented by them is not a directive, so an indented `include` includes nothing.
+- A line indented by them is not a directive: an `include` indented at the top level is a parse
+  error on its line, and includes nothing.
+- `alias` may be followed by any of them: `alias<VT>= b` and an unclosed `alias<VT>/a` are errors
+  on that line, as with a space ([aliases](aliases-and-parents.md)).
 
 ## Blank lines and directive blocks
 
@@ -44,6 +47,8 @@ read either ([conversion accounts](conversion.md)).
 
 - `tag`: the name and what follows it are separated by any blank, so `tag t<NBSP>x` is two words.
 - `apply account`: two blanks in a row end the account name, and hledger rejects what follows.
+  It rejects one blank too when nothing follows it, so `apply account x` with a space at its end
+  is an error. `apply account x ; c` declares the account `x ; c`.
 - `end apply tag` takes any blanks between its words. `end apply year` and `end apply fixed` want
   single spaces.
 - A period expression (`~`) reads one blank of any kind like a space, and ends at two in a row.
@@ -51,7 +56,8 @@ read either ([conversion accounts](conversion.md)).
 ## Assertion columns
 
 A no-break space in the indentation counts as one column, like a space. hledger counts a wide
-character (U+3000, or a CJK letter) as two columns; ledgermill counts it as one.
+character (U+3000, or a CJK letter) as two columns; ledgermill counts it as one
+(`blank-wide-column`: hledger blames column 9 for a `=` that is the eighth character of its line).
 
 ## Probe
 
@@ -63,7 +69,8 @@ In `probes/`: `blank-line-in-directive-block`, `blank-line-last-in-block`,
 `blank-unicode-indent`, `blank-unicode-line-ends-transaction`, `blank-unicode-last-line`,
 `blank-unicode-assertion-column`, `blank-unicode-words`, `blank-unicode-tag-two-words`,
 `blank-unicode-tag-no-name`, `blank-unicode-apply-account`, `blank-unicode-period-single`,
-`blank-unicode-end-apply-year` (all `.journal`).
+`blank-unicode-end-apply-year`, `blank-indented-include`, `alias-blank`, `alias-blank-regex`,
+`apply-account-blank`, `blank-wide-column` (all `.journal`).
 
 Command, for each:
 
@@ -106,3 +113,8 @@ It rejects the others:
 | `blank-unicode-apply-account` | 1:16 | `unexpected non-breaking space` |
 | `blank-unicode-period-single` | 1:10 | `remainder of period expression cannot be parsed` |
 | `blank-unicode-end-apply-year` | 1:11 | `unexpected "year<newline>"` |
+| `blank-indented-include` | 1:3 | `unexpected 'i'` |
+| `alias-blank` | 1:7 | `unexpected '='` |
+| `alias-blank-regex` | 1:9 | `unexpected newline` |
+| `apply-account-blank` | 1:16 | `unexpected space` |
+| `blank-wide-column` | 2:9 | `Balance assertion failed in a` |

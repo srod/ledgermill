@@ -105,7 +105,14 @@ hledger reads a file again each time it is named, so each number sample (`commod
 | `twice-decimal-mark` | `D 1000.00 EUR` | `decimal-mark ,` | rejected, `resample-default.journal:1:3` |
 | `twice-cleared` | `commodity EUR`, then `commodity 1000.00 EUR` | `commodity 1.000,00 EUR` | accepted |
 | `twice-own` | `commodity 1000.00 EUR`, then `commodity 1.000,00 EUR` | nothing | rejected, `resample-two.journal:1:11` |
+| `twice-bare` | `commodity 1000` | `D 1.000,00 $`, with `D 1.00 $` before the first | accepted, `$` has a comma |
+| `twice-bare-format` | `format 1000,00` under `commodity ""` | `D 1.00 $` | rejected, `resample-bare-format.journal:2:10` |
 
+- A sample without a symbol takes the commodity and mark of the `D` in force at that reading
+  ([samples without a symbol](directives-numbers.md#samples-without-a-symbol)): the second
+  reading can accept a file its own notation would refuse, leave another mark behind (`twice-bare`)
+  or refuse a `format` line for its commodity (`twice-bare-format`). With no `D` then, it needs
+  its own mark again.
 - The lines of the child apply in their order as it is read: its own `commodity`, `D` and
   `decimal-mark` lines change what the next sample sees (`twice-cleared`, `twice-own`).
 - A file in between changes nothing: the same happens when the child is included by a file that

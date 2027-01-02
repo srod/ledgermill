@@ -78,6 +78,7 @@ corpus runners. Run `spec/hledger/show-includes.sh` and `spec/beancount/show-inc
 | [comments](hledger/comments.md) | where comments attach, trimming, what ends a transaction |
 | [comment-dates](hledger/comment-dates.md) | `date:` tags and bracketed dates in posting comments |
 | [source-lines](hledger/source-lines.md) | the reported line, CRLF, BOM, tabs, missing final newline |
+| [blank-lines](hledger/blank-lines.md) | which characters are blank, lines of blanks in directive blocks, the comment of `account` |
 | [posting-lines](hledger/posting-lines.md) | account/amount separator, elided amounts, markers |
 | [posting-star-line](hledger/posting-star-line.md) | a posting line of only `*` ends the transaction like a comment line |
 | [postings](hledger/postings.md) | posting status, virtual and balanced virtual postings, account names |

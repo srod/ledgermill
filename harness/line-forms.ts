@@ -1,6 +1,6 @@
 // The journals of `fuzz.ts --lines`: how hledger reads lines (spec/hledger/blank-lines.md, source-lines.md). Blank and empty
 // lines in and after directive blocks, indentation by any blank, the comment of an `account` directive, `comment` blocks, and
-// last lines with and without a newline. About a third of the journals are refused. Its own random stream.
+// last lines with and without a newline. About four in ten journals are refused. Its own random stream.
 import { blankForms } from "./blank-forms.ts";
 import { rng } from "./rng.ts";
 
@@ -81,9 +81,15 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
         ]);
     }
   };
+  /** After a year, `end aliases` and `end apply account`, `#` and `*` start a comment as `;` does. */
+  const remark = (): string => (chance(0.3) ? `${chance(0.8) ? blanks() : ""}${pick(["#", "*", ";"])}${pick(["", " c"])}` : "");
+  const yearLine = (): string => `${pick(["Y 2026", "Y2026", "year 2026", "year2026", "apply year 2026"])}${remark()}`;
+  /** Any blank may follow `alias`; with no name before `=` or a regex that is not closed, its own line is refused. */
+  const alias = (): string => `alias${blanks()}${chance(0.9) ? "a=b" : pick(["= b", "/a"])}`;
+
   /** A directive that takes no indented lines: a blank line of any kind ends it, and indented text after that is refused. */
   const oneLine = (): string[] => {
-    const head = pick(["commodity 1,000.00 EUR", "D 1,000.00 EUR", "P 2026-01-01 EUR 2 USD", "alias a=b", "Y 2026", "decimal-mark .", "; c", "# c", "* c"]);
+    const head = pick(["commodity 1,000.00 EUR", "D 1,000.00 EUR", "P 2026-01-01 EUR 2 USD", alias(), yearLine(), `end aliases${remark()}`, "decimal-mark .", "; c", "# c", "* c"]);
     if (!chance(0.08)) return [head];
     return chance(0.4) ? [head, anyBlankLine(), `${indent()}${pick(["; c", "note x"])}`] : [head, anyBlankLine()];
   };
@@ -99,9 +105,9 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
   const ending = (): string[] => {
     switch (int(8)) {
       case 0:
-        return [pick(["apply account x", "end tag", "Y 2026", "year 2026", "apply year 2026", "end aliases", "account a", "account (v)"])];
+        return [pick(["apply account x", "end tag", yearLine(), `end aliases${remark()}`, "account a", "account (v)"])];
       case 1:
-        return ["apply account x", "end apply account"];
+        return ["apply account x", `end apply account${remark()}`];
       case 2:
         return [pick(["end apply tag", `end${blanks()}apply tag`, `end apply${blanks()}tag`])];
       case 3:

@@ -114,6 +114,7 @@ export function parityTrees(): IncludeTree[] {
     ...["inline", "format", "cleared"].map((n) => tree("marks", [`twice-${n}`, `resample-${n}`])),
     ...["default", "decimal-mark"].map((n) => tree("marks", [`twice-${n}`, "resample-default"])),
     tree("marks", ["twice-own", "resample-two"]),
+    ...["bare", "bare-format"].map((n) => tree("marks", [`twice-${n}`, `resample-${n}`])),
     tree("marks", ["twice-nested", "resample-middle", "resample-inline"]),
     tree("marks", ["twice-sibling", "resample-middle", "resample-other", "resample-inline"]),
     { ...tree("marks", ["up", "plain", "only-mark"], { starts: ["up.journal", "plain.journal"] }), name: "marks/up then a plain start" },

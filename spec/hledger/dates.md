@@ -13,13 +13,18 @@ A date without a year (`01-02`, `1/3`) takes the year of the last `Y YEAR` (or `
 refuses such dates (`date-without-year`), because the answer would depend on the day it runs,
 unless the date is wrong in every year, which is an error either way.
 
+After the year of `Y`, `year` and `apply year`, `#` and `*` start a comment as `;` does, with or
+without a blank before them (`Y 2026# c`). So they do after `end aliases` and `end apply account`,
+and not after the other directives (`probes/year-hash-comment.journal`, 2027-01-02: accepted, and
+its transaction `10-01` is printed as `2026-10-01`).
+
 A secondary date `DATE=DATE2` is checked (it may omit its year, taking the primary date's) and
 otherwise ignored. In posting comments, `date:`/`date2:` tags and bracketed dates are checked
 the same way, taking the transaction's year (see [comment-dates](comment-dates.md)).
 
 ## Probe
 
-`probes/directive-year.journal`, `probes/header-code-and-dates.journal`, `probes/header-date-mixed-separators.journal`, `probes/refused/directive-date-without-year.journal`
+`probes/directive-year.journal`, `probes/header-code-and-dates.journal`, `probes/header-date-mixed-separators.journal`, `probes/refused/directive-date-without-year.journal`, `probes/year-hash-comment.journal`
 
 Command:
 
@@ -28,6 +33,7 @@ spec/hledger/show.sh spec/hledger/probes/directive-year.journal
 spec/hledger/show.sh spec/hledger/probes/header-code-and-dates.journal
 hledger --no-conf -f spec/hledger/probes/header-date-mixed-separators.journal print -O json
 hledger --no-conf -f spec/hledger/probes/refused/directive-date-without-year.journal print -O json
+hledger --no-conf -f spec/hledger/probes/year-hash-comment.journal print
 ```
 
 ## Output

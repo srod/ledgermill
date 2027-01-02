@@ -129,7 +129,10 @@ directive; its construct is `csv` (also for `.tsv`, `.ssv` and `.rules`), `timec
 - Reading a file again also reads each of its number samples again (`commodity`, `format`, `D`),
   with the marks in force at that moment. A sample left without a decimal mark is `parse-error` on
   its own line in the child, as in [hledger](hledger/includes.md#samples-of-a-file-read-again).
-  Each such line is reported once, however often the file is named.
+  Each such line is reported once, however often the file is named. A sample without a symbol
+  takes the commodity and mark of the `D` in force at that moment, so what such a file leaves
+  behind can differ each time; files like these that include each other many times over end in
+  `include-limit`.
 - The other numbers of a file read again (postings, `P` lines) are not judged again.
 - Balances, assertions and assignments run over the whole tree by posting date, ties in include
   traversal order. `P` lines are kept in traversal order.

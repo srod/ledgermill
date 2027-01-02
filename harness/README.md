@@ -390,12 +390,14 @@ journal is compared raw, for its postings and prices, under `--cost`, and under 
 
 `bun harness/fuzz.ts --numbers N SEED` (`number-declarations.ts`) declares how numbers are written again and again between
 transactions. Its `commodity` blocks hold comment lines and lines of blanks, are indented by any blank, and now and then
-are cut by an empty line, which makes hledger refuse what follows.
+are cut by an empty line, which makes hledger refuse what follows. About one sample in eight is written with no symbol,
+often with no decimal mark either, which only a `D` in force accepts.
 
 `bun harness/fuzz.ts --lines N SEED` (`line-forms.ts`) is about how lines are read (`spec/hledger/blank-lines.md`,
 `source-lines.md`): lines of blanks and empty lines in and after directive blocks, any blank as indentation, the comment of
 an `account` directive around a swap that needs its `type: V`, rules, `comment` blocks, and last lines with and without a
-newline, blanks or a carriage return. About half the journals are refused, and the first error must be on hledger's line.
+newline, blanks or a carriage return, `alias` followed by any blank, and `#` and `*` comments after a year, `end aliases`
+and `end apply account`. About four in ten journals are refused, and the first error must be on hledger's line.
 One form is not written: a bad `type:` on a comment line under an `account` directive, which hledger reports on the
 directive's line and ledgermill on the tag's.
 
@@ -545,7 +547,8 @@ invalid trees by kind (made and rejected), the trees with each shape, and the sh
 `--save DIR` writes a failing tree as `DIR/tree-SEED-N/` (`set/`, `reference/`, `case.json`); `real.ts` takes that directory.
 
 Last, `--multi` writes 5N trees of repeated includes (`repeat-fuzz.ts`): children with number samples and no transaction,
-named again directly, by a file named twice and by sibling files. hledger reads the raw tree; the verdict, the first error's
+named again directly, by a file named twice and by sibling files. Some samples have no symbol, and a child may end with no
+newline or with a carriage return. hledger reads the raw tree; the verdict, the first error's
 file and line and, when accepted, the transactions must agree. A failing one is `DIR/repeat-SEED-N/`.
 
 ### Beancount include trees

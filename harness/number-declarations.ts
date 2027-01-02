@@ -9,6 +9,8 @@ import { rng } from "./rng.ts";
 const NAMES = ["EUR", "USD", "$", '"X1"', '""'] as const;
 /** Sample numbers with a decimal mark, the ones that end or start with it included. */
 const SAMPLES = ["1.000,00", "1,000.00", "1000,00", "1000.00", "1000,", "1000.", "1.000,", "1,000.", "1 000,00", "1 000.00", "0,5", ".5", ",5"] as const;
+/** Samples written with no symbol, which only a `D` in force lets go without a decimal mark (spec/hledger/directives-numbers.md). */
+const BARE = [...SAMPLES, "1000", "1 000", "-5", "1,000", "1.5E+3"] as const;
 /** Amounts, most of them ambiguous. */
 const NUMBERS = ["12.5", "12,5", "1,000", "1.000", "1,234.5", "1.234,5", "1 000", "1 000,5", "1,000,000", "1.000.000", ".5", ".500", ",5", ",500", "7", "7,", "7."] as const;
 
@@ -35,15 +37,17 @@ export function numberDeclarations(seed: number): { journal: () => { text: strin
   };
   const signed = (number: string) => (chance(0.2) && !number.startsWith(",") ? `-${number}` : number);
 
+  const sample = (name: string): string => (chance(0.12) ? pick(BARE) : amount(name, pick(SAMPLES)));
+
   const declaration = (): string => {
     if (chance(0.04)) return `decimal-mark ${pick([".", ","])}\n`;
-    if (chance(0.15)) return `D ${amount(pick(["EUR", "USD", "$"]), pick(SAMPLES))}\n${after()}`;
+    if (chance(0.15)) return `D ${sample(pick(["EUR", "USD", "$"]))}\n${after()}`;
     const name = pick(NAMES);
     // A sample on the directive's line takes no indented lines.
-    if (chance(0.45)) return `commodity ${amount(name, pick(SAMPLES))}\n${after()}`;
+    if (chance(0.45)) return `commodity ${sample(name)}\n${after()}`;
     // Several `format` lines: each is read with the mark from before the directive, and the last one wins.
     const lines = chance(0.5) ? 0 : 1 + int(3);
-    const written = () => (chance(0.8) ? `format ${amount(name, pick(SAMPLES))}` : "note n");
+    const written = () => (chance(0.8) ? `format ${sample(name)}` : "note n");
     const indented = Array.from({ length: lines }, () => `${noise()}${blanks()}${written()}\n`).join("");
     return `commodity ${name}${chance(0.1) ? "  ; c" : ""}\n${indented}${noise()}${after()}`;
   };

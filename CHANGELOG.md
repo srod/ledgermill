@@ -54,6 +54,20 @@ All notable changes to ledgermill are written here. The format follows
   marks then in force. **A journal that was accepted is now a `parse-error`** when a sample is left without a decimal
   mark, on its line in the included file. See
   [samples of a file read again](spec/hledger/includes.md#samples-of-a-file-read-again).
+- hledger: a sample written with no commodity symbol (`D 1,000.00`, `commodity 1000`, `format 1,000.00`) while a
+  `D` is in force is read as an amount of `D`'s commodity with `D`'s decimal mark, as in hledger; its own notation
+  does not count. After `D 1.000,00 $` and `D 1,000.00`, `1,000 $` was 1000 and is 1.000. Some such lines that were
+  a `parse-error` are accepted, and a `format` line of this kind under `commodity ""` is now one.
+  **Amounts of a journal with such a line can change.** See
+  [samples without a symbol](spec/hledger/directives-numbers.md#samples-without-a-symbol).
+- hledger: the symbol of a `commodity` line keeps every blank that touches it but a space or a tab (a carriage return
+  that ends the file, a no-break space). Such a line declared the symbol without it. **Amounts of a journal with such
+  a line can change.**
+- hledger: any blank may follow `alias`. `alias= b` or an unclosed `alias/a` written with a no-break space or another
+  blank after the word is a `parse-error` on its line; some were accepted.
+- hledger: `#` and `*` comments after `Y`, `year`, `apply year`, `end aliases` and `end apply account`, which hledger
+  accepts, were a `parse-error`.
+- hledger: a blank after the account of `apply account` is a `parse-error`, as in hledger. It was accepted.
 
 ## 0.4.0 – 2026-12-29
 
