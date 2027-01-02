@@ -339,6 +339,10 @@ const ACCOUNT_TYPES: [&str; 18] = [
     "unrealisedgain",
 ];
 
+/// What starts a comment after a year, `end aliases` or `end apply account`. Other directives
+/// take `;` only, or read the rest their own way.
+const COMMENT_MARKS: [char; 3] = [';', '#', '*'];
+
 /// What the trees of one load share.
 struct Load<'a> {
     files: &'a [&'a SourceFile],
@@ -1009,7 +1013,7 @@ impl<'a> TreeParser<'_, 'a> {
         let name = rest.trim_start_matches(is_blank);
         let comment_or_nothing = |t: &str| {
             let t = t.trim_start_matches(is_blank);
-            t.is_empty() || t.starts_with(';')
+            t.is_empty() || t.starts_with(COMMENT_MARKS)
         };
         if let Some(after) = name.strip_prefix("aliases") {
             if !comment_or_nothing(after) {
@@ -1054,7 +1058,7 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     fn year(&mut self, arg: &str) -> Parsed<DirectiveBody> {
-        let arg = trim_blank(arg.split(';').next().unwrap_or(""));
+        let arg = trim_blank(arg.split(COMMENT_MARKS).next().unwrap_or(""));
         if arg.len() < 4 || !arg.chars().all(|c| c.is_ascii_digit()) {
             return invalid("Y takes a year of at least four digits.");
         }

@@ -110,6 +110,58 @@ fn some_directives_need_a_newline_after_trailing_blanks() {
 }
 
 #[test]
+fn apply_account_takes_no_blank_after_the_name() {
+    for blank in [" ", "\t", "\u{a0}", "\u{b}", "  "] {
+        for name in ["x", "x y", "x ; c", "x ;"] {
+            let content = format!("apply account {name}{blank}\n");
+            assert_eq!(error_lines(&content), [1], "{content:?}");
+        }
+    }
+    // A `;` after one blank is part of the name, and the end of a CRLF line is no blank.
+    for accepted in [
+        "apply account x\n",
+        "apply account  x y ; c\n",
+        "apply account x\r\n",
+    ] {
+        assert_eq!(error_lines(accepted), [0_u32; 0], "{accepted:?}");
+    }
+}
+
+#[test]
+fn a_year_or_an_end_directive_takes_any_comment() {
+    let after_year = "\n10-01 t\n    (a)  1\n";
+    for head in [
+        "Y 2026",
+        "Y2026",
+        "year 2026",
+        "year2026",
+        "apply year 2026",
+        "end aliases",
+        "apply account x\nend apply account",
+    ] {
+        for comment in [" # c", " * c", "#", "* c", "\u{a0}# c"] {
+            for end in ["", "\n", " ", "\r"] {
+                let content = format!("{head}{comment}{end}");
+                assert_eq!(error_lines(&content), [0_u32; 0], "{content:?}");
+            }
+            if head.contains("ear") || head.starts_with('Y') {
+                let content = format!("{head}{comment}\n{after_year}");
+                let dated = load(&[file("m.journal", &content)]);
+                assert_eq!(
+                    dated.transactions()[0].date.to_string(),
+                    "2026-10-01",
+                    "{content:?}"
+                );
+            }
+        }
+    }
+    // The comment does not stand in for the year, nor excuse other text.
+    for refused in ["Y # c", "Y 2026 x # c", "end aliases x # c"] {
+        assert_eq!(error_lines(&format!("{refused}\n")), [1], "{refused:?}");
+    }
+}
+
+#[test]
 fn an_included_file_follows_the_rule_for_its_own_last_line() {
     for (kind, line) in [("comment", 2), ("year", 1)] {
         let main = read(&format!("last-line-includes/{kind}-main.journal"));
