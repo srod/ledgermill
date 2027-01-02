@@ -31,6 +31,22 @@ it is a letter, an `Nd` digit or `-` (the other numbers, `²` or `Ⅻ`, and the 
 is `Error for option 'name_assets': Invalid root account name: 'actifs'`, on the option's line, one error per such line; the
 root keeps the name it had (`root-names-invalid-values`).
 
+In an account, the same bad root is an account-name error, not an option error. Beancount 3.2.3:
+
+```sh
+spec/beancount/run-ref.sh bean-python - <<'PY'
+from beancount import loader
+for account in ['Act²:Banque', 'ActⅫ:Banque']:
+    _, errors, _ = loader.load_string('2026-01-01 open '+account+'\n')
+    print(errors[0].message)
+PY
+```
+
+```text
+Invalid account name: Act²:Banque
+Invalid account name: ActⅫ:Banque
+```
+
 In an account, the other parts are what check-errors.md says, whatever the root is called; the same capitals and letters
 that make a root name make an account's first part (`Épargne:Banque`, `Dépenses:Courses`).
 

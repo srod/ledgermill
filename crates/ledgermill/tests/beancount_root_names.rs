@@ -131,6 +131,16 @@ fn the_old_name_of_a_renamed_root_is_refused_where_it_is_used() {
 }
 
 #[test]
+fn an_invalid_root_in_an_account_is_an_account_error() {
+    for account in ["Act²:Banque", "ActⅫ:Banque"] {
+        let journal = format!("2026-01-01 open {account}\n");
+        let found = findings("bad.beancount", &journal);
+        assert_eq!(found[0]["code"], json!("invalid-account-name"));
+        assert_eq!(found[0]["details"]["account"], json!(account));
+    }
+}
+
+#[test]
 fn without_a_rename_the_message_names_the_default_roots() {
     let found = findings("d.beancount", "2026-01-01 open Asset:Typo\n");
     assert_eq!(

@@ -271,7 +271,7 @@ dependencies = [
 [[package]]
 name = "ledgermill-beancount-parser"
 version = "0.16.5"
-source = "git+https://github.com/srod/beancount-parser-lima?rev=3c0b6f6cd2d7b294dd297ae1a44f879b2e064090#3c0b6f6cd2d7b294dd297ae1a44f879b2e064090"
+source = "git+https://github.com/srod/beancount-parser-lima?rev=d581a5326fb4e14618b2f0a097a4345ec60667ed#d581a5326fb4e14618b2f0a097a4345ec60667ed"
 dependencies = [
  "ariadne",
  "chumsky",
