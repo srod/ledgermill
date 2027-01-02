@@ -70,8 +70,9 @@ included again is read with the `D` then in force
 ## The symbol of a `commodity` line
 
 Only a space or a tab ends an unquoted symbol. A no-break space, a vertical tab or another blank
-touching it is part of it, and so is a carriage return that ends the file, so `commodity EUR`
-followed by one of them says nothing about `EUR`.
+directly after it is part of it, and so is a carriage return that ends the file, so `commodity EUR`
+followed by one of them says nothing about `EUR`. One before the symbol is not: `commodity <NBSP>EUR`
+is about `EUR`.
 
 ## Probe
 

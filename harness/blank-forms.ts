@@ -8,6 +8,8 @@ export function blankForms(r: () => number) {
   /** One to three blanks, mostly spaces and tabs: an indentation, or what separates two words. */
   const blanks = (): string => Array.from({ length: 1 + Math.floor(r() * 3) }, () => (r() < 0.6 ? pick([" ", "\t"]) : pick(BLANKS))).join("");
   return {
+    /** One blank, as one inside a name. */
+    blank: (): string => pick(BLANKS),
     blanks,
     /** A line of only blanks, without its newline: it goes on a directive's block. Now and then with the CR of a CRLF ending. */
     blankLine: (): string => `${blanks()}${r() < 0.15 ? "\r" : ""}`,

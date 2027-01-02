@@ -1,0 +1,8 @@
+apply account p q
+account equity:x	y  ; type: V
+
+2026-01-02 s
+    a  1 EUR
+    equity:x y  -1 EUR
+    equity:x y  11 USD
+    b  -11 USD @@ 1 EUR

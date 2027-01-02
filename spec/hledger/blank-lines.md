@@ -51,6 +51,9 @@ read either ([conversion accounts](conversion.md)).
   is an error. `apply account x ; c` declares the account `x ; c`.
 - `end apply tag` takes any blanks between its words. `end apply year` and `end apply fixed` want
   single spaces.
+- A single blank inside an account name is a space, in a posting, `account` and `apply account`:
+  `apply account x<NBSP>y` names the parent `x y`, and `account x<TAB>y` declares `x y`. The names of
+  an `alias` are kept as written (`account-name-blank`).
 - A period expression (`~`) reads one blank of any kind like a space, and ends at two in a row.
 
 ## Assertion columns
@@ -70,7 +73,7 @@ In `probes/`: `blank-line-in-directive-block`, `blank-line-last-in-block`,
 `blank-unicode-assertion-column`, `blank-unicode-words`, `blank-unicode-tag-two-words`,
 `blank-unicode-tag-no-name`, `blank-unicode-apply-account`, `blank-unicode-period-single`,
 `blank-unicode-end-apply-year`, `blank-indented-include`, `alias-blank`, `alias-blank-regex`,
-`apply-account-blank`, `blank-wide-column` (all `.journal`).
+`apply-account-blank`, `blank-wide-column`, `account-name-blank` (all `.journal`).
 
 Command, for each:
 
@@ -83,6 +86,8 @@ hledger --no-conf -f spec/hledger/probes/NAME.journal print
 hledger accepts these. The amounts of `blank-line-in-directive-block` and
 `blank-line-format-after-other-lines` are `125 EUR` and `-125`, so their `format 1.000,00 EUR` line
 took effect. `account-comment-type` balances, so `zz` is a conversion account.
+`account-name-blank` balances, so `equity:x y` is one too; its accounts are `p q:a`,
+`p q:equity:x y` and `p q:b`.
 
 ```text
 blank-line-in-directive-block       exit 0

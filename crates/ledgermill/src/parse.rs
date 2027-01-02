@@ -23,7 +23,7 @@ use crate::model::{
 };
 use crate::number::Mark;
 use crate::period::{self, Verdict};
-use crate::posting::{CostKind, Mode, WrittenAmount, parse_posting};
+use crate::posting::{CostKind, Mode, WrittenAmount, account_name, parse_posting};
 use crate::prices::Price;
 use crate::problem::{Parsed, Problem, Unsupported, invalid};
 use crate::repeat::{Effect, Refused, Repeats};
@@ -1082,7 +1082,7 @@ impl<'a> TreeParser<'_, 'a> {
             if name.ends_with(is_blank) || find_double_blank(name).is_some() {
                 return invalid("Unexpected text after the account.");
             }
-            self.st.parents.push(name)?;
+            self.st.parents.push(&account_name(name))?;
             return plain;
         }
         let one_space = rest.strip_prefix(' ').filter(|r| !r.starts_with(is_blank));
@@ -1231,7 +1231,7 @@ impl<'a> TreeParser<'_, 'a> {
         if name.starts_with(['(', '[']) {
             return invalid("A declared account cannot be virtual.");
         }
-        let name = self.full_account(trim_blank(name))?;
+        let name = self.full_account(&account_name(name))?;
         let mut typed = false;
         if !after.is_empty() {
             let Some(comment) = after.strip_prefix(';') else {

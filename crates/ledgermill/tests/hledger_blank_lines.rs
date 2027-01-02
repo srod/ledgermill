@@ -148,6 +148,24 @@ fn any_blank_may_follow_alias() {
 }
 
 #[test]
+fn a_blank_inside_a_declared_account_name_is_a_space() {
+    for blank in ["\t", "\u{b}", "\u{a0}", "\u{3000}"] {
+        let content = format!("apply account x{blank}y\n2026-01-01 t\n    a  1\n    b\n");
+        assert_eq!(
+            amounts("m.journal", &content)[0][1][0][0],
+            "x y:a",
+            "{blank:?}"
+        );
+        // Only as a conversion account, which the directive declares, does it balance the swap.
+        let content = format!(
+            "account equity:x{blank}y  ; type: V\n\n2026-01-02 s\n    a  1 EUR\n    \
+             equity:x y  -1 EUR\n    equity:x y  11 USD\n    b  -11 USD @@ 1 EUR\n"
+        );
+        assert_eq!(error_lines(&content), [0_u32; 0], "{blank:?}");
+    }
+}
+
+#[test]
 fn format_realigns_postings_indented_with_any_blank() {
     let content = "2026-01-01 t\n\u{a0}; c\n\u{a0}\u{a0}a  1\n\u{3000}\n\n2026-01-02 u\n\u{c}* assets:cash\u{a0}\u{a0}2\n\u{b}b\n";
     assert_eq!(

@@ -9,7 +9,7 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
   const int = (n: number) => Math.floor(r() * n);
   const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)] as T;
   const chance = (p: number) => r() < p;
-  const { blanks, blankLine, emptyLine } = blankForms(r);
+  const { blank, blanks, blankLine, emptyLine } = blankForms(r);
 
   /** A line hledger does not read as blank or indented: U+0085 and the zero-width space are ordinary characters. */
   const indent = (): string => (chance(0.002) ? pick(["\u0085", "\u200b"]) : blanks());
@@ -56,10 +56,12 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
   };
   /** A swap that balances only if `equity:x` is a conversion account, and the directive that may say so. */
   const conversion = (): string[][] => {
-    const directive = accountBlock("equity:x");
+    // A blank inside a declared name is a space.
+    const [declared, used] = chance(0.2) ? [`equity:x${blank()}y`, "equity:x y"] : ["equity:x", "equity:x"];
+    const directive = accountBlock(declared);
     // Most say so directly under the directive; the rest leave it to the random lines, where a line may have ended the comment.
     if (chance(0.85)) directive.splice(1, 0, `${indent()}; type: V`);
-    const swap = ["2026-01-02 swap", ...[["equity:x", "-11 USD"], ["equity:x", "10 EUR"], ["assets:dollars", "11 USD @@ 10 EUR"], ["assets:euros", "-10 EUR"]].map(([a, n]) => `${indent()}${a}${between()}${n}`)];
+    const swap = ["2026-01-02 swap", ...[[used, "-11 USD"], [used, "10 EUR"], ["assets:dollars", "11 USD @@ 10 EUR"], ["assets:euros", "-10 EUR"]].map(([a, n]) => `${indent()}${a}${between()}${n}`)];
     return chance(0.5) ? [directive, swap] : [swap, directive];
   };
 
@@ -107,7 +109,7 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
       case 0:
         return [pick(["apply account x", "end tag", yearLine(), `end aliases${remark()}`, "account a", "account (v)"])];
       case 1:
-        return ["apply account x", `end apply account${remark()}`];
+        return [`apply account x${chance(0.5) ? `${blank()}y` : ""}`, ...(chance(0.5) ? transaction() : []), `end apply account${remark()}`];
       case 2:
         return [pick(["end apply tag", `end${blanks()}apply tag`, `end apply${blanks()}tag`])];
       case 3:
