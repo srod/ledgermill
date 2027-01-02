@@ -154,6 +154,33 @@ fn a_carriage_return_with_no_newline_is_part_of_a_commodity_symbol() {
 }
 
 #[test]
+fn a_commodity_directive_keeps_the_blanks_of_its_symbol() {
+    // Only a space or a tab ends a symbol, so neither of these is about `EUR`.
+    let read = |mark: &str, child: &str| {
+        let main = format!(
+            "commodity {mark} EUR\ninclude c.journal\n\n\
+             2026-01-01 t\n    a  1,000 EUR\n    b\n"
+        );
+        let files = [file("m.journal", &main), file("c.journal", child)];
+        load(&files).transactions()[0].postings[0].amounts[0]
+            .quantity
+            .to_string()
+    };
+    for end in ["\r", "\u{a0}\n", "\u{b}", "\u{3000}\n"] {
+        let cleared = format!("commodity EUR{end}");
+        assert_eq!(read("1,000.00", &cleared), "1000", "{end:?}");
+        let sample = format!("commodity 1,000.00 EUR{end}");
+        assert_eq!(read("1.000,00", &sample), "1.000", "{end:?}");
+    }
+    // After a space they are only blanks.
+    assert_eq!(read("1,000.00", "commodity EUR \u{a0}\n"), "1.000");
+    assert_eq!(
+        error_lines("commodity EUR\u{b}\n  format 1.000,00 EUR\n"),
+        [2]
+    );
+}
+
+#[test]
 fn format_keeps_an_accepted_last_line_accepted() {
     for content in [
         "comment\nend comment\n",

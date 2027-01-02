@@ -1180,8 +1180,10 @@ impl<'a> TreeParser<'_, 'a> {
     }
 
     fn commodity(&mut self, line_no: u32, rest: &'a str) -> Parsed<DirectiveBody> {
-        let text = rest.split(';').next().unwrap_or("");
-        let arg = trim_blank(text);
+        // Only the start is trimmed: a symbol keeps every blank but a space or a tab, a carriage
+        // return that ends the file included.
+        let arg = rest.split(';').next().unwrap_or("");
+        let arg = arg.trim_start_matches(is_blank);
         if arg.is_empty() {
             return invalid("commodity needs a symbol or an amount.");
         }
