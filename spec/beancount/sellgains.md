@@ -223,6 +223,9 @@ the line.
 - `probes/sellgains-twice.beancount`: three `plugin` lines.
 - `probes/sellgains-roots-income.beancount`, `-roots-others.beancount`, `-roots-after.beancount`, `-roots-unknown.beancount`:
   renamed roots.
+- `probes/sellgains-roots-income-takes-expenses.beancount`, `-roots-income-takes-assets.beancount`,
+  `-roots-expenses-takes-income.beancount`, `-roots-equity-takes-income.beancount`, `-roots-swap.beancount`:
+  two roots sharing a name or swapping names.
 - `probes/several-files/sellgains-a.beancount` (the root, with the line), `sellgains-b.beancount` (no line, a sale 1 over and one
   right), `sellgains-c.beancount` (the line, on a day shared with `a`).
 
