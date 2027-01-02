@@ -121,12 +121,6 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
     const end = chance(0.25) ? pick(["", blanks(), blanks(), `${blanks()}; c`, `  ; c${blanks()}`, `${between()}text`]) : "";
     return `${end}${chance(0.2) ? "\r" : ""}${chance(0.5) ? "\n" : ""}`;
   };
-  /** The last line with `tail`. hledger refuses any blank after `apply account NAME`, ledgermill only with no newline: not written. */
-  const end = (last: string): string => {
-    const written = `${last}${tail()}`;
-    return /^apply account \S+\s+\n$/.test(written) ? `${last}\n` : written;
-  };
-
   return {
     journal: () => {
       const blocks: string[][] = [];
@@ -140,7 +134,7 @@ export function lineForms(seed: number): { journal: () => { text: string; used: 
         return [...gap, ...(crlf ? b.map((l) => (l.endsWith("\r") ? l : `${l}\r`)) : b)];
       });
       const last = lines.pop() ?? "";
-      return { text: [...lines, end(last.replace(/\r$/, ""))].join("\n"), used: ["EUR", "USD"] };
+      return { text: [...lines, `${last.replace(/\r$/, "")}${tail()}`].join("\n"), used: ["EUR", "USD"] };
     },
   };
 }

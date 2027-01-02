@@ -1074,11 +1074,12 @@ impl<'a> TreeParser<'_, 'a> {
             if !(name.is_empty() || name.starts_with(is_blank)) {
                 return invalid("apply account needs a blank before the account.");
             }
-            let name = trim_blank(name);
+            let name = name.trim_start_matches(is_blank);
             if name.is_empty() {
                 return invalid("apply account needs an account.");
             }
-            if find_double_blank(name).is_some() {
+            // Two blanks end the name, and so does one with nothing after it.
+            if name.ends_with(is_blank) || find_double_blank(name).is_some() {
                 return invalid("Unexpected text after the account.");
             }
             self.st.parents.push(name)?;
