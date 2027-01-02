@@ -542,7 +542,10 @@ balance spans files, files shared by several parents and starts, and a shuffled 
 (a missing target, an empty wildcard, a cycle, an escape, a parse error or a failed assertion in a child, a literal include
 of itself), and four in ten sit next to Beancount files. The reference is the control tree, but for a tree hledger refuses on
 a `commodity`, `format` or `D` line: a file read again reads its samples again, which the control tree cannot show, so only
-the first error is compared, with hledger's on the tree as it is (`-I`: an assertion that counting twice breaks would hide it). The summary counts the
+the first error is compared, with hledger's on the tree as it is (`-I`: an assertion that counting twice breaks would hide it).
+A tree with something wrong ahead of such a sample, where we report both, cannot be compared with its control tree either.
+It passes only if its first error is hledger's and hledger refuses every sample we refuse, asked with what is wrong left
+empty, then each confirmed line, to reach the next. The summary counts the
 invalid trees by kind (made and rejected), the trees with each shape, and the share of valid trees hledger accepts.
 `--save DIR` writes a failing tree as `DIR/tree-SEED-N/` (`set/`, `reference/`, `case.json`); `real.ts` takes that directory.
 
@@ -607,11 +610,13 @@ separately. A failure prints the complete case. `--save DIR` saves failed trees 
 Last, `--multi` compares sets that hold both kinds of include tree (`mixed-tree-fuzz.ts`), one per five
 of N, rounded up (N = 60 gives 12; set K of a seed is the same whatever N is). Each holds an
 hledger tree from `includes-fuzz.ts` and a Beancount tree from `bean-tree-fuzz.ts`, between each other in
-one manifest. The hledger tree is generated as valid, and hledger still rejects some. The Beancount tree is
+one manifest. The hledger tree is generated as valid, and hledger still rejects some. One it rejects at a number
+sample of a file read again is drawn again: the control tree names a file once and cannot refuse it there, and the
+include trees check that refusal. The Beancount tree is
 moved to early January 2026 and its cash account renamed `Assets:A`, so that days and holdings often, not
 always, coincide with the hledger tree's. Each set is compared with the references per
 ledger, merged ("Several ledgers"). They have random streams of their own, and the summary counts the sets
-compared in full and the hledger trees drawn again because they were invalid. `--save DIR` writes a failing
+compared in full and the hledger trees drawn again. `--save DIR` writes a failing
 set as `DIR/mixed-SEED-K/`, which `real.ts` takes.
 
 `real.ts` replays saved hledger trees and mixed sets. It does not support saved Beancount trees: passing one gives a
