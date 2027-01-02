@@ -132,6 +132,22 @@ fn a_format_line_counts_wherever_it_is_in_the_block() {
 }
 
 #[test]
+fn any_blank_may_follow_alias() {
+    for blank in [" ", "\u{b}", "\u{c}", "\u{a0}", "\u{3000}"] {
+        for rest in ["= b", "/a", "/", "/a/=c"] {
+            // A later `=` does not make a plain alias of it.
+            for later in ["", "alias foo = d\n"] {
+                let content = format!("alias{blank}{rest}\n{later}");
+                let expected: &[u32] = if rest == "/a/=c" { &[] } else { &[1] };
+                assert_eq!(error_lines(&content), expected, "{content:?}");
+            }
+        }
+        let content = format!("alias{blank}a = c\n2026-01-01 t\n    (a)  1\n");
+        assert_eq!(amounts("m.journal", &content)[0][1][0][0], "c", "{blank:?}");
+    }
+}
+
+#[test]
 fn format_realigns_postings_indented_with_any_blank() {
     let content = "2026-01-01 t\n\u{a0}; c\n\u{a0}\u{a0}a  1\n\u{3000}\n\n2026-01-02 u\n\u{c}* assets:cash\u{a0}\u{a0}2\n\u{b}b\n";
     assert_eq!(

@@ -73,7 +73,7 @@ impl<'a> Lines<'a> {
 
     /// `alias OLD` with no `=`: the lines up to the first `=` belong to it.
     fn plain_alias(&mut self, rest: &str) -> Option<Item<'a>> {
-        let text = rest.trim_start_matches([' ', '\t']);
+        let text = rest.trim_start_matches(is_blank);
         if rest.is_empty() || text.starts_with(['=', '/']) || text.contains('=') {
             return None;
         }

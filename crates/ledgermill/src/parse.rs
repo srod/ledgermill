@@ -988,7 +988,7 @@ impl<'a> TreeParser<'_, 'a> {
 
     /// `alias OLD = NEW` on one line. A plain name with no `=` reads on: see [`Item::PlainAlias`].
     fn alias(&mut self, rest: &str) -> Parsed<DirectiveBody> {
-        let text = rest.trim_start_matches([' ', '\t']);
+        let text = rest.trim_start_matches(is_blank);
         if rest.is_empty() || text.starts_with('=') {
             return invalid("An alias needs something before the `=`.");
         }
